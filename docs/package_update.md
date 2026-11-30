@@ -197,7 +197,7 @@ never retried from inside this repository — only a run in a consumer can show 
 - **Problem**: `@babel/preset-env` has no 8.1.0 (`latest` is 8.0.7), so moving `@babel/core` alone
   installs a second Babel 8 tree: `@babel/types` 8.0.6 beside 8.1.0, nested `@babel/*` lockfile keys
   149 → 200. Tests stay green with that tree.
-- **Status**: skip — retry once `@babel/preset-env` publishes 8.1.x. Re-checked 2026-11-23: `npm view @babel/preset-env version` still reads 8.0.7.
+- **Status**: **retry condition met** — `@babel/preset-env` published 8.1.4 (checked 2026-11-30), so the second Babel 8 tree this entry describes should no longer appear. Not attempted from a consumer, where both are ranges this repository alone declares and an install never re-resolves them (General Rules → moving a locked version); a run started here is what can take it. Move `@babel/core` and `@babel/preset-env` to 8.1.4 together and compare the nested `@babel/*` lockfile key count before and after.
 - **Notes**: do not collapse the tree by deleting lockfile entries (General Rules → moving a locked
   version).
 

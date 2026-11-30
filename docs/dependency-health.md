@@ -46,7 +46,7 @@ from every `package.json`.
 - **Signal**: no archive or deprecation notice, but an open issue asks for new maintainers — "Hand over ownership to new maintainers?" (https://github.com/maxdavidson/rollup-plugin-sourcemaps/issues/130), stating "This project doesn't seem to be actively maintained", with no owner reply. Last release 0.6.3 (2020-10-07), last repo push 2024-08-10; "Support watching for source changes with Rollup 4" (2024-08) and PR #125 are unanswered. It still depends on `@rollup/pluginutils` ^3.
 - **Successor**: none official. The maintainer issue names the fork `rollup-plugin-sourcemaps2`, which was not assessed.
 - **Used in**: `@nzyme/pulumi`, `@nzyme/rollup-utils`
-- **Decision**: pending — functioning, and it is build-time only. A consumer declares it as well, so the decision covers both sides.
+- **Decision**: **migrate** — tracked by a consumer's issue, which owns the work because the capability that matters is a consumer's Lambda bundle resolving a stack trace to its original TypeScript. The package is not merely unmaintained: it does not always chain maps correctly, which is why `packages/pulumi`'s bundler already excludes `@sentry`. Replace it with something reliable rather than dropping the chaining.
 
 ### vite-plugin-dts
 

@@ -69,6 +69,10 @@ logger.info(`Order ${orderId} shipped via ${shipment.carrier}`);
 
 For long operations add a `durationMs` field so latency is aggregatable.
 
+`nzyme/static-log-message` (from `@nzyme/oxlint`) enforces this: the message of a `logger.*` call and
+of `new Error(…)`/`new ApplicationError(…)` must be a string literal. It also keeps ids out of the text,
+where a transport that redacts or substitutes payload values cannot reach them.
+
 ## Scalars, not whole objects
 
 Each value is a **scalar** you picked — an id, a count, a type, a flag. Passing a whole domain object
@@ -76,9 +80,15 @@ Each value is a **scalar** you picked — an id, a count, a type, a flag. Passin
 anyone adds tomorrow — including ones that must never reach logs — bloats every line, and gives you no
 stable field to query. Summarize instead: `itemCount`, `hasDiscount`, `status`, the id.
 
+The types enforce it: every field but `error` is a `LogValue` (`@nzyme/logging/LogValue.js`) — a
+string, number, boolean, `bigint`, `null`, `undefined` or a flat list of those. An object, `unknown` or
+`any` does not compile, and neither does `ApplicationError` data holding one outside `cause` and
+`logger`. `nzyme/log-payload` adds what types cannot see: the payload is an object literal of named
+fields, with no spread and no computed key.
+
 ## Caught errors — the whole error under `error`
 
-`LoggerObject` reserves `error?: unknown`. Put the caught error there, unmodified:
+The payload reserves `error?: unknown`. Put the caught error there, unmodified:
 
 ```ts
 try {

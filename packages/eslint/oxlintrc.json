@@ -49,6 +49,15 @@
                 ]
             }
         ],
+        // Log calls and structured errors: the message a string literal, the payload an object literal
+        // of named fields (`logger.info('Order shipped', { orderId })`). A constant message is a stable
+        // grouping key, and a transport can only redact or substitute values it sees as payload
+        // fields — an id interpolated into the text or forwarded through a spread is out of its reach.
+        // The value types are `LoggerPayload` in `@nzyme/logging`; these rules check the shape
+        // TypeScript cannot. Off in the preset: each repo turns them on for its runtime code, with
+        // overrides for tests and CLI tooling, whose console is not a telemetry sink.
+        "nzyme/log-payload": "off",
+        "nzyme/static-log-message": "off",
         // `x == null` is the idiomatic "null or undefined" check and is deliberately kept; without
         // the carve-out the rule reports 375 of them and buries the handful of real loose
         // comparisons.

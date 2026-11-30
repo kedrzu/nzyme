@@ -29,7 +29,63 @@
         // cannot resolve it. It was not linted before the oxlint migration either.
         "packages/logging-ui/**"
     ],
+    // The log rules the preset leaves off, on for nzyme's runtime packages. Plain `Error` is left out
+    // of `static-log-message`: it has no data bag to move the variable parts into, and the packages at
+    // the bottom of the graph (`utils`, `ioc`) cannot construct an `ApplicationError` without a
+    // dependency cycle through `@nzyme/logging`.
+    "rules": {
+        "nzyme/log-payload": "error",
+        "nzyme/static-log-message": ["error", { "errorClasses": ["ApplicationError"] }]
+    },
     "overrides": [
+        {
+            // Tests assert on messages and payloads of their own choosing, and CLI tooling prints to
+            // the terminal of the developer who ran it rather than to a telemetry sink, so neither has
+            // a field a transport would need to see. A new CLI package is added here.
+            "files": [
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.spec.ts",
+                "**/*.spec.tsx",
+                "**/__fixtures__/**",
+                "**/fixtures/**",
+                "scripts/**",
+                "packages/*/scripts/**",
+                "packages/*/bin/**",
+                "packages/affected/**",
+                "packages/bitwarden/**",
+                "packages/cli/**",
+                "packages/cli-core/**",
+                "packages/discord-cli/**",
+                "packages/eslint/**",
+                "packages/esm/**",
+                "packages/gdrive-cli/**",
+                "packages/github-cli/**",
+                "packages/gmail-cli/**",
+                "packages/google-auth/**",
+                "packages/i18n-compiler/**",
+                "packages/lastfm-cli/**",
+                "packages/linear/**",
+                "packages/nuxt-tools/**",
+                "packages/openapi-cli/**",
+                "packages/outline/**",
+                "packages/oxlint/**",
+                "packages/pen/**",
+                "packages/project-utils/**",
+                "packages/pulumi/src/cli/**",
+                "packages/rollup-utils/**",
+                "packages/secrets/**",
+                "packages/sentry-cli/**",
+                "packages/slack-cli/**",
+                "packages/spotify-cli/**",
+                "packages/stealth-browser/**",
+                "packages/ticketmaster-cli/**",
+                "packages/trace/**",
+                "packages/vite-svg-vue/**",
+                "packages/vitest/**"
+            ],
+            "rules": { "nzyme/log-payload": "off", "nzyme/static-log-message": "off" }
+        },
         {
             // Pulumi declares infrastructure by constructing resources for their side effect —
             // `new aws.Route53Record(...)` is the whole point and its value is often unused.

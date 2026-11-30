@@ -141,14 +141,14 @@ test('data that cannot be serialised prints one placeholder line and does not th
 });
 
 test('an ApplicationError prints its stack, then its data as YAML without the logger', () => {
-    const error = new ApplicationError('failed', { orderId: 'o1', details: { status: 502 } });
+    const error = new ApplicationError('failed', { orderId: 'o1', statuses: [502] });
     const text = logData({ error }, 'error');
     const lines = text.split('\n');
 
     expect(lines[0]).toBe('[name] message');
     expect(text).toContain('[name]   at ');
     expect(text.indexOf('  at ')).toBeLessThan(text.indexOf('› orderId: o1'));
-    expect(lines.at(-1)).toBe('[name] ›   status: 502');
+    expect(lines.at(-1)).toBe('[name] ›   - 502');
 });
 
 test('a non-Error cause prints as YAML with the marker after the cause prefix', () => {

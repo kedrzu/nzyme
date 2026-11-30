@@ -1,3 +1,6 @@
+import { realpath } from 'node:fs/promises';
+import { sep } from 'node:path';
+
 import { execa } from 'execa';
 
 import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
@@ -18,9 +21,11 @@ export interface PortProcess {
 export interface PortKillResult {
     /** The inspected port. */
     port: number;
-    /** Listeners found on the port (after excluding this process and its parent shell). */
+    /** Listeners of this checkout found on the port (after excluding this process and its parent shell). Only these are signalled. */
     processes: PortProcess[];
-    /** Whether the listeners were signalled to terminate (always `false` in dry-run). */
+    /** Listeners that do not belong to this checkout (e.g. Docker Desktop). Reported, never signalled. */
+    foreign: PortProcess[];
+    /** Whether the checkout's listeners were signalled to terminate (always `false` in dry-run). */
     killed: boolean;
     /** Listener PIDs that could not be signalled because the current user lacks permission (EPERM). */
     permissionDenied: number[];
@@ -30,6 +35,8 @@ export interface PortKillResult {
 export interface KillPortListenersOptions {
     /** Ports to free. */
     ports: number[];
+    /** The checkout directory: only listeners whose working directory (or an ancestor's) is inside it are signalled. */
+    root: string;
     /** When `true`, only report what would be killed without sending any signal. */
     dryRun?: boolean;
 }
@@ -47,7 +54,13 @@ type SignalResult =
     | 'sent';
 
 /**
- * Find every process listening on the given ports and terminate it.
+ * Find every process of this checkout listening on the given ports and terminate it.
+ *
+ * A listener belongs to the checkout when the real path of its working directory, or of any ancestor
+ * process's, lies inside `root`. Everything else is reported as `foreign` and never signalled: on macOS
+ * `com.docker.backend` holds every published container port, and signalling it takes Docker Desktop
+ * down. A working directory that cannot be read proves nothing, so the walk continues up the chain; if
+ * nothing proves ownership the listener is foreign.
  *
  * Sends `SIGTERM` first and only escalates to `SIGKILL` if the port is still held after a short grace
  * period, so dev servers get a chance to shut down cleanly. The current process and its parent shell
@@ -58,15 +71,22 @@ export function killPortListeners(options: KillPortListenersOptions): Promise<Po
     // Ports are independent — free them concurrently so a slow SIGTERM grace on one port doesn't
     // serialize behind the others (worst case drops from ~grace × ports to ~grace overall).
     const dryRun = options.dryRun ?? false;
-    return Promise.all(options.ports.map(port => killListenersOnPort(port, dryRun)));
+    return Promise.all(options.ports.map(port => killListenersOnPort(port, options.root, dryRun)));
 }
 
-async function killListenersOnPort(port: number, dryRun: boolean): Promise<PortKillResult> {
-    const pids = await findListeners(port);
-    const processes = await Promise.all(pids.map(async pid => ({ pid, name: await resolveProcessName(pid) })));
+async function killListenersOnPort(port: number, root: string, dryRun: boolean): Promise<PortKillResult> {
+    const rootPath = await realpath(root);
+    const { own, foreign } = await findListenersByOwnership(port, rootPath);
+    const processes = await Promise.all(own.map(describeProcess));
 
     if (processes.length === 0 || dryRun) {
-        return { port, processes, killed: false, permissionDenied: [] };
+        return {
+            port,
+            processes,
+            foreign: await Promise.all(foreign.map(describeProcess)),
+            killed: false,
+            permissionDenied: [],
+        };
     }
 
     const permissionDenied = new Set<number>();
@@ -82,13 +102,71 @@ async function killListenersOnPort(port: number, dryRun: boolean): Promise<PortK
         // absent from the reported result.
         const original = new Set(processes.map(p => p.pid));
         for (const pid of await findListeners(port)) {
+            // `original` only holds PIDs proven to belong to the checkout, never foreign ones.
             if (original.has(pid) && signal(pid, 'SIGKILL') === 'denied') {
                 permissionDenied.add(pid);
             }
         }
     }
 
-    return { port, processes, killed: true, permissionDenied: [...permissionDenied] };
+    return {
+        port,
+        processes,
+        foreign: await Promise.all(foreign.map(describeProcess)),
+        killed: true,
+        permissionDenied: [...permissionDenied],
+    };
+}
+
+async function findListenersByOwnership(port: number, rootPath: string): Promise<{ own: number[]; foreign: number[] }> {
+    const own: number[] = [];
+    const foreign: number[] = [];
+    for (const pid of await findListeners(port)) {
+        ((await belongsToRoot(pid, rootPath)) ? own : foreign).push(pid);
+    }
+    return { own, foreign };
+}
+
+/** Whether the process or any of its ancestors (up to PID 1) has its working directory inside `rootPath`. */
+async function belongsToRoot(pid: number, rootPath: string): Promise<boolean> {
+    let current: number | undefined = pid;
+    // The depth bound only guards against a ppid cycle from a racing, reused PID.
+    for (let depth = 0; current != null && current > 1 && depth < 64; depth++) {
+        const cwd = await readCwd(current);
+        if (cwd != null && isInside(cwd, rootPath)) {
+            return true;
+        }
+        current = await readParentPid(current);
+    }
+    return false;
+}
+
+function isInside(path: string, rootPath: string): boolean {
+    return path === rootPath || path.startsWith(rootPath.endsWith(sep) ? rootPath : rootPath + sep);
+}
+
+/** Real working directory of a process; `undefined` when it cannot be read (gone, or not ours). */
+async function readCwd(pid: number): Promise<string | undefined> {
+    const { stdout } = await execa('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], { reject: false });
+    const line = stdout.split('\n').find(entry => entry.startsWith('n'));
+    if (line == null) {
+        return undefined;
+    }
+    try {
+        return await realpath(line.slice(1));
+    } catch {
+        return undefined;
+    }
+}
+
+async function readParentPid(pid: number): Promise<number | undefined> {
+    const { stdout } = await execa('ps', ['-o', 'ppid=', '-p', String(pid)], { reject: false });
+    const ppid = Number(stdout.trim());
+    return Number.isInteger(ppid) && ppid > 0 ? ppid : undefined;
+}
+
+async function describeProcess(pid: number): Promise<PortProcess> {
+    return { pid, name: await resolveProcessName(pid) };
 }
 
 /** Return the PIDs listening on a TCP port, excluding this process and its parent shell. */

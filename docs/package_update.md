@@ -145,6 +145,30 @@ nested ones left `@babel/helper-globals` with no 8.x entry, and `packages/pulumi
 without the deletion):
 `Spread syntax requires ...iterable[Symbol.iterator] to be a function`.
 
+### oxlint — the `void <expr>;` idiom is protected by a rule turned off in the preset
+
+`void <expr>;` is how an expression evaluated for its effect is written across both this repository and
+its consumers: a reactivity touch in a Vue `computed`, a forced reflow (`packages/dom-utils`), a
+compile-time marker in a test. `typescript/no-meaningless-void-operator` fires on every one of them —
+it only accepts `void` that discards a *call's* return value — and its **autofix deletes the
+operator**, leaving a bare expression statement that `no-unused-expressions` then rejects. Since lint
+runs with `--fix`, leaving the rule on means one lint run rewrites source into a state the next run
+fails on, silently, because the rule reports nothing for what it fixed.
+
+It is therefore `"off"` in `packages/eslint/oxlintrc.json`, in the "Rejected: conflicts with how this
+repo is written" block next to `no-void`, `typescript/no-confusing-void-expression`,
+`no-invalid-void-type` and `strict-void-return` — the same decision, already made four times. Do not
+re-enable it, and if a future oxlint release renames or re-categorises it, keep it off under the new
+name rather than rewriting the idiom.
+
+The same release (1.95.0) added `typescript/no-unsafe-class-instance-assignment`, which is kept **on**:
+it correctly rejects an object literal cast straight to a class-instance type. It does have one blind
+spot worth recognising — a class built through a mixin, as the AWS Encryption SDK's `KmsKeyringNode`
+is, cannot be traced back to its base constructor, so a genuine `new` of it is flagged. Those sites get
+an `oxlint-disable-next-line` with the reason. **The directive must be the last comment line before
+the code**: a prose comment placed after it makes the "next line" another comment, and the suppression
+silently does nothing.
+
 ### vitest — all `@vitest/*` move together
 
 `vitest`, `@vitest/browser`, `@vitest/browser-playwright` and `@vitest/expect` move as one.
@@ -312,27 +336,6 @@ superseded on schedule by this path.
   what the major actually changed — `oxc-parser` is the parser both `affected` and `trace` build their
   graphs on, so its AST shape is the thing to check, not its version. Grouped in one entry because the
   reason is identical; split it when one of them gets attempted.
-
-### oxlint 1.95.0 (attempted by a consumer 2026-11-30, reverted)
-
-- **Problem**: 1.95.0 adds `typescript(no-meaningless-void-operator)` whose **autofix** strips the
-  `void` operator from a bare `void <expr>;` statement. Lint runs with `--fix`, so the rewrite is
-  silent and the rule reports nothing for the sites it rewrote. `void <expr>;` is the deliberate way
-  to evaluate an expression for its effect here, so each strip leaves a bare expression statement
-  that then fails `eslint(no-unused-expressions)` — a lint run that edits source into a state its
-  own next run rejects.
-- **Error**: `packages/dom-utils/src/animateOnce.ts` and `src/forceReflow.ts` lose the `void` on
-  their forced-reflow reads (`element.offsetWidth`, `getComputedStyle(element).height`) and are then
-  reported as `eslint(no-unused-expressions)`.
-- **Status**: regression-bug — the autofix is wrong for an intentional `void` statement.
-- **Notes**: the bump also adds `typescript(no-unsafe-class-instance-assignment)`, which finds two
-  genuine sites here: `{} as GithubClient` in `packages/github-cli/src/utils/mergeTaskPrs.test.ts`
-  and `resolvePrSubmoduleBase.test.ts`, where the rest of each file already uses the
-  `as unknown as GithubClient` form. Worth fixing once the version is usable. `oxlint-tsgolint` moves
-  with oxlint and stays at 7.0.2008. A stripped `void` survives the revert, so restore the files with
-  `git checkout` before re-running lint — otherwise the next run reports the leftover damage and the
-  evidence misleads. Re-check by bumping oxlint alone, running lint, then `git diff` for a
-  disappeared `void`.
 
 ### @lucide/vue, @linear/sdk, graphql and vue — exact pins a consumer shares
 

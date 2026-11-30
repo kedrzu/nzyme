@@ -77,7 +77,7 @@ test('every node of a stack landing on release keeps its submodules on their pin
 test('a branch with no pull request yet follows the trunk', async () => {
     const submoduleBase = await resolvePrSubmoduleBase({
         // Never reached: there is no pull request to look a stack up for.
-        githubClient: {} as GithubClient,
+        githubClient: {} as unknown as GithubClient,
         githubConfig: GITHUB_CONFIG,
         pr: null,
         trunk: 'main',

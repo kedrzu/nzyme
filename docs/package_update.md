@@ -313,6 +313,27 @@ superseded on schedule by this path.
   graphs on, so its AST shape is the thing to check, not its version. Grouped in one entry because the
   reason is identical; split it when one of them gets attempted.
 
+### oxlint 1.95.0 (attempted by a consumer 2026-11-30, reverted)
+
+- **Problem**: 1.95.0 adds `typescript(no-meaningless-void-operator)` whose **autofix** strips the
+  `void` operator from a bare `void <expr>;` statement. Lint runs with `--fix`, so the rewrite is
+  silent and the rule reports nothing for the sites it rewrote. `void <expr>;` is the deliberate way
+  to evaluate an expression for its effect here, so each strip leaves a bare expression statement
+  that then fails `eslint(no-unused-expressions)` — a lint run that edits source into a state its
+  own next run rejects.
+- **Error**: `packages/dom-utils/src/animateOnce.ts` and `src/forceReflow.ts` lose the `void` on
+  their forced-reflow reads (`element.offsetWidth`, `getComputedStyle(element).height`) and are then
+  reported as `eslint(no-unused-expressions)`.
+- **Status**: regression-bug — the autofix is wrong for an intentional `void` statement.
+- **Notes**: the bump also adds `typescript(no-unsafe-class-instance-assignment)`, which finds two
+  genuine sites here: `{} as GithubClient` in `packages/github-cli/src/utils/mergeTaskPrs.test.ts`
+  and `resolvePrSubmoduleBase.test.ts`, where the rest of each file already uses the
+  `as unknown as GithubClient` form. Worth fixing once the version is usable. `oxlint-tsgolint` moves
+  with oxlint and stays at 7.0.2008. A stripped `void` survives the revert, so restore the files with
+  `git checkout` before re-running lint — otherwise the next run reports the leftover damage and the
+  evidence misleads. Re-check by bumping oxlint alone, running lint, then `git diff` for a
+  disappeared `void`.
+
 ### @lucide/vue, @linear/sdk, graphql and vue — exact pins a consumer shares
 
 - **Problem**: four packages are pinned **exactly** rather than as ranges, in the private packages

@@ -509,7 +509,7 @@
     "packages/logging-ui": {
       "name": "@nzyme/logging-ui",
       "dependencies": {
-        "@lucide/vue": "1.78.0",
+        "@lucide/vue": "1.84.0",
         "@nuxt/schema": "4.4.8",
         "@nzyme/ioc": "workspace:*",
         "@nzyme/logging": "workspace:*",
@@ -517,12 +517,12 @@
         "@nzyme/vue-ioc": "workspace:*",
         "@nzyme/vue-utils": "workspace:*",
         "@primeuix/themes": "3.1.1",
-        "@primevue/nuxt-module": "5.0.5",
+        "@primevue/nuxt-module": "5.0.6",
         "crossws": "0.3.5",
         "dexie": "4.4.7",
         "nuxt": "4.4.8",
         "primeicons": "8.0.2",
-        "primevue": "5.0.5",
+        "primevue": "5.0.6",
         "vue": "3.5.46",
         "vue-json-pretty": "2.6.0",
         "vue-router": "^5.4.0",
@@ -1694,7 +1694,7 @@
 
     "@logdna/tail-file": ["@logdna/tail-file@2.2.0", "", {}, "sha512-XGSsWDweP80Fks16lwkAUIr54ICyBs6PsI4mpfTLQaWgEJRtY9xEV+PeyDpJ+sJEGZxqINlpmAwe/6tS1pP8Ng=="],
 
-    "@lucide/vue": ["@lucide/vue@1.78.0", "", { "peerDependencies": { "vue": ">=3.0.1" } }, "sha512-yIh9Fv8cuPRuUmo6fTBlhWfUdl8v9IEnV9Fge29d79WEpbWOMu5XfcwAveLfjFe47HfAfNcJF10sXAzwaZfWRg=="],
+    "@lucide/vue": ["@lucide/vue@1.84.0", "", { "peerDependencies": { "vue": ">=3.0.1" } }, "sha512-vZ3zqp8djXeuphloLxcFuQ2ehHdorPBIHXUy6H70Z62zxUoufQOqqo+pFyQRgMiZSvVtr5oCUeF45WynvBJfbw=="],
 
     "@manypkg/find-root": ["@manypkg/find-root@3.1.0", "", { "dependencies": { "@manypkg/tools": "^2.1.0" } }, "sha512-BcSqCyKhBVZ5YkSzOiheMCV41kqAFptW6xGqYSTjkVTl9XQpr+pqHhwgGCOHQtjDCv7Is6EFyA14Sm5GVbVABA=="],
 
@@ -2312,17 +2312,17 @@
 
     "@primeuix/utils": ["@primeuix/utils@0.8.3", "", {}, "sha512-UyFtnzxHfG7UqbOqUsjMXpe96h36eDre9Iw+zkZuJHsplHdoXNWgovDkoGZNxw4V5ZUHP1Y3pIu0kJw0OhmT0g=="],
 
-    "@primevue/auto-import-resolver": ["@primevue/auto-import-resolver@5.0.5", "", { "dependencies": { "@primevue/metadata": "5.0.5" } }, "sha512-/d9pfDabOQWurWBqc8nYYX9TzXQartOaMw5SvIm4Ei2Dowgu0kQkEPQAhvU/tslA4gii9dyhpS6atzE9F4769A=="],
+    "@primevue/auto-import-resolver": ["@primevue/auto-import-resolver@5.0.6", "", { "dependencies": { "@primevue/metadata": "5.0.6" } }, "sha512-dhkGO+V64YZrEc7WvBLGN4y3kr/ULbQSUmXxmZoWJMhsa7cTx1OuAVA9xZVkZhwBKLYsDk6DOKD0wry0N1d4sQ=="],
 
-    "@primevue/core": ["@primevue/core@5.0.5", "", { "dependencies": { "@primeui/license-manager": "^1.0.0", "@primeuix/styled": "^1.2.0", "@primeuix/utils": "^0.8.3" }, "peerDependencies": { "vue": "^3.5.0" } }, "sha512-zYHdENpY/5uEEkKiGs8iCgnIRJLI0cjwxwrm1Wp+/KunGAorRnp4RBwyQI07idqQe/W1JiGbmnG3UsCNmsJ1cg=="],
+    "@primevue/core": ["@primevue/core@5.0.6", "", { "dependencies": { "@primeui/license-manager": "^1.0.0", "@primeuix/styled": "^1.2.0", "@primeuix/utils": "^0.8.3" }, "peerDependencies": { "vue": "^3.5.0" } }, "sha512-Q1OAyANlbd3/CVufEsrAySUa6DrD5xELkc/eqdQP0i+HmSngmW7Tx0qjtbQ23dGJLRf3VVbso3Dm5/P60b8koQ=="],
 
-    "@primevue/forms": ["@primevue/forms@5.0.5", "", { "dependencies": { "@primeuix/forms": "^0.1.0", "@primeuix/utils": "^0.8.3", "@primevue/core": "5.0.5" } }, "sha512-45i1h+hM9GrpvlyMdyHTY+FEcSlVOcZcbNp+bl7VdpiDx+MIuGF7fMhE1H38I3IrRwfTXJ61X9XI834cyg6uVA=="],
+    "@primevue/forms": ["@primevue/forms@5.0.6", "", { "dependencies": { "@primeuix/forms": "^0.1.0", "@primeuix/utils": "^0.8.3", "@primevue/core": "5.0.6" }, "peerDependencies": { "vue": "^3.5.0" } }, "sha512-ViFWchDoSufJBnk+1ySyJIa8AWa6pSAZqOf4sg8wKShCM6mVi0yH6GZ+PUaBZCgudO6ResUpbrue4gJ+003rBg=="],
 
-    "@primevue/icons": ["@primevue/icons@5.0.5", "", { "dependencies": { "@primeuix/utils": "^0.8.3", "@primevue/core": "5.0.5" } }, "sha512-gL94WMebzaQYlLLAePTXKrVClAC8gyL88IM7M+8Tpim0jsM9ec2QRGgAEgvCRASphk9QkESXke86qrzVXH7/+g=="],
+    "@primevue/icons": ["@primevue/icons@5.0.6", "", { "dependencies": { "@primeuix/utils": "^0.8.3", "@primevue/core": "5.0.6" }, "peerDependencies": { "vue": "^3.5.0" } }, "sha512-wZ+dDLGcwdVQtEQrRUaAnXzbgl8tcIhR4afGrHU6VipZSNbTtZ91PySnWEzgDsyaet5mY2oUoq1djh0k4Afr/w=="],
 
-    "@primevue/metadata": ["@primevue/metadata@5.0.5", "", {}, "sha512-xMP/4EYVZpkA1kkeM6vxwqHAZHsxNdEsaFh/faitcLxxR5S+EKp+6FOyCnE2hciMWrV4oLoyY3wYnJCx+5qP9Q=="],
+    "@primevue/metadata": ["@primevue/metadata@5.0.6", "", {}, "sha512-6FrMoOEGjh4EIKrsa2BTM61wo+FD6FSkDw2+1+3nugCm9a2GrKAHjTKvfNqveAQzR3Usc9CUPqBYSr72n2a2UQ=="],
 
-    "@primevue/nuxt-module": ["@primevue/nuxt-module@5.0.5", "", { "dependencies": { "@nuxt/kit": "^3", "@primeuix/styled": "^1.2.0", "@primeuix/utils": "^0.8.3", "@primevue/auto-import-resolver": "5.0.5", "@primevue/forms": "5.0.5", "@primevue/metadata": "5.0.5", "pathe": "^1.1.2", "primevue": "5.0.5", "unplugin-vue-components": "28.4.1" } }, "sha512-iS0FbaExemH8uXcpov2ScrEsQQuQoEPeMk35zp3dTuFoOdGeD13qFFAHw9kvi140p8rq3D06Jnq2EHsqDCG1Ow=="],
+    "@primevue/nuxt-module": ["@primevue/nuxt-module@5.0.6", "", { "dependencies": { "@nuxt/kit": "^3", "@primeuix/styled": "^1.2.0", "@primeuix/utils": "^0.8.3", "@primevue/auto-import-resolver": "5.0.6", "@primevue/forms": "5.0.6", "@primevue/metadata": "5.0.6", "pathe": "^1.1.2", "primevue": "5.0.6", "unplugin-vue-components": "28.4.1" } }, "sha512-nJi2xlaDK6Eom7rRwLbaUHk2cVmMeDWx8rIibPAdVWo4tty1SHAT759iNp0NRKUUXSWhFPBvGvZUm/Bqn6e6vA=="],
 
     "@protobufjs/aspromise": ["@protobufjs/aspromise@1.1.2", "", {}, "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ=="],
 
@@ -3976,7 +3976,7 @@
 
     "primeicons": ["primeicons@8.0.2", "", {}, "sha512-o3UQey3nXMEQRAudVYZZWswz6mmnWpPnksYb7wIu4rEEVfdS3pLnxnmSJx5gKBRMer1MxnhJZG5QRDxVVJFNkA=="],
 
-    "primevue": ["primevue@5.0.5", "", { "dependencies": { "@primeicons/vue": "^8.0.0", "@primeui/license-manager": "^1.0.0", "@primeuix/motion": "^1.0.0", "@primeuix/styled": "^1.2.0", "@primeuix/styles": "^3.1.1", "@primeuix/utils": "^0.8.3", "@primevue/core": "5.0.5", "@primevue/icons": "5.0.5" } }, "sha512-OtWnnk6oREilTVJjaiHtFiqjL+VBn4kWem1CEr3uRhLv8bnTo4F8eMX2jScVHZxcdBPy8ZkEH76QB3rvd/cRSg=="],
+    "primevue": ["primevue@5.0.6", "", { "dependencies": { "@primeicons/vue": "^8.0.0", "@primeui/license-manager": "^1.0.0", "@primeuix/motion": "^1.0.0", "@primeuix/styled": "^1.2.0", "@primeuix/styles": "^3.1.1", "@primeuix/utils": "^0.8.3", "@primevue/core": "5.0.6", "@primevue/icons": "5.0.6" }, "peerDependencies": { "vue": "^3.5.0" } }, "sha512-mgbHF2Ca/N5pDyX53W4HUqbLv2EpCBWu9/cMhIdujiCpROHaFwWHx5yojqxtXRGQXbyii6HBXwhCXKlW/QRWnA=="],
 
     "probe-image-size": ["probe-image-size@7.4.0", "", { "dependencies": { "lodash.merge": "^4.6.2", "needle": "^2.5.2", "stream-parser": "~0.3.1" } }, "sha512-cdEprVtZxV+awMde9X+4jILBFYh4CARxVrQaMl4wY4YcPWbul9jntXrIW95NInBDyJwcVUP3U0T6yukN8rMBaQ=="],
 

@@ -190,6 +190,13 @@
         "no-use-before-define": "off",
         "no-undefined": "off",
         "no-void": "off",
+        // `void <expr>;` is how an expression evaluated for its effect is marked here — a reactivity
+        // touch in a Vue `computed`, a forced reflow, a compile-time marker. This rule fires on every
+        // one of them (it only accepts `void` that discards a *call's* return value) and its autofix
+        // DELETES the operator, leaving a bare expression statement that `no-unused-expressions` then
+        // rejects. Since lint runs with `--fix`, leaving it on means one lint run rewrites source into
+        // a state the next run fails on. Off for the same reason as `no-void` above.
+        "typescript/no-meaningless-void-operator": "off",
         "no-plusplus": "off",
         "no-bitwise": "off",
         "no-empty-function": "off",

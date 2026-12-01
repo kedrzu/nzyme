@@ -19,18 +19,6 @@ not belong here.
   own pin in the same run.
 - **Verify**: `bun --version` prints the pin, then the full `verify` protocol.
 
-### Node in the `logging-ui` image
-
-- **Pinned in**: `packages/logging-ui/Dockerfile` — `FROM node:<major>-alpine`
-- **Latest**: `curl -fsSL https://nodejs.org/dist/index.json | jq -r '[.[] | select(.lts)][0].version | ltrimstr("v") | split(".")[0]'`
-  — the newest LTS major; the tag floats within the major, so only a major is ever bumped.
-- **Bump**: edit the major in the `FROM` line.
-- **Rollout**: a consumer that builds the image (its local Docker Compose) rebuilds it on its next
-  `up --build`; nothing is deployed.
-- **Verify**: `bun nx run @nzyme/logging-ui:build`, then
-  `docker build -t logging-ui-check packages/logging-ui` and
-  `docker run --rm -d -p 3012:3012 logging-ui-check` answers on `http://127.0.0.1:3012`.
-
 ### Node in the release workflow
 
 - **Pinned in**: `.github/workflows/release.yml` — `actions/setup-node`, `node-version`

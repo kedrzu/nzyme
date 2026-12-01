@@ -17,15 +17,6 @@ project's own procedures — how to collapse duplicate dependency trees, which b
 a restart. A version pinned outside the package manager and how to bump it goes in `UPDATES.md`,
 not here. One `###` per package. Remove an entry only when its constraint is gone.
 
-### crossws / h3 — Nitro's versions, not ours
-
-`packages/logging-ui` declares `crossws`, and its server routes (`server/routes/*`,
-`defineWebSocketHandler`) import `h3`. Both run inside the Nitro that the consumer's Nuxt bundles, so
-the versions must be the ones that Nitro resolves; a different one installs a second copy whose types
-the routes compile against while Nitro executes the first. Nuxt 4.4.8 resolves Nitro 2.13.4, which
-declares `crossws: ^0.3.5` and h3 1.x — hence `crossws` 0.3.5, and no `h3` declaration of our own.
-Move `crossws` only together with `nuxt`, to the version that Nuxt's Nitro resolves.
-
 ### rollup
 
 `packages/pulumi` uses `rollup-plugin-bundle-stats`, which **hard-pins** (exact, not a range)
@@ -41,7 +32,7 @@ The packages build with `@typescript/native-preview` (bin **`tsgo`**), NOT the o
 the classic `typescript@6` JS compiler — and (b) drops the classic JS compiler API (its main entry is
 `./lib/version.cjs`; it only exposes experimental `./unstable/*`). Tools here still need that classic
 API and have no TS7-compatible release: `@typescript-eslint/parser` in `packages/eslint` (through
-`typescript-estree`), `vue-tsc` in `packages/logging-ui`, `vite-plugin-checker` in
+`typescript-estree`), `vite-plugin-checker` in
 `packages/rollup-utils`, and `packages/cli`'s code index (`import ts from 'typescript'`). So classic
 `typescript@6` stays the resolvable `typescript` module, and native-preview's distinct `tsgo` name is
 what lets the native compiler coexist with it.
@@ -165,7 +156,7 @@ never retried from inside this repository — only a run in a consumer can show 
 - **Problem**: a consumer is held on nuxt 4.4.8 and vite 7. nuxt 4.6 requires vite 8 (`@nuxt/vite-builder@4.6.2` depends on `vite: ^8.3.4`), and vite 8's bundler drops environment-gated branches from **dynamically imported** chunks even when the gate is true. A consumer that gates lazily-loaded, non-production-only code on build-time environment constants loses that code from its non-production builds.
 - **Error**: in the consumer's tree-shaking test, the lazy chunk builds down to its unconditional marker; both guarded markers are eliminated, while the entry chunk is correct. It happens with `minify: false` too, so it is the bundler, not terser. Typecheck and app builds stay green.
 - **Status**: blocked-by-consumer
-- **Notes**: re-checked at vite 8.3.8 on 2026-11-23 and the consumer's tree-shaking test is **worse** — it now fails all three environment cases rather than two, so the production case loses a guarded branch too. Nothing has moved in our favour. Do not raise the `nuxt` or `vite` ranges or pins (`packages/logging-ui`, `packages/nuxt-tools`, the Vue packages) past 4.4.x / 7.x, or the consumer gets a second Nuxt or Vite. nzyme's own share of the migration is known: nuxt 4.6 types the nitro hooks again, so the `@ts-expect-error nitro hooks are not typed` directive in `packages/nuxt-tools/src/outputFilesModule.ts` becomes an error (TS2578) and must go; `crossws` moves to the 0.4.x line with it (General Rules). The old blocker (`@nuxt/image` pinning a beta `ipx`) is gone.
+- **Notes**: re-checked at vite 8.3.8 on 2026-11-23 and the consumer's tree-shaking test is **worse** — it now fails all three environment cases rather than two, so the production case loses a guarded branch too. Nothing has moved in our favour. Do not raise the `nuxt` or `vite` ranges or pins (`packages/nuxt-tools`, the Vue packages) past 4.4.x / 7.x, or the consumer gets a second Nuxt or Vite. nzyme's own share of the migration is known: nuxt 4.6 types the nitro hooks again, so the `@ts-expect-error nitro hooks are not typed` directive in `packages/nuxt-tools/src/outputFilesModule.ts` becomes an error (TS2578) and must go; `crossws` moves to the 0.4.x line with it (General Rules). The old blocker (`@nuxt/image` pinning a beta `ipx`) is gone.
 
 ### rollup 4.62.3 through 4.68.1 (re-checked 2026-11-09)
 
@@ -313,19 +304,16 @@ superseded on schedule by this path.
   graphs on, so its AST shape is the thing to check, not its version. Grouped in one entry because the
   reason is identical; split it when one of them gets attempted.
 
-### @lucide/vue, @linear/sdk, graphql and vue — exact pins a consumer shares
+### @linear/sdk and graphql — exact pins a consumer shares
 
-- **Problem**: four packages are pinned **exactly** rather than as ranges, in the private packages
-  `logging-ui` and `linear`. A consumer that pins the same package exactly installs a second copy the
-  moment the two pins disagree, and types cross both boundaries (`@lucide/vue` and `vue` into the
-  consumer's components, `@linear/sdk` and `graphql` through `@nzyme/linear`'s exported surface).
+- **Problem**: two packages are pinned **exactly** rather than as ranges, in the private package
+  `linear`. A consumer that pins the same package exactly installs a second copy the moment the two
+  pins disagree, and their types cross `@nzyme/linear`'s exported surface.
 - **Status**: not a failure — a standing coupling.
-- **Notes**: a consumer-driven run moves them on its own schedule. On 2026-11-09:
-  `@lucide/vue` 1.67.0 -> 1.70.0 and `vue` 3.5.44 -> 3.5.45 in `logging-ui`, `@linear/sdk` 101.0.0 ->
-  101.1.0 and `graphql` 17.0.2 -> 17.1.0 in `linear`. On 2026-11-23: `@lucide/vue` 1.70.0 -> 1.78.0
-  and `vue` 3.5.45 -> 3.5.46 in `logging-ui`, `@linear/sdk` 101.1.0 -> **103.0.0** in `linear` (two
-  majors, nothing we call changed, `graphql` stays on 17.1.0). An exact pin is legitimate in a private package
-  (the publishing lint does not require ranges there), but it means these four move on the consumer's
-  schedule, not this repository's. Check them with
-  `grep -n '"@lucide/vue"\|"vue"\|"@linear/sdk"\|"graphql"' packages/*/package.json` at the start of
-  any run here, and expect a consumer-driven run to move them from the outside.
+- **Notes**: a consumer-driven run moves them on its own schedule. On 2026-11-09: `@linear/sdk`
+  101.0.0 -> 101.1.0 and `graphql` 17.0.2 -> 17.1.0. On 2026-11-23: `@linear/sdk` 101.1.0 ->
+  **103.0.0** (two majors, nothing we call changed, `graphql` stays on 17.1.0). An exact pin is
+  legitimate in a private package (the publishing lint does not require ranges there), but it means
+  these two move on the consumer's schedule, not this repository's. Check them with
+  `grep -n '"@linear/sdk"\|"graphql"' packages/*/package.json` at the start of any run here, and
+  expect a consumer-driven run to move them from the outside.

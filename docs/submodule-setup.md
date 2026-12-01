@@ -128,8 +128,6 @@ bun x tsgo --build                # or: bun nx run-many -t build
 - **Vue packages ship TypeScript and `.vue` sources:** `vue`, `vue-forms`, `vue-i18n`,
   `vue-transitions`. The product's bundler (Vite or Nuxt) compiles them; `tsgo` only emits their
   declarations.
-- **`@nzyme/logging-ui` is a private Nuxt app** and becomes a workspace member like the rest. Leave it
-  out of builds (`--exclude=@nzyme/logging-ui` for Nx) unless the product uses it.
 
 ## Nx
 

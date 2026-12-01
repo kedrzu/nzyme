@@ -26,7 +26,7 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   commands to find events, attractions and venues), `lastfm-cli` (a typed read-only Last.fm client and music-discovery
   commands), `spotify-cli` (Spotify for agents: taste profile, search, playlists and the queue; never removes
   anything)
-- **Private, never published:** `github-cli`, `linear`, `sentry-cli`, `logging-ui`
+- **Private, never published:** `github-cli`, `linear`, `sentry-cli`
 
 `bun run index` (also run by setup) generates a gitignored code map:
 
@@ -56,8 +56,7 @@ Run from the repo root:
 - `zsh setup.sh` — full setup. In a worktree it also catches up with the branch's base (`origin/main`) and
   copies `.env`. `bash setup.build.sh` is the build half, shared with CI:
   install, `nzyme` CLI, generated files, all package builds.
-- `bun run build --exclude=@nzyme/logging-ui` — Nx build of all packages, as CI runs it (the bare
-  script includes `logging-ui`); `bun watch` rebuilds on change.
+- `bun run build` — Nx build of all packages, as CI runs it; `bun watch` rebuilds on change.
 - `bun run typecheck` — `tsgo --build`.
 - `bun run test` — all tests (`bun:test`); `bun test packages/<pkg>/src` for one package. Always run
   from the repo root, and use `bun run test`, not bare `bun test`, for the whole suite.

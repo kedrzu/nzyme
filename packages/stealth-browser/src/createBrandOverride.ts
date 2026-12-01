@@ -1,13 +1,13 @@
 import type { Logger } from '@nzyme/logging/Logger.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 import { immutable } from '@nzyme/utils/immutable.js';
+import { isStringArray } from '@nzyme/utils/array/isStringArray.js';
 
 import { attachTargetSession } from './attachTargetSession.js';
 import { buildChromeBrand } from './buildChromeBrand.js';
 import type { BrandVersion, UserAgentOverride, UserAgentMetadata } from './buildChromeBrand.js';
 import type { CdpEvent } from './CdpTypes.js';
 import type { SessionRegistry } from './createSessionRegistry.js';
-import { isStringArray } from './isStringArray.js';
 import { readTargetInfo } from './readTargetInfo.js';
 
 /** The `Google Chrome` brand of one browser run. */

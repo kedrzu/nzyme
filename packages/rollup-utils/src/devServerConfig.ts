@@ -3,11 +3,11 @@ import json from '@rollup/plugin-json';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
 import typescript from '@rollup/plugin-typescript';
 import type { InputPluginOption, RollupOptions } from 'rollup';
-import sourcemapsPlugin from 'rollup-plugin-sourcemaps';
 
 import { unwrapCjsDefaultImport } from '@nzyme/esm/unwrapCjsDefaultImport.js';
 
 import { resolveExternalsPlugin } from './plugins/resolveExternalsPlugin.js';
+import { upstreamSourcemapsPlugin } from './plugins/upstreamSourcemapsPlugin.js';
 import { watchFilesPlugin } from './plugins/watchFilesPlugin.js';
 
 /**
@@ -58,7 +58,7 @@ export function devServerConfig(options: DevServerConfigOptions): RollupOptions 
                 extensions: ['.js', '.mjs', '.ts', '.tsx', '.json'],
                 exportConditions: ['node', 'module', 'import', 'require'],
             }),
-            sourcemapsPlugin(),
+            upstreamSourcemapsPlugin(),
             watchFilesPlugin(),
             unwrapCjsDefaultImport(commonjs)(),
             unwrapCjsDefaultImport(json)(),

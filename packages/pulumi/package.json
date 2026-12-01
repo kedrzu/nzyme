@@ -70,10 +70,10 @@
         "fs-extra": "^11.4.1",
         "rollup": "^4.62.2",
         "rollup-plugin-bundle-stats": "^4.22.3",
-        "rollup-plugin-sourcemaps": "^0.6.3",
         "terser": "^5.51.2"
     },
     "devDependencies": {
+        "@jridgewell/trace-mapping": "^0.3.31",
         "@nzyme/tsconfig": "workspace:*",
         "@pulumi/aws": "^7.51.1",
         "@pulumi/pulumi": "^3.270.0",

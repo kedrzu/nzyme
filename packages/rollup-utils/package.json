@@ -51,7 +51,6 @@
         "get-port": "^7.2.0",
         "http-proxy-middleware": "^4.2.0",
         "pkg-types": "^2.3.3",
-        "rollup-plugin-sourcemaps": "^0.6.3",
         "source-map-support": "^0.5.21",
         "type-fest": "^5.10.0",
         "vite-plugin-checker": "^0.14.5",
@@ -60,12 +59,14 @@
         "vite-tsconfig-paths": "^6.1.1"
     },
     "devDependencies": {
+        "@jridgewell/trace-mapping": "^0.3.31",
         "@nzyme/tsconfig": "workspace:*",
         "@types/connect": "3.4.38",
         "@types/source-map-support": "0.5.10",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "oxfmt": "0.79.0",
         "rollup": "^4.62.2",
+        "typescript": "^6.0.3",
         "vite": "^7.3.6"
     },
     "peerDependencies": {

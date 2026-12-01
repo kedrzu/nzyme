@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { Plugin } from 'rollup';
 
+import { isStringArray } from '@nzyme/utils/array/isStringArray.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 
 /**
@@ -153,8 +154,4 @@ function parseSourceMap(json: string): UpstreamSourceMap {
         sources: value.sources,
         sourcesContent,
     };
-}
-
-function isStringArray(value: unknown): value is string[] {
-    return Array.isArray(value) && value.every(item => typeof item === 'string');
 }

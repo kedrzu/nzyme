@@ -30,9 +30,6 @@ step "🛠️ Generating tsconfigs and translations..."
 bun run monorepo
 bun run localise
 
-# @nzyme/logging-ui is excluded: it is a private, unpublished dev-tool app whose Nuxt deps (h3,
-# vue-json-pretty styles) are under-declared, so it only builds when hoisting rescues it inside a
-# consuming monorepo. Nothing depends on it. Every published package is still built here — and the
-# tests need those dist outputs.
+# The tests need the packages' dist outputs.
 step "📝 Building packages..."
-bun run build --exclude=@nzyme/logging-ui
+bun run build

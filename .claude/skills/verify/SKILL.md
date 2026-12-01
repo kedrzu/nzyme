@@ -41,7 +41,7 @@ Fast, covers what you touched. Green here is not a green repo: a package build n
 downstream consumers.
 
 1. Build what changed and its dependents:
-   `bun nzyme quiet-run bun nx affected -t build --base=origin/main --exclude=@nzyme/logging-ui`
+   `bun nzyme quiet-run bun nx affected -t build --base=origin/main`
 2. Tests of the touched packages, always from the repo root:
    `bun nzyme quiet-run bun test packages/<pkg>/src` (a file path narrows further).
    Touched a package with component tests (`*.spec.ts`, e.g. `@nzyme/vue`)? Also

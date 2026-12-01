@@ -54,7 +54,7 @@
         }
     },
     "release": {
-        "projects": ["packages/*", "!@nzyme/logging-ui"],
+        "projects": ["packages/*"],
         "releaseTag": {
             "pattern": "v{version}"
         },

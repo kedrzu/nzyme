@@ -145,6 +145,30 @@ nested ones left `@babel/helper-globals` with no 8.x entry, and `packages/pulumi
 without the deletion):
 `Spread syntax requires ...iterable[Symbol.iterator] to be a function`.
 
+### oxlint — the `void <expr>;` idiom is protected by a rule turned off in the preset
+
+`void <expr>;` is how an expression evaluated for its effect is written across both this repository and
+its consumers: a reactivity touch in a Vue `computed`, a forced reflow (`packages/dom-utils`), a
+compile-time marker in a test. `typescript/no-meaningless-void-operator` fires on every one of them —
+it only accepts `void` that discards a *call's* return value — and its **autofix deletes the
+operator**, leaving a bare expression statement that `no-unused-expressions` then rejects. Since lint
+runs with `--fix`, leaving the rule on means one lint run rewrites source into a state the next run
+fails on, silently, because the rule reports nothing for what it fixed.
+
+It is therefore `"off"` in `packages/eslint/oxlintrc.json`, in the "Rejected: conflicts with how this
+repo is written" block next to `no-void`, `typescript/no-confusing-void-expression`,
+`no-invalid-void-type` and `strict-void-return` — the same decision, already made four times. Do not
+re-enable it, and if a future oxlint release renames or re-categorises it, keep it off under the new
+name rather than rewriting the idiom.
+
+The same release (1.95.0) added `typescript/no-unsafe-class-instance-assignment`, which is kept **on**:
+it correctly rejects an object literal cast straight to a class-instance type. It does have one blind
+spot worth recognising — a class built through a mixin, as the AWS Encryption SDK's `KmsKeyringNode`
+is, cannot be traced back to its base constructor, so a genuine `new` of it is flagged. Those sites get
+an `oxlint-disable-next-line` with the reason. **The directive must be the last comment line before
+the code**: a prose comment placed after it makes the "next line" another comment, and the suppression
+silently does nothing.
+
 ### vitest — all `@vitest/*` move together
 
 `vitest`, `@vitest/browser`, `@vitest/browser-playwright` and `@vitest/expect` move as one.
@@ -197,7 +221,7 @@ never retried from inside this repository — only a run in a consumer can show 
 - **Problem**: `@babel/preset-env` has no 8.1.0 (`latest` is 8.0.7), so moving `@babel/core` alone
   installs a second Babel 8 tree: `@babel/types` 8.0.6 beside 8.1.0, nested `@babel/*` lockfile keys
   149 → 200. Tests stay green with that tree.
-- **Status**: skip — retry once `@babel/preset-env` publishes 8.1.x. Re-checked 2026-11-23: `npm view @babel/preset-env version` still reads 8.0.7.
+- **Status**: **retry condition met** — `@babel/preset-env` published 8.1.4 (checked 2026-11-30), so the second Babel 8 tree this entry describes should no longer appear. Not attempted from a consumer, where both are ranges this repository alone declares and an install never re-resolves them (General Rules → moving a locked version); a run started here is what can take it. Move `@babel/core` and `@babel/preset-env` to 8.1.4 together and compare the nested `@babel/*` lockfile key count before and after.
 - **Notes**: do not collapse the tree by deleting lockfile entries (General Rules → moving a locked
   version).
 

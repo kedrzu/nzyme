@@ -1,6 +1,9 @@
 import { isNode } from './isNode.js';
 import type { OxlintCallExpression } from './oxlintTypes.js';
 
+/** The logger names `isLoggerCall` matches when a rule's `loggers` option is not set. */
+export const DEFAULT_LOGGERS = ['logger', 'log'] as const;
+
 const LOG_LEVELS: ReadonlySet<string> = new Set(['trace', 'debug', 'info', 'warn', 'error']);
 
 /**

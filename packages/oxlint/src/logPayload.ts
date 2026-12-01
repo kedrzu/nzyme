@@ -1,12 +1,11 @@
 import type { Immutable } from '@nzyme/types/Immutable.js';
 
-import { isLoggerCall } from './isLoggerCall.js';
+import { DEFAULT_LOGGERS, isLoggerCall } from './isLoggerCall.js';
 import { isNewOfClass } from './isNewOfClass.js';
 import { isNode } from './isNode.js';
 import type { OxlintNode, OxlintRule, OxlintRuleContext } from './oxlintTypes.js';
 import { readStringArrayOption } from './readStringArrayOption.js';
 
-const DEFAULT_LOGGERS = ['logger', 'log'] as const;
 const DEFAULT_ERROR_CLASSES = ['ApplicationError'] as const;
 
 const MESSAGES = {

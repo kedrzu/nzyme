@@ -218,7 +218,7 @@ test('refresh refuses to merge base into a branch switched to after the bottom n
         baseBranch: 'main',
         submoduleBase: { kind: 'trunk', trunk: TRUNK },
         // Never reached: the branch guard refuses before any upper-node lookup.
-        githubClient: {} as GithubClient,
+        githubClient: {} as unknown as GithubClient,
         githubConfig: GITHUB_CONFIG,
         logger,
     });

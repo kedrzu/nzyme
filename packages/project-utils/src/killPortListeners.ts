@@ -1,5 +1,4 @@
 import { realpath } from 'node:fs/promises';
-import { sep } from 'node:path';
 
 import { execa } from 'execa';
 
@@ -8,6 +7,7 @@ import { waitFor } from '@nzyme/utils/waitFor.js';
 import { withTimeout } from '@nzyme/utils/withTimeout.js';
 
 import { lsofListenArgs } from './lsofListenArgs.js';
+import { relativeInsidePosixPath } from './relativeInsidePosixPath.js';
 
 /** A process found listening on a port. */
 export interface PortProcess {
@@ -133,16 +133,12 @@ async function belongsToRoot(pid: number, rootPath: string): Promise<boolean> {
     // The depth bound only guards against a ppid cycle from a racing, reused PID.
     for (let depth = 0; current != null && current > 1 && depth < 64; depth++) {
         const cwd = await readCwd(current);
-        if (cwd != null && isInside(cwd, rootPath)) {
+        if (cwd != null && relativeInsidePosixPath(rootPath, cwd) !== null) {
             return true;
         }
         current = await readParentPid(current);
     }
     return false;
-}
-
-function isInside(path: string, rootPath: string): boolean {
-    return path === rootPath || path.startsWith(rootPath.endsWith(sep) ? rootPath : rootPath + sep);
 }
 
 /** Real working directory of a process; `undefined` when it cannot be read (gone, or not ours). */

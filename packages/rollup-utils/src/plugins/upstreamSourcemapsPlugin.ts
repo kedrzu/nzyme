@@ -1,25 +1,12 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
+import { resolvePackageJSON } from 'pkg-types';
 import type { Plugin } from 'rollup';
 
+import { relativeInsidePosixPath } from '@nzyme/project-utils/relativeInsidePosixPath.js';
 import { isStringArray } from '@nzyme/utils/array/isStringArray.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
-
-/**
- * A source map as read from a `sourceMappingURL`. Unlike Rollup's `ExistingRawSourceMap`, a
- * `sourcesContent` entry may be `null`, as the source map spec allows for a source that cannot be read.
- */
-interface UpstreamSourceMap {
-    version: number;
-    file?: string;
-    mappings: string;
-    names: string[];
-    sourceRoot?: string;
-    sources: string[];
-    sourcesContent?: (string | null)[];
-}
 
 /**
  * Rollup plugin that chains the source maps of pre-compiled JavaScript modules into the bundle's map.
@@ -27,10 +14,13 @@ interface UpstreamSourceMap {
  * Packages are bundled from their compiled `dist/*.js`, and Rollup does not read `sourceMappingURL`
  * comments itself: without this plugin the bundle's map stops at the `.js` file instead of the original
  * `.ts`. The plugin loads such a module together with the map its comment points at (a file next to it
- * or an inline `data:` URI) and fills in missing `sourcesContent` from disk, since tsgo never emits it.
+ * or an inline base64 `data:` URI) and fills in missing `sourcesContent` from disk, since tsgo never
+ * emits it — only for sources inside the package that owns the module; any other source is left
+ * without content.
  *
- * A module without a `sourceMappingURL` is left to Rollup and the other plugins. A broken or missing
- * map does not fail the build: it is reported as a warning and the module is loaded without it.
+ * A module without a `sourceMappingURL` is left to Rollup and the other plugins. A missing map, any other
+ * `sourceMappingURL` form, or a map without string `mappings` and `sources` does not fail the build: it
+ * is reported as a warning and the module is loaded without a map.
  */
 export function upstreamSourcemapsPlugin(): Plugin {
     return {
@@ -53,17 +43,17 @@ export function upstreamSourcemapsPlugin(): Plugin {
                 return null;
             }
 
-            let map: UpstreamSourceMap;
+            // Rollup types `sourcesContent` as `string[]`, yet handles the `null` entries the spec allows;
+            // handing the map over as JSON keeps them without a cast.
+            let map: string;
             try {
-                map = await readUpstreamMap(id, url);
+                map = JSON.stringify(await readUpstreamMap(id, url));
             } catch (error) {
                 this.warn(`Cannot read the source map of ${id}: ${String(error)}`);
                 return null;
             }
 
-            // Rollup types `sourcesContent` as `string[]`, yet handles the `null` entries the spec allows;
-            // handing the map over as JSON keeps them without a cast.
-            return { code, map: JSON.stringify(map) };
+            return { code, map };
         },
     };
 }
@@ -77,81 +67,70 @@ function findSourceMappingUrl(code: string) {
     return url;
 }
 
-async function readUpstreamMap(id: string, url: string): Promise<UpstreamSourceMap> {
+async function readUpstreamMap(id: string, url: string) {
+    const moduleDir = path.dirname(id);
+    const unsupported = new Error(
+        `Unsupported sourceMappingURL ${url}: only a base64 data URI or a file next to the module`,
+    );
     let json: string;
-    let mapDir: string;
 
     if (url.startsWith('data:')) {
-        const comma = url.indexOf(',');
-        if (comma < 0) {
-            throw new Error('Malformed data URI');
+        const base64Prefix = /^data:[^,]*;base64,/.exec(url);
+        if (base64Prefix == null) {
+            throw unsupported;
         }
-
-        const meta = url.slice('data:'.length, comma);
-        const data = url.slice(comma + 1);
-        json = meta.endsWith(';base64') ? Buffer.from(data, 'base64').toString('utf8') : decodeURIComponent(data);
-        mapDir = path.dirname(id);
+        json = Buffer.from(url.slice(base64Prefix[0].length), 'base64').toString('utf8');
     } else {
-        const mapFile = url.startsWith('file:') ? fileURLToPath(url) : path.resolve(path.dirname(id), decodeURI(url));
+        // Only a map file next to the module, so the map's sources resolve against the module's directory,
+        // as Rollup resolves them.
+        const mapFile = path.resolve(moduleDir, decodeURI(url));
+        if (path.dirname(mapFile) !== moduleDir) {
+            throw unsupported;
+        }
         json = await fs.readFile(mapFile, 'utf8');
-        mapDir = path.dirname(mapFile);
     }
 
-    const map = parseSourceMap(json);
-    const sourceDir = path.resolve(mapDir, map.sourceRoot ?? '');
-    const sourcesContent = await Promise.all(
-        map.sources.map(async (source, index) => {
-            const content = map.sourcesContent?.[index];
-            if (content != null) {
-                return content;
-            }
-
-            try {
-                return await fs.readFile(path.resolve(sourceDir, source), 'utf8');
-            } catch {
-                return null;
-            }
-        }),
-    );
-
-    return { ...map, sourcesContent };
-}
-
-function parseSourceMap(json: string): UpstreamSourceMap {
-    const value: unknown = JSON.parse(json);
-    if (
-        !isPlainObject(value) ||
-        typeof value.version !== 'number' ||
-        typeof value.mappings !== 'string' ||
-        !isStringArray(value.sources)
-    ) {
+    const map: unknown = JSON.parse(json);
+    if (!isPlainObject(map) || typeof map.mappings !== 'string' || !isStringArray(map.sources)) {
         throw new Error('Not a source map');
     }
 
-    const names = value.names ?? [];
-    if (!isStringArray(names)) {
-        throw new Error('Source map `names` is not an array of strings');
-    }
+    const sourceDir = path.resolve(moduleDir, typeof map.sourceRoot === 'string' ? map.sourceRoot : '');
+    const sources = map.sources.map(source => path.resolve(sourceDir, source));
+    const existingContent = Array.isArray(map.sourcesContent) ? map.sourcesContent : [];
+    const packageDir = await findPackageDir(id);
+    const sourcesContent = await Promise.all(
+        sources.map(async (source, index) => {
+            const content: unknown = existingContent[index];
+            if (typeof content === 'string') {
+                return content;
+            }
 
-    const sourceRoot = value.sourceRoot ?? undefined;
-    if (sourceRoot !== undefined && typeof sourceRoot !== 'string') {
-        throw new Error('Source map `sourceRoot` is not a string');
-    }
+            return packageDir == null ? null : await readFileInside(packageDir, source);
+        }),
+    );
 
-    const sourcesContent = value.sourcesContent ?? undefined;
-    if (
-        sourcesContent !== undefined &&
-        !(Array.isArray(sourcesContent) && sourcesContent.every(item => item == null || typeof item === 'string'))
-    ) {
-        throw new Error('Source map `sourcesContent` is not an array of strings');
-    }
+    // `sources` are absolute now, so `sourceRoot` no longer applies.
+    return { ...map, names: map.names ?? [], sourceRoot: undefined, sources, sourcesContent };
+}
 
-    return {
-        version: value.version,
-        mappings: value.mappings,
-        names,
-        sourceRoot,
-        sources: value.sources,
-        sourcesContent,
-    };
+async function findPackageDir(id: string) {
+    try {
+        return await fs.realpath(path.dirname(await resolvePackageJSON(id)));
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Reads a source file only when it lies inside the package that owns the map: a map from a dependency
+ * must not pull an arbitrary file of the build machine into the bundle's map.
+ */
+async function readFileInside(root: string, file: string) {
+    try {
+        const realFile = await fs.realpath(file);
+        return relativeInsidePosixPath(root, realFile) == null ? null : await fs.readFile(realFile, 'utf8');
+    } catch {
+        return null;
+    }
 }

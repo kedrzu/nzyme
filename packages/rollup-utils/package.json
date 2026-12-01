@@ -37,6 +37,7 @@
     },
     "dependencies": {
         "@nzyme/esm": "workspace:*",
+        "@nzyme/project-utils": "workspace:*",
         "@nzyme/utils": "workspace:*",
         "@rollup/plugin-commonjs": "^29.0.3",
         "@rollup/plugin-json": "^6.1.0",

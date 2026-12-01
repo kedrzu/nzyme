@@ -37,6 +37,8 @@ test('maps bundle positions back to the original .ts through external and inline
         "export function inlineMarker(): string { return 'INLINE_MARKER'; }",
         '',
     ].join('\n');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), '{}');
     compileFixture({ dir, name: 'external', source: externalSource, mapStyle: 'external' });
     compileFixture({ dir, name: 'inline', source: inlineSource, mapStyle: 'inline' });
 
@@ -61,6 +63,45 @@ test('maps bundle positions back to the original .ts through external and inline
     expect(sources.toSorted()).toEqual([externalTs, inlineTs]);
     expect(map.sourcesContent?.[sources.indexOf(externalTs)]).toBe(externalSource);
     expect(map.sourcesContent?.[sources.indexOf(inlineTs)]).toBe(inlineSource);
+});
+
+test('leaves a source outside the package that owns the map without content', async () => {
+    const dir = path.join(root, 'escape');
+    const packageDir = path.join(dir, 'package');
+    const secret = path.join(dir, 'secret.txt');
+    const entry = path.join(packageDir, 'dist/escape.js');
+    fs.mkdirSync(path.dirname(entry), { recursive: true });
+    fs.writeFileSync(path.join(packageDir, 'package.json'), '{}');
+    fs.writeFileSync(secret, 'SECRET_CONTENT');
+    fs.writeFileSync(
+        `${entry}.map`,
+        JSON.stringify({ version: 3, mappings: 'AAAA', sources: ['../../secret.txt', secret] }),
+    );
+    fs.writeFileSync(entry, "export const escape = 'ESCAPE_MARKER';\n//# sourceMappingURL=escape.js.map\n");
+
+    const { map, warnings } = await bundle(entry, path.join(dir, 'out/bundle.js'));
+
+    expect(warnings).toEqual([]);
+    expect(map.sources.map(source => resolveSource(path.join(dir, 'out/bundle.js'), source))).toEqual([secret]);
+    expect(map.sourcesContent?.[0]).toBeNull();
+});
+
+test.each([
+    ['a map file in another directory', '../maps/other.js.map'],
+    ['a file: URL', 'file:///tmp/other.js.map'],
+    ['a URL-encoded data URI', `data:,${encodeURIComponent('{"version":3,"mappings":"","sources":[]}')}`],
+])('warns and loads the module without a map for %s', async (_, url) => {
+    const dir = path.join(root, 'unsupported');
+    const entry = path.join(dir, 'dist/unsupported.js');
+    fs.mkdirSync(path.dirname(entry), { recursive: true });
+    fs.writeFileSync(entry, `export const unsupported = 'UNSUPPORTED_MARKER';\n//# sourceMappingURL=${url}\n`);
+
+    const { code, warnings } = await bundle(entry, path.join(dir, 'out/bundle.js'));
+
+    expect(code).toContain("'UNSUPPORTED_MARKER'");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]?.plugin).toBe('upstream-sourcemaps');
+    expect(warnings[0]?.message).toContain('Unsupported sourceMappingURL');
 });
 
 test('warns once naming the module and still builds when its upstream map is missing', async () => {

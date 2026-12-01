@@ -1,0 +1,1 @@
+{"version":3,"file":"thrower.js","sourceRoot":"","sources":["../src/thrower.ts"],"names":[],"mappings":"AAKA,MAAM,UAAU,UAAU,CAAC,KAAY;IACnC,IAAI,KAAK,CAAC,KAAK,IAAI,IAAI,EAAE,CAAC;QACtB,MAAM,IAAI,KAAK,CAAC,SAAS,KAAK,CAAC,EAAE,eAAe,CAAC,CAAC;IACtD,CAAC;IAED,OAAO,KAAK,CAAC,KAAK,CAAC;AACvB,CAAC"}

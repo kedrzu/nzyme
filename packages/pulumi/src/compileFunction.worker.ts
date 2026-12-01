@@ -14,10 +14,10 @@ import { emptyDir } from 'fs-extra/esm';
 import { rollup } from 'rollup';
 import type { Plugin } from 'rollup';
 import { bundleStats } from 'rollup-plugin-bundle-stats';
-import sourcemaps from 'rollup-plugin-sourcemaps';
 
 import { unwrapCjsDefaultImport } from '@nzyme/esm/unwrapCjsDefaultImport.js';
 import { normalizeBuiltinsPlugin } from '@nzyme/rollup-utils/plugins/normalizeBuiltinsPlugin.js';
+import { upstreamSourcemapsPlugin } from '@nzyme/rollup-utils/plugins/upstreamSourcemapsPlugin.js';
 import { formatElapsedMs } from '@nzyme/utils/formatElapsedMs.js';
 import { sortBy } from '@nzyme/utils/sortBy.js';
 
@@ -77,11 +77,7 @@ const rollupResult = await rollup({
         // node-resolve do so with `order: 'pre'` hooks, which position does not affect.
         ...extraPlugins,
         options.stats && bundleStats({}),
-        options.sourcemaps &&
-            sourcemaps({
-                // Sentry has some broken sourcemaps
-                exclude: /@sentry/,
-            }),
+        options.sourcemaps && upstreamSourcemapsPlugin(),
         cloudFront &&
             babel({
                 babelHelpers: 'bundled',
@@ -89,6 +85,10 @@ const rollupResult = await rollup({
                 // allowlist, not an engine version, so `targets` cannot express it.
                 presets: [cloudFrontFunctionPreset],
                 sourceMaps: options.sourcemaps,
+                // Rollup chains the upstream maps (`upstreamSourcemapsPlugin`). Babel's default reads the
+                // module's `sourceMappingURL` too and folds that map into its own, so Rollup would apply it
+                // a second time and the frame no longer resolves.
+                inputSourceMap: false,
             }),
         !cloudFront &&
             options.nodeVersion != null &&
@@ -100,6 +100,8 @@ const rollupResult = await rollup({
                     node: options.nodeVersion.toString(),
                 },
                 sourceMaps: options.sourcemaps,
+                // See the CloudFront Babel above.
+                inputSourceMap: false,
             }),
         // Runs terser in worker threads. Never a minifier that forks child processes: a fork inherits
         // `process.execArgv`, which under `bun -e`/`node -e` is the eval script itself, so every child

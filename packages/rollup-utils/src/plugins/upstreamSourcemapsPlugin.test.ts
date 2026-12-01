@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { rollup } from 'rollup';
 import type { OriginalMapping } from '@jridgewell/trace-mapping';
-import type { Plugin, RollupLog } from 'rollup';
+import type { Plugin, RollupCache, RollupLog } from 'rollup';
 import ts from 'typescript';
 
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
@@ -160,6 +160,33 @@ test('leaves modules it does not chain to other plugins', async () => {
     expect(code).not.toContain('_ON_DISK');
 });
 
+test('re-chains a cached module whose map changed while its code did not, and watches the map file', async () => {
+    const dir = path.join(root, 'watch');
+    const entry = path.join(dir, 'dist/watched.js');
+    const output = path.join(dir, 'out/bundle.js');
+    const before = "export function watched(): string { return 'WATCHED_MARKER'; }\n";
+    // A types-only edit: the compiled .js stays byte-identical, only its map shifts.
+    const after = `interface Added {\n    field: string;\n}\n\n${before}`;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), '{}');
+    // One plugin instance and the previous build's cache, as `rollup.watch` rebuilds.
+    const plugin = upstreamSourcemapsPlugin();
+
+    compileFixture({ dir, name: 'watched', source: before, mapStyle: 'external' });
+    const code = fs.readFileSync(entry, 'utf8');
+    const first = await bundle(entry, output, [], { plugin });
+    compileFixture({ dir, name: 'watched', source: after, mapStyle: 'external' });
+    expect(fs.readFileSync(entry, 'utf8')).toBe(code);
+    const second = await bundle(entry, output, [], { plugin, cache: first.cache });
+
+    const original = originalPositionFor(
+        new TraceMap(second.map.toString()),
+        positionOf(second.code, "'WATCHED_MARKER'"),
+    );
+    expect(original.line).toBe(positionOf(after, "'WATCHED_MARKER'").line);
+    expect(second.watchFiles).toContain(`${entry}.map`);
+});
+
 interface CompileFixtureParams {
     dir: string;
     name: string;
@@ -195,11 +222,17 @@ function compileFixture({ dir, name, source, mapStyle }: CompileFixtureParams) {
     }
 }
 
-async function bundle(input: string, file: string, plugins: Plugin[] = []) {
+interface BundleOptions {
+    plugin?: Plugin;
+    cache?: RollupCache;
+}
+
+async function bundle(input: string, file: string, plugins: Plugin[] = [], options: BundleOptions = {}) {
     const warnings: RollupLog[] = [];
     const build = await rollup({
         input,
-        plugins: [upstreamSourcemapsPlugin(), ...plugins],
+        cache: options.cache,
+        plugins: [options.plugin ?? upstreamSourcemapsPlugin(), ...plugins],
         onwarn: warning => warnings.push(warning),
     });
     const { output } = await build.generate({ format: 'esm', sourcemap: true, file });
@@ -207,7 +240,7 @@ async function bundle(input: string, file: string, plugins: Plugin[] = []) {
 
     const chunk = output[0];
     assertMap(chunk.map);
-    return { code: chunk.code, map: chunk.map, warnings };
+    return { code: chunk.code, map: chunk.map, warnings, cache: build.cache, watchFiles: build.watchFiles };
 }
 
 function assertMap<T>(map: T | null): asserts map is T {

@@ -21,10 +21,20 @@ import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
  * A module without a `sourceMappingURL` is left to Rollup and the other plugins. A missing map, any other
  * `sourceMappingURL` form, or a map without string `mappings` and `sources` does not fail the build: it
  * is reported as a warning and the module is loaded without a map.
+ *
+ * In watch mode a map file is watched, and a cached module whose map changed is transformed again: Rollup
+ * reuses a cached module whenever its code is unchanged, and a types-only edit changes the map alone.
  */
 export function upstreamSourcemapsPlugin(): Plugin {
+    // The map each module was last loaded with (`null`: none), and the modules whose map changed since.
+    const loadedMaps = new Map<string, string | null>();
+    const changedMaps = new Set<string>();
+
     return {
         name: 'upstream-sourcemaps',
+        shouldTransformCachedModule({ id }) {
+            return changedMaps.has(id);
+        },
         async load(id) {
             if (id.startsWith('\0') || id.includes('?') || !/\.[cm]?js$/.test(id)) {
                 return null;
@@ -45,15 +55,21 @@ export function upstreamSourcemapsPlugin(): Plugin {
 
             // Rollup types `sourcesContent` as `string[]`, yet handles the `null` entries the spec allows;
             // handing the map over as JSON keeps them without a cast.
-            let map: string;
+            let map: string | null = null;
             try {
-                map = JSON.stringify(await readUpstreamMap(id, url));
+                map = JSON.stringify(await readUpstreamMap(id, url, mapFile => this.addWatchFile(mapFile)));
             } catch (error) {
                 this.warn(`Cannot read the source map of ${id}: ${String(error)}`);
-                return null;
             }
 
-            return { code, map };
+            if (loadedMaps.get(id) === map) {
+                changedMaps.delete(id);
+            } else {
+                changedMaps.add(id);
+            }
+            loadedMaps.set(id, map);
+
+            return map == null ? null : { code, map };
         },
     };
 }
@@ -67,7 +83,7 @@ function findSourceMappingUrl(code: string) {
     return url;
 }
 
-async function readUpstreamMap(id: string, url: string) {
+async function readUpstreamMap(id: string, url: string, watchMapFile: (mapFile: string) => void) {
     const moduleDir = path.dirname(id);
     const unsupported = new Error(
         `Unsupported sourceMappingURL ${url}: only a base64 data URI or a file next to the module`,
@@ -87,6 +103,8 @@ async function readUpstreamMap(id: string, url: string) {
         if (path.dirname(mapFile) !== moduleDir) {
             throw unsupported;
         }
+        // Watched before reading, so a map that is missing or half-written now still triggers a rebuild.
+        watchMapFile(mapFile);
         json = await fs.readFile(mapFile, 'utf8');
     }
 

@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
+import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 
 import { compileFunction } from './compileFunction.js';
@@ -69,6 +70,34 @@ test('the Babel step parses import attributes in a Node function', async () => {
 
     const code = await fs.readFile(result.filePath, 'utf8');
     expect(code).toContain('json imported through import attributes');
+});
+
+// Packages are bundled from compiled JavaScript, so a frame resolves to TypeScript only when the bundle's map
+// chains each module's own map — through Babel and the minifier, as a deployed function is built.
+test('the throw site in the minified bundle maps through the upstream map to the TypeScript source', async () => {
+    const result = await compileFunction({
+        inputFile: fileURLToPath(new URL('./__fixtures__/compileFunctionSourcemaps/entry.js', import.meta.url)),
+        outputDir,
+        esm: true,
+        minify: true,
+        sourcemaps: true,
+        nodeVersion: 22,
+    });
+
+    // Located in the code rather than taken from a thrown stack: another test file in the same run may install
+    // `source-map-support`, which rewrites stacks to their original positions already.
+    const code = await fs.readFile(result.filePath, 'utf8');
+    const throwAt = code.lastIndexOf('throw', code.indexOf('has no total'));
+    expect(throwAt).toBeGreaterThanOrEqual(0);
+    const lines = code.slice(0, throwAt).split('\n');
+
+    const map = new TraceMap(await fs.readFile(`${result.filePath}.map`, 'utf8'), result.filePath);
+    const original = originalPositionFor(map, { line: lines.length, column: lines.at(-1)?.length ?? 0 });
+
+    expect({ source: original.source, line: original.line }).toEqual({
+        source: fileURLToPath(new URL('./__fixtures__/compileFunctionSourcemaps/src/thrower.ts', import.meta.url)),
+        line: 8,
+    });
 });
 
 // A forked child inherits `process.execArgv`, which under `bun -e`/`node -e` is the eval script, so a

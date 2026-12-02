@@ -2,7 +2,7 @@
 
 `Logger` from `@nzyme/logging/Logger.js` is an IoC service; every entry goes to the `LoggerTransport`
 the app registers in its container (console by default; `@nzyme/logging` also ships pretty CLI and
-browser transports and a websocket transport). A deployed transport typically serializes the message
+browser transports). A deployed transport typically serializes the message
 and your object into one structured line, and forwards `error` entries to error tracking — so the
 fields you pass are what you can later filter and aggregate on.
 

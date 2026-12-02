@@ -81,8 +81,10 @@ anyone adds tomorrow — including ones that must never reach logs — bloats ev
 stable field to query. Summarize instead: `itemCount`, `hasDiscount`, `status`, the id.
 
 The types enforce it: every field but `error` is a `LogValue` (`@nzyme/logging/LogValue.js`) — a
-string, number, boolean, `bigint`, `null`, `undefined` or a flat list of those. An object, `unknown` or
-`any` does not compile, and neither does `ApplicationError` data holding one outside `cause` and
+string, number, boolean, `bigint`, `null`, `undefined`, a flat list of those, or a `LogTemplate` — a
+string with scalars stitched in (a key like `FILE#<id>`), kept as its template and values so a
+transport can substitute the values inside it. Any other object, `unknown` or `any` does not compile,
+and neither does `ApplicationError` data holding one outside `cause` and
 `logger`. `nzyme/log-payload` adds what types cannot see: the payload is an object literal of named
 fields, with no spread and no computed key.
 

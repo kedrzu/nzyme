@@ -137,7 +137,8 @@ diff and writes nothing.
 ## Finish
 
 1. Run `zsh setup.sh`, then the repo's lint check, format check and typecheck. Fix what the applied
-   changes broke; report anything else.
+   changes broke; report anything else. Setup must have run `nzyme/scripts/claude-plugins.sh` with no
+   plugin warning; otherwise the checkout has no plugins (`references/setup-scripts.md`).
 2. `CLAUDE.md` links `ARCHITECTURE.md`.
 3. When the run covers the Claude Code element, follow `git:setup` and then `dev:setup`: `dev:setup`
    checks what `git:setup` writes, and both record only commands they have run, which is why they

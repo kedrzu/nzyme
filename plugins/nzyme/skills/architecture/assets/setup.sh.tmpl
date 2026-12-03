@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Full workspace setup for a fresh clone or worktree (Paseo runs it for every new worktree — see
 # paseo.json): checks the toolchain, catches a worktree up with main, checks out the pinned nzyme
-# submodule, then builds everything (setup.build.sh, which CI runs too).
+# submodule, builds everything (setup.build.sh, which CI runs too), then installs the checkout's
+# Claude Code plugins.
 set -e
 
 cd "$(dirname "$0")"
@@ -145,6 +146,20 @@ fi
 # --- Build ---
 
 bash setup.build.sh
+
+# --- Claude Code plugins ---
+#
+# `.claude/settings.json` only enables plugins: Claude Code records a project-scope install against the
+# checkout's absolute path, so every clone and worktree needs its own install, and the trust that Paseo
+# worktrees never get from the dialog. nzyme's script does both. Local only: CI runs no agent.
+# Non-fatal: the script exits 1 when it skipped a step, which must never break workspace setup.
+if [ "$CI" != "true" ]; then
+    echo ""
+    echo "🧩 Setting up the project's Claude Code plugins..."
+    echo ""
+    bash nzyme/scripts/claude-plugins.sh \
+        || warn "Some Claude Code plugins were not set up: see the lines above."
+fi
 
 # --- Code index (agent navigation) ---
 #

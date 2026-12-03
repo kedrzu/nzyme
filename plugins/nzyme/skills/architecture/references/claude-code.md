@@ -1,6 +1,6 @@
 # Claude Code
 
-Everything an agent needs is committed: the settings that install the plugins and keep the context
+Everything an agent needs is committed: the settings that enable the plugins and keep the context
 lean, the nzyme skills at the pinned commit, the repo's own skills and a thin `CLAUDE.md`. A fresh
 clone or a new worktree behaves the same for every agent, with no per-machine setup beyond
 `zsh setup.sh`.
@@ -78,8 +78,10 @@ clone or a new worktree behaves the same for every agent, with no per-machine se
 
 ## Plugins
 
-Plugins are committed in `enabledPlugins`, so every clone and worktree gets the same set. Each one
-adds skills, commands or hooks to every session, so a project enables what it uses and nothing more.
+Plugins are committed in `enabledPlugins`, so every clone and worktree enables the same set. Enabling
+is not installing: Claude Code records a project-scope install against the checkout's absolute path,
+so `setup.sh` installs them in every checkout through `nzyme/scripts/claude-plugins.sh`
+(`references/setup-scripts.md`). Each one adds skills, commands or hooks to every session, so a project enables what it uses and nothing more.
 
 **Always** — `assets/claude-settings.json.tmpl`:
 
@@ -141,6 +143,9 @@ whatever it describes that the repo lacks, is a difference.
   entry, "always" plugin and `Bash(bun nzyme:*)` is present; no personal plugin ("never in a
   project") is. `allow` holds no `Bash(*)`: it would grant everything the deny list and the guardrails
   exist to stop.
+- `setup.sh` runs `bash nzyme/scripts/claude-plugins.sh` (`references/setup-scripts.md`, "Compare"),
+  checked with this element too: a repo that enables plugins but does not install them has none in
+  any checkout.
 - nzyme's skills load only through the `.claude/skills/nzyme` symlink, never as a marketplace plugin:
   a marketplace install of the same plugin wins over the symlinked copy, so the skills would follow
   nzyme `main` instead of the pin. Plugins the repo loads through committed symlinks into another

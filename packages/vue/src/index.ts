@@ -5,6 +5,7 @@ export * from './components/CarouselTypes.js';
 export * from './components/getCarouselPages.js';
 export { default as Collapse } from './components/Collapse.vue';
 export { LazyHydrate } from './components/LazyHydrate.js';
+export * from './components/MarkdownRenderer.js';
 export { default as Reveal } from './components/Reveal.vue';
 export * from './Format.js';
 export * from './modal/createModalMock.js';

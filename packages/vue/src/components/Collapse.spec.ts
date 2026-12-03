@@ -67,7 +67,9 @@ describe('Collapse', () => {
         await expect.poll(() => screen.emitted('afterEnter')).toHaveLength(1);
 
         expect(snapshots.map(snapshot => snapshot.opacity)).toEqual(['0']);
-        expect(getComputedStyle(collapseElement()).opacity).toBe('1');
+        // Vue may fire `afterEnter` from its timeout fallback a frame before the delayed opacity
+        // transition has painted its last value, so wait for the end state instead of reading it once.
+        await expect.poll(() => getComputedStyle(collapseElement()).opacity).toBe('1');
     });
 
     test('with `render="lazy"` does not render the content until first shown, and removes it after hiding', async () => {

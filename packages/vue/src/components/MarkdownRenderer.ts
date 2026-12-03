@@ -109,7 +109,9 @@ function renderLink(node: Extract<Nodes, { type: 'link' }>, props: MarkdownRende
     // `/\evil.com` are judged by what they would actually open.
     if (node.url.startsWith('/')) {
         const url = parseUrl(node.url, PATH_BASE);
-        if (url?.origin !== PATH_BASE) {
+        // Dot segments can normalise a same-origin path into `//evil.com`, which a router or a copied
+        // link resolves as another host.
+        if (url?.origin !== PATH_BASE || url.pathname.startsWith('//')) {
             return children;
         }
 

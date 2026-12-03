@@ -185,6 +185,12 @@ const confirmed = await openModal(() => import('./ConfirmDialog.vue'), { questio
   to the slot as `{ ctx }`; runs a composable inside a template.
 - **`SlotWrapper`** (`SlotWrapper.vue`) — renders `slot(props)` inside `tag` (default `div`), and
   nothing — no wrapper — when the slot renders empty.
+- **`MarkdownRenderer`** (`components/MarkdownRenderer.js`) — renders an mdast tree (`markdown`) with
+  render functions, never `v-html`. Raw `html` nodes and unsupported node types render nothing; pass
+  `customNodes` (a component per node type, receiving `node`) to render one. Links: `http:`/`https:`
+  open in a new tab with `rel="noopener"`, `mailto:`/`tel:` link in place, a path (`/…`) renders
+  through `linkComponent` with `to` (pass `RouterLink` or `NuxtLink`; a plain `<a href>` by default),
+  and any other URL renders as its text only.
 
 ```vue
 <Format :format="t(l.termsSentence)">

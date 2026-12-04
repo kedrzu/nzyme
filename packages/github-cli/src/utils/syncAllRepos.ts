@@ -19,6 +19,7 @@ import type { GithubClient } from './createGithubClient.js';
 import { decideSubmoduleOnTaskBranch } from './decideSubmoduleOnTaskBranch.js';
 import type { SubmoduleReadiness } from './decideSubmoduleReadiness.js';
 import { describeChangedPaths } from './describeChangedPaths.js';
+import { fastForwardBranch } from './fastForwardBranch.js';
 import { getGitStatusInfo } from './getGitStatusInfo.js';
 import type { SubmoduleInfo } from './getSubmoduleInfo.js';
 import { getSubmoduleGithubConfig } from './getSubmoduleGithubConfig.js';
@@ -880,23 +881,6 @@ async function pullCurrentBranch(git: SimpleGit, logger: Logger, repoDisplayName
 
         await assertNoConflicts({ git, repoDisplayName, operation: 'merge', logger });
         logger.info(`   ${chalk.green('✓')} Pulled ${repoDisplayName} (merged)`);
-    }
-}
-
-/**
- * Fast-forward a local branch ref to match origin/<branch> without checking it out.
- */
-async function fastForwardBranch(
-    git: SimpleGit,
-    branch: string,
-    logger: Logger,
-    repoDisplayName: string,
-): Promise<void> {
-    try {
-        await git.raw(['update-ref', `refs/heads/${branch}`, `refs/remotes/origin/${branch}`]);
-        logger.info(`   ${chalk.green('✓')} Fast-forwarded ${chalk.cyan(branch)} in ${repoDisplayName}`);
-    } catch {
-        logger.warn(`   ⚠️  Could not fast-forward ${chalk.cyan(branch)} in ${repoDisplayName}`);
     }
 }
 

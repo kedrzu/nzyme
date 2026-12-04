@@ -32,6 +32,13 @@ export interface HandleMergedPrReopenParams {
     issueId: string;
 
     /**
+     * The ID the issue tracker returns for the issue now, which the new pull request's title leads
+     * with. It differs from `issueId` once the issue has moved team: `issueId` may be the older ID a
+     * branch or a user still carries, and it is what finds the task's earlier pull requests.
+     */
+    issueIdentifier: string;
+
+    /**
      * Logger instance.
      */
     logger: Logger;
@@ -103,6 +110,7 @@ export async function handleMergedPrReopen(params: HandleMergedPrReopenParams): 
         githubClient,
         githubConfig,
         issueId,
+        issueIdentifier,
         logger,
         issueTitle,
         issueDescription,
@@ -174,7 +182,12 @@ export async function handleMergedPrReopen(params: HandleMergedPrReopenParams): 
 
     logger.info(`🌿 Using versioned branch: ${chalk.cyan(newBranchName)}`);
 
-    const prTitle = buildTaskPrTitle({ issueId, issueTitle, projectName, branchName: newBranchName });
+    const prTitle = buildTaskPrTitle({
+        issueId: issueIdentifier,
+        issueTitle,
+        projectName,
+        branchName: newBranchName,
+    });
 
     // Create new branch and PR
     const result = await createBranchAndPr({

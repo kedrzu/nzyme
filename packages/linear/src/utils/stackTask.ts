@@ -119,9 +119,11 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
 
     const project = await issueData.project;
     const projectName = project?.name || '';
+    // Titled with the ID Linear returns, not `issueId`: a branch cut before the issue moved team still
+    // carries its old ID, and the title has to name the team the issue is in now.
     const prTitle = projectName
-        ? `[${issueId}][${projectName}] ${issueData.title} — ${nodeTitle}`
-        : `[${issueId}] ${issueData.title} — ${nodeTitle}`;
+        ? `[${issueData.identifier}][${projectName}] ${issueData.title} — ${nodeTitle}`
+        : `[${issueData.identifier}] ${issueData.title} — ${nodeTitle}`;
 
     logger.info(`🧱 Stacking node ${chalk.bold(nextNodeIndex.toString())} on top of ${chalk.cyan(currentBranch)}`);
     logger.info(`🌿 Creating branch: ${chalk.cyan(branchName)}`);

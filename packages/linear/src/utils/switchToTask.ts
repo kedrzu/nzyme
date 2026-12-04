@@ -242,6 +242,7 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
                 githubClient,
                 githubConfig,
                 issueId,
+                issueIdentifier: issueData.identifier,
                 logger,
                 issueTitle: issueData.title,
                 issueDescription: issueData.description || '',
@@ -287,7 +288,14 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
                     .slice(0, 50)}`;
 
             const branchName = await resolveFreshBranchName({ branchName: plainBranchName });
-            const prTitle = buildTaskPrTitle({ issueId, issueTitle: issueData.title, projectName, branchName });
+            // Titled with the ID Linear returns: `issueId` may be an older ID of an issue that has since
+            // moved team, and the title has to name the team it is in now.
+            const prTitle = buildTaskPrTitle({
+                issueId: issueData.identifier,
+                issueTitle: issueData.title,
+                projectName,
+                branchName,
+            });
 
             logger.info(`🌿 Creating branch: ${chalk.cyan(branchName)}`);
 

@@ -22,7 +22,13 @@ build half of that same command. Paseo runs it for every worktree it cuts.
      keychain every worktree shares (`references/secrets.md`).
   5. **Submodule checkout** (not in CI): `references/submodule.md`.
   6. **`bash setup.build.sh`.**
-  7. **`bun run index`**, non-fatal: the code map is for agents, so CI skips it and a failure only
+  7. **Claude Code plugins** (not in CI), non-fatal: `bash nzyme/scripts/claude-plugins.sh`.
+     `.claude/settings.json` only enables plugins; Claude Code records a project-scope install against
+     the checkout's absolute path, so every clone and worktree needs its own, or the plugins show as
+     enabled but not installed. The script installs them and trusts the checkout, which Paseo
+     worktrees never get from the dialog and which plugins symlinked into `.claude/skills/` need. It
+     exits 1 when it skipped a step: a warning, never a failed setup.
+  8. **`bun run index`**, non-fatal: the code map is for agents, so CI skips it and a failure only
      warns.
 
   Every skipped step is warned about when it happens and again at the end.
@@ -84,6 +90,9 @@ Older alternatives found in product repos and not used: a monolithic `setup.sh` 
   repo lacks, or one in the wrong file (a submodule checkout or catch-up in `setup.build.sh`,
   anything needing credentials in it), is a difference. Repo-only steps (local infrastructure,
   a database) stay in `setup.sh`, after the build.
+- A `setup.sh` that does not run `bash nzyme/scripts/claude-plugins.sh`, runs it in CI, or lets its
+  failure fail setup: a difference. Without it no checkout has the plugins `.claude/settings.json`
+  enables, and nothing else in the repo shows it.
 - CI that runs `setup.sh`, or its own copy of the build commands, instead of `bash setup.build.sh`: a
   difference (`references/github.md`).
 - `paseo.json`: key-wise; the repo's instruction texts, teardown and scripts stay. A missing

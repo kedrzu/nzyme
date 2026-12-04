@@ -11,12 +11,14 @@ import {
 import { checkUnpushedCommits } from '@nzyme/github-cli/utils/checkUnpushedCommits.js';
 import { createBranchAndPr } from '@nzyme/github-cli/utils/createBranchAndPr.js';
 import type { GithubClient } from '@nzyme/github-cli/utils/createGithubClient.js';
+import { buildTaskPrTitle } from '@nzyme/github-cli/utils/buildTaskPrTitle.js';
 import { findTaskPrs } from '@nzyme/github-cli/utils/findMatchingPr.js';
 import { getCurrentBranch } from '@nzyme/github-cli/utils/getCurrentBranch.js';
 import { getGitStatusInfo } from '@nzyme/github-cli/utils/getGitStatusInfo.js';
-import { upsertStackNodeTitle } from '@nzyme/github-cli/utils/stackNodeTitle.js';
+import { assertValidNodeTitle } from '@nzyme/github-cli/utils/stackNodeTitle.js';
 import { addPrsToStack, createStack, findStackForPr } from '@nzyme/github-cli/utils/stacksApi.js';
 import type { Logger } from '@nzyme/logging/Logger.js';
+import { assert } from '@nzyme/utils/assert.js';
 
 import { resolveStackBottom } from './resolveStackBottom.js';
 
@@ -30,14 +32,14 @@ export interface StackTaskParams {
     issueId: string;
 
     /**
-     * Title describing what this node contains — the new pull request's whole title.
+     * Title describing what this node contains — the last part of the new pull request's title.
      */
     nodeTitle: string;
 
     /**
-     * The bottom node's own logical title, recorded in its description: the bottom pull request keeps
-     * the task title on GitHub to name the stack. Required when this node creates the stack; when
-     * given later it overwrites the recorded one.
+     * The bottom node's own logical title, which the bottom pull request's title gets as its last part.
+     * Required when this node creates the stack — until then the lone pull request has no node title —
+     * and when given later it renames the bottom node.
      */
     bottomTitle?: string;
 
@@ -73,11 +75,16 @@ export interface StackTaskParams {
  * The task keeps ONE Linear issue. Linear links every pull request whose branch carries the issue
  * ID, and holds the issue open until all of them have merged, so nodes need no sub-issues.
  *
- * GitHub stacks have no name of their own, so the bottom pull request keeps the task title and names
- * the stack, while every node on top is titled with its logical name alone.
+ * Every node, the bottom one included, is titled `[ID] Task title (vN) [Project] — Node title`: the task
+ * part names the stack, and the node title is read back from it when the stack merges.
  */
 export async function stackTask(params: StackTaskParams): Promise<void> {
     const { issueId, nodeTitle, bottomTitle, linearClient, githubClient, githubConfig, logger } = params;
+
+    assertValidNodeTitle(nodeTitle);
+    if (bottomTitle !== undefined) {
+        assertValidNodeTitle(bottomTitle);
+    }
 
     const currentBranch = await getCurrentBranch();
 
@@ -124,9 +131,8 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
     const stack = await findStackForPr(githubClient, githubConfig, parentPr.number);
     const bottomPrNumber = resolveStackBottom({ issueId, existingPrs, stack, bottomTitle });
 
-    if (bottomTitle !== undefined) {
-        await recordBottomTitle({ githubClient, githubConfig, prNumber: bottomPrNumber, bottomTitle, logger });
-    }
+    const project = await issueData.project;
+    const titleBase = { issueId, issueTitle: issueData.title, projectName: project?.name };
 
     logger.info(`🧱 Stacking node ${chalk.bold(nextNodeIndex.toString())} on top of ${chalk.cyan(currentBranch)}`);
     logger.info(`🌿 Creating branch: ${chalk.cyan(branchName)}`);
@@ -135,7 +141,7 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
         client: githubClient,
         config: githubConfig,
         branchName,
-        prTitle: nodeTitle,
+        prTitle: buildTaskPrTitle({ ...titleBase, nodeTitle, branchName }),
         description: issueData.description || '',
         issueId,
         taskUrl: issueData.url,
@@ -160,41 +166,25 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
         logger.info(`🧱 Created stack #${chalk.bold(created.number.toString())} (${ordered.length} PRs)`);
     }
 
+    // Renamed only once the new node and the stack exist: a failure above leaves the lone pull request
+    // without a node title, as it was, and the retry renames it.
+    if (bottomTitle !== undefined) {
+        const bottomPr = existingPrs.find(pr => pr.number === bottomPrNumber);
+        assert(bottomPr, `The bottom pull request #${bottomPrNumber} is not one of ${issueId}'s open pull requests`);
+        const bottomPrTitle = buildTaskPrTitle({ ...titleBase, nodeTitle: bottomTitle, branchName: bottomPr.head.ref });
+        if (bottomPr.title !== bottomPrTitle) {
+            await githubClient.rest.pulls.update({
+                owner: githubConfig.owner,
+                repo: githubConfig.repo,
+                pull_number: bottomPr.number,
+                title: bottomPrTitle,
+            });
+            logger.info(`🏷️  Renamed bottom node #${chalk.bold(bottomPr.number.toString())}: ${bottomPrTitle}`);
+        }
+    }
+
     logger.info(`🔗 Linear task: ${chalk.underline(issueData.url)}`);
     logger.info(
         `🎉 On node ${chalk.bold(nextNodeIndex.toString())} of ${chalk.bold(issueId)} — ${chalk.cyan(branchName)}`,
     );
-}
-
-interface RecordBottomTitleParams {
-    githubClient: GithubClient;
-    githubConfig: GithubConfig;
-    prNumber: number;
-    bottomTitle: string;
-    logger: Logger;
-}
-
-async function recordBottomTitle(params: RecordBottomTitleParams): Promise<void> {
-    const { githubClient, githubConfig, prNumber, bottomTitle, logger } = params;
-
-    // Read the description fresh: anything else that manages a block in it (the submodule PR links)
-    // may have rewritten it since the pull request list was fetched.
-    const { data: pr } = await githubClient.rest.pulls.get({
-        owner: githubConfig.owner,
-        repo: githubConfig.repo,
-        pull_number: prNumber,
-    });
-
-    const body = upsertStackNodeTitle(pr.body, bottomTitle);
-    if (body === null) {
-        return;
-    }
-
-    await githubClient.rest.pulls.update({
-        owner: githubConfig.owner,
-        repo: githubConfig.repo,
-        pull_number: prNumber,
-        body,
-    });
-    logger.info(`🏷️  Recorded bottom node title on #${chalk.bold(prNumber.toString())}: ${bottomTitle}`);
 }

@@ -1,5 +1,3 @@
-import { appendManagedBlock, locateManagedBlock } from './managedPrBodyBlock.js';
-
 const START_MARKER = '<!-- submodule-prs-start -->';
 const END_MARKER = '<!-- submodule-prs-end -->';
 const HEADER = '## Submodule PRs';
@@ -47,17 +45,28 @@ export interface SubmodulePrLink {
  */
 export function upsertSubmodulePrLinks(body: string | null, links: readonly SubmodulePrLink[]): string | null {
     const current = body ?? '';
-    const position = locateManagedBlock({ body: current, startMarker: START_MARKER, endMarker: END_MARKER });
+    const start = current.indexOf(START_MARKER);
+    const end = current.indexOf(END_MARKER);
 
-    if (!position) {
+    if (start === -1 && end === -1) {
         if (links.length === 0) {
             return null;
         }
 
-        return appendManagedBlock(current, formatBlock(mergeLines([], links)));
+        const block = formatBlock(mergeLines([], links));
+        return current === '' ? block : `${current}${blockSeparator(current)}${block}`;
     }
 
-    const { start, end } = position;
+    const markersMalformed =
+        start === -1 ||
+        end === -1 ||
+        end < start ||
+        current.lastIndexOf(START_MARKER) !== start ||
+        current.lastIndexOf(END_MARKER) !== end;
+    if (markersMalformed) {
+        throw new Error(`Malformed submodule PR block: ${START_MARKER} and ${END_MARKER} must appear once, in order`);
+    }
+
     const blockEnd = end + END_MARKER.length;
     const existingBlock = current.slice(start, blockEnd);
     const existingLines = current
@@ -102,4 +111,12 @@ function formatLink(link: SubmodulePrLink): string {
 
 function formatBlock(lines: readonly string[]): string {
     return [START_MARKER, HEADER, '', ...lines, END_MARKER].join('\n');
+}
+
+function blockSeparator(body: string): string {
+    if (body.endsWith('\n\n')) {
+        return '';
+    }
+
+    return body.endsWith('\n') ? '\n' : '\n\n';
 }

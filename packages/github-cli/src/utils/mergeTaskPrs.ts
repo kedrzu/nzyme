@@ -4,12 +4,12 @@ import { simpleGit } from 'simple-git';
 
 import { UsageError } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
-import { assert } from '@nzyme/utils/assert.js';
 import { waitFor } from '@nzyme/utils/waitFor.js';
 import { withTimeout } from '@nzyme/utils/withTimeout.js';
 
 import type { GithubConfig } from '../GithubConfig.js';
 import { assertSubmoduleReady } from './assertSubmoduleReady.js';
+import type { TaskTitleSource } from './buildTaskPrTitle.js';
 import { cascadeStack } from './cascadeStack.js';
 import { convertPrToReady } from './convertPrToReady.js';
 import { ensureLocalBranch } from './ensureLocalBranch.js';
@@ -27,8 +27,8 @@ import { parkSubmoduleOnBase } from './parkSubmoduleOnBase.js';
 import { refreshMainAfterSubmoduleMerge } from './refreshMainAfterSubmoduleMerge.js';
 import { describeSubmodulePin, resolveSubmoduleBase } from './resolveSubmoduleBase.js';
 import { resolveSubmoduleCurrentBranch } from './resolveSubmoduleCurrentBranch.js';
-import type { RetitleStackNodesTask } from './retitleStackNodes.js';
-import { retitleStackNodes } from './retitleStackNodes.js';
+import { retitleTaskPrs } from './retitleTaskPrs.js';
+import { readNodeTitle } from './stackNodeTitle.js';
 import type { MergeAsyncResult, PullRequestStack, StackPullRequest } from './stacksApi.js';
 import { findStackForPr, getMergeAsyncStatus, mergeStackAsync } from './stacksApi.js';
 import { waitForRequiredChecks } from './waitForRequiredChecks.js';
@@ -60,14 +60,13 @@ export interface MergeTaskPrsParams {
     baseBranch: string;
 
     /**
-     * Load the task being merged, as its tracker (Linear) records it. Called only when the task is a
-     * stack, after the confirmation: a stack's nodes are retitled from it before they land, because each
-     * node squashes as its own commit titled from its pull request — see `retitleStackNodes`. A loader
-     * rather than the task itself, so a lone pull request merges without the tracker ever being asked —
-     * its branch may carry an ID the tracker does not know (a Sentry short ID, say). Without it a stack
-     * lands with the titles it has.
+     * Load the task being merged, as its tracker (Linear) records it, or `undefined` when the tracker
+     * does not know the task's ID (a Sentry short ID, say). Called after the confirmation: every pull
+     * request is retitled from it before it lands, because each squash commit is titled from its pull
+     * request — see `retitleTaskPrs`. A stack whose task is unknown is refused before anything lands;
+     * a lone pull request merges with the title it has. Without a loader nothing is retitled.
      */
-    loadTask?: () => Promise<RetitleStackNodesTask>;
+    loadTask?: () => Promise<TaskTitleSource | undefined>;
 
     /**
      * Logger instance.
@@ -153,6 +152,9 @@ export async function mergeTaskPrs(params: MergeTaskPrsParams): Promise<void> {
     // not something to guess at, and `orderStackNodes` refuses rather than guessing.
     const stack = await findStackForPr(githubClient, githubConfig, mainPrs[0]!.number);
     const stackNodes = orderStackNodes({ prs: mainPrs, stack, issueId });
+    if (stackNodes) {
+        assertStackNodesNamed(stackNodes);
+    }
 
     const mainPr = stackNodes ? stackNodes[stackNodes.length - 1]! : mainPrs[0]!;
     const bottomNode = stackNodes?.[0];
@@ -250,29 +252,30 @@ export async function mergeTaskPrs(params: MergeTaskPrsParams): Promise<void> {
         logger,
     });
 
-    // === Give every stack node its full title before anything lands ===
-    // GitHub titles each node's squash commit from that pull request's title and takes no per-node
-    // commit title, so the full title has to be on GitHub when the stack merges. It goes first, right
-    // after the confirmation and before any merge or push: a retitle fires the pull request's `edited`
-    // event, and the gitlink refresh and restack pushed after it re-trigger the checks the merge waits on.
-    if (stackNodes) {
-        if (loadTask) {
-            assert(stack, 'An ordered stack always comes from a stack record');
-            const bottomPr = stack.pullRequests[0];
-            assert(bottomPr, `Stack #${stack.number} has no pull requests`);
-
-            await retitleStackNodes({
+    // === Give every pull request the task's current title before anything lands ===
+    // GitHub titles each squash commit from its pull request's title, and a stack takes no per-node
+    // commit title, so the title has to be right on GitHub when it lands. It goes first, right after the
+    // confirmation and before any merge or push: a retitle fires the pull request's `edited` event, and
+    // the gitlink refresh and restack pushed after it re-trigger the checks the merge waits on.
+    if (loadTask) {
+        const task = await loadTask();
+        if (task) {
+            await retitleTaskPrs({
                 githubClient,
                 githubConfig,
                 issueId,
-                task: await loadTask(),
-                nodes: stackNodes,
-                bottomPrNumber: bottomPr.number,
+                task,
+                prs: stackNodes ?? [mainPr],
+                stacked: stackNodes !== null,
                 logger,
             });
+        } else if (stackNodes) {
+            throw new UsageError(
+                `The tracker does not know task ${chalk.bold(issueId)}, so its stack cannot be titled — nothing was merged.`,
+            );
         } else {
             logger.warn(
-                `⚠️  No task to title the stack from — its nodes land with their current titles, as their commit titles.`,
+                `⚠️  The tracker does not know task ${chalk.bold(issueId)} — PR #${mainPr.number} lands with its current title.`,
             );
         }
     }
@@ -769,6 +772,26 @@ async function checkoutBottomNode(branch: string, baseBranch: string, logger: Lo
                 `is touched. Run the merge from that worktree, or switch it to another branch first.`,
         );
     }
+}
+
+/**
+ * Abort the merge if a stack node's title carries no node title.
+ *
+ * Every node's commit title is rebuilt from the node title its pull request title ends with, and
+ * nothing else records it. Checked as soon as the stack is known, before anything is checked out or
+ * changed, so a refusal leaves the working tree as it was.
+ */
+function assertStackNodesNamed(nodes: readonly GitHubPR[]): void {
+    const unnamed = nodes.filter(node => readNodeTitle(node.title) === undefined);
+    if (unnamed.length === 0) {
+        return;
+    }
+
+    const list = unnamed.map(node => `  #${node.number} ${node.title}`).join('\n');
+    throw new UsageError(
+        `Every stack node's title ends with its node title, after " — ", and these do not:\n${list}\n` +
+            'Add " — <node title>" to each title on GitHub and run the merge again.',
+    );
 }
 
 /**

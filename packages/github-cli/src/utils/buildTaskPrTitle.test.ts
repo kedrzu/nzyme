@@ -5,7 +5,7 @@ import { buildTaskPrTitle } from './buildTaskPrTitle.js';
 const base = { issueId: 'ABC-1', issueTitle: 'Fix login' };
 
 describe('buildTaskPrTitle', () => {
-    it('puts the project last', () => {
+    it('puts the project after the title', () => {
         expect(buildTaskPrTitle({ ...base, projectName: 'Web', branchName: 'abc-1-fix' })).toBe(
             '[ABC-1] Fix login [Web]',
         );
@@ -22,17 +22,17 @@ describe('buildTaskPrTitle', () => {
         expect(buildTaskPrTitle({ ...base, branchName: 'abc-1-fix--v2' })).toBe('[ABC-1] Fix login (v2)');
     });
 
-    it('adds the node title between the title and the project', () => {
+    it('puts the node title last, after the project', () => {
         expect(buildTaskPrTitle({ ...base, projectName: 'Web', nodeTitle: 'Schema' })).toBe(
-            '[ABC-1] Fix login — Schema [Web]',
+            '[ABC-1] Fix login [Web] — Schema',
         );
         expect(buildTaskPrTitle({ ...base, nodeTitle: 'Schema' })).toBe('[ABC-1] Fix login — Schema');
     });
 
-    it('puts the node title after the version', () => {
+    it('orders version, project and node title', () => {
         expect(
             buildTaskPrTitle({ ...base, projectName: 'Web', nodeTitle: 'Schema', branchName: 'abc-1-fix--v2' }),
-        ).toBe('[ABC-1] Fix login (v2) — Schema [Web]');
+        ).toBe('[ABC-1] Fix login (v2) [Web] — Schema');
     });
 
     it('reads the version from a stack-node branch', () => {

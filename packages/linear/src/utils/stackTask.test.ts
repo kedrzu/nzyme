@@ -8,7 +8,6 @@ import { afterEach, beforeEach, expect, setDefaultTimeout, test } from 'bun:test
 import { UsageError } from '@nzyme/cli-core';
 import type { GithubConfig } from '@nzyme/github-cli/GithubConfig.js';
 import type { GithubClient } from '@nzyme/github-cli/utils/createGithubClient.js';
-import { readStackNodeTitle } from '@nzyme/github-cli/utils/stackNodeTitle.js';
 import { createTestLogger } from '@nzyme/logging';
 
 import { stackTask } from './stackTask.js';
@@ -34,9 +33,8 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true });
 });
 
-// Turning a lone pull request into a stack is the one moment the bottom node's logical title can be
-// recorded, so a missing `--bottom` must stop the command before it leaves a branch or a pull request
-// behind that the retry would then trip over.
+// A lone pull request has no node title, so turning it into a stack without `--bottom` must stop the
+// command before it leaves a branch or a pull request behind that the retry would then trip over.
 test('creating a stack without --bottom is refused before any branch or GitHub write', async () => {
     const mainPath = setupTaskRepo(root);
     const github = createFakeGithub();
@@ -52,21 +50,32 @@ test('creating a stack without --bottom is refused before any branch or GitHub w
     expect(git(mainPath, 'branch', '--show-current')).toBe(TASK_BRANCH);
 });
 
-test('with --bottom the bottom node records its title and the new node is titled with its logical name only', async () => {
+test('with --bottom the new node and, once the stack exists, the bottom node get their full titles', async () => {
     const mainPath = setupTaskRepo(root);
     const github = createFakeGithub();
     process.chdir(mainPath);
 
     await stackTask(createParams(github.client, 'Schema'));
 
-    expect(github.writes.map(write => write.kind)).toEqual(['update', 'create', 'createStack']);
+    expect(github.writes).toEqual([
+        { kind: 'create', title: '[ABC-1] Work [Platform] — Endpoint', head: NODE_BRANCH, base: TASK_BRANCH },
+        { kind: 'createStack', pull_requests: [10, 11] },
+        { kind: 'update', pull_number: 10, title: '[ABC-1] Work [Platform] — Schema' },
+    ]);
+});
 
-    const [update, create, createStack] = github.writes;
-    expect(update).toMatchObject({ kind: 'update', pull_number: 10 });
-    expect(readStackNodeTitle(update?.body ?? null)).toBe('Schema');
-    expect(update?.body?.startsWith('Task description')).toBe(true);
-    expect(create).toMatchObject({ kind: 'create', title: 'Endpoint', head: NODE_BRANCH, base: TASK_BRANCH });
-    expect(createStack).toMatchObject({ kind: 'createStack', pull_requests: [10, 11] });
+test('a node title the merge could not read back is refused before any branch or GitHub write', async () => {
+    const mainPath = setupTaskRepo(root);
+    const github = createFakeGithub();
+    process.chdir(mainPath);
+
+    await expect(stackTask({ ...createParams(github.client, 'Schema'), nodeTitle: 'API — part 1' })).rejects.toThrow(
+        UsageError,
+    );
+    await expect(stackTask(createParams(github.client, 'Schema\nand more'))).rejects.toThrow(UsageError);
+
+    expect(github.writes).toEqual([]);
+    expect(git(mainPath, 'branch', '--list', NODE_BRANCH)).toBe('');
 });
 
 /**
@@ -76,7 +85,6 @@ interface FakeWrite {
     kind: 'create' | 'createStack' | 'update';
     pull_number?: number;
     title?: string;
-    body?: string;
     head?: string;
     base?: string;
     pull_requests?: number[];
@@ -118,8 +126,8 @@ function createFakeGithub(): { client: GithubClient; writes: FakeWrite[] } {
             pulls: {
                 list: (query: { state: string }) => Promise.resolve({ data: query.state === 'open' ? [bottomPr] : [] }),
                 get: () => Promise.resolve({ data: bottomPr }),
-                update: (params: { pull_number: number; body?: string }) => {
-                    writes.push({ kind: 'update', pull_number: params.pull_number, body: params.body });
+                update: (params: { pull_number: number; title?: string }) => {
+                    writes.push({ kind: 'update', pull_number: params.pull_number, title: params.title });
                     return Promise.resolve({ data: bottomPr });
                 },
                 create: (params: { title: string; head: string; base: string }) => {
@@ -145,7 +153,12 @@ function createFakeGithub(): { client: GithubClient; writes: FakeWrite[] } {
  * Parameters for stacking the node `Endpoint` on {@link ISSUE_ID}, with the given `--bottom` title.
  */
 function createParams(githubClient: GithubClient, bottomTitle: string | undefined): Parameters<typeof stackTask>[0] {
-    const issue = { title: 'Work', description: 'Task description', url: 'https://linear.app/acme/issue/ABC-1' };
+    const issue = {
+        title: 'Work',
+        description: 'Task description',
+        url: 'https://linear.app/acme/issue/ABC-1',
+        project: Promise.resolve({ name: 'Platform' }),
+    };
 
     return {
         issueId: ISSUE_ID,

@@ -19,13 +19,12 @@ export interface ResolveStackBottomParams {
 }
 
 /**
- * Pick the bottom node of a task's stack — the pull request that keeps the task title on GitHub and
- * so names the stack — and check its own logical title is known when the stack is about to be created.
+ * Pick the bottom node of a task's stack and check its own node title is known when the stack is about
+ * to be created.
  *
- * Nodes stacked on top are titled with their logical name only; the bottom one's name is recorded in
- * its description instead, and the merge needs it for that node's commit title. Turning a lone pull
- * request into a stack is the one moment nothing has recorded it yet, so a missing `--bottom` is
- * refused here, before any branch or pull request is created.
+ * Every stack node's title ends with its node title, and the merge reads it back from there. A lone
+ * pull request has none, so turning it into a stack without `--bottom` is refused here, before any
+ * branch or pull request is created.
  *
  * @returns the bottom pull request's number: the stack's first node when a stack exists (even one that
  * already landed, which only `--bottom` refuses), otherwise the first open pull request, the one with the lowest `--sN`
@@ -39,12 +38,12 @@ export function resolveStackBottom(params: ResolveStackBottomParams): number {
         const bottom = stack.pullRequests[0];
         if (bottom) {
             // A landed bottom PR (merged from the GitHub UI, say) is no longer in the stack's merge,
-            // so a title recorded on it would never reach a commit.
+            // so a title given for it would never reach a commit.
             const landed = bottom.state !== 'open' || bottom.mergedAt !== null;
             if (landed && bottomTitle !== undefined) {
                 throw new UsageError(
                     `The bottom pull request #${bottom.number} of ${chalk.bold(issueId)}'s stack has already landed, ` +
-                        `so there is nothing to name — drop ${chalk.cyan('--bottom')}.`,
+                        `so there is nothing to rename — drop ${chalk.cyan('--bottom')}.`,
                 );
             }
 
@@ -56,7 +55,7 @@ export function resolveStackBottom(params: ResolveStackBottomParams): number {
         throw new UsageError(
             `This node turns ${chalk.bold(issueId)}'s pull request into a stack. ` +
                 `Pass ${chalk.cyan('--bottom "<title>"')} to name the bottom pull request's own part of the work — ` +
-                'it keeps the task title on GitHub, and this title becomes its commit title at merge.',
+                'every stack node is titled after the task, with its own node title last.',
         );
     }
 

@@ -1,6 +1,14 @@
 import { extractBranchVersion } from './branchVersionHelpers.js';
 
 /**
+ * The part of a task its pull request titles are built from, as the tracker records it.
+ */
+export interface TaskTitleSource {
+    title: string;
+    projectName?: string;
+}
+
+/**
  * Parameters for building a task pull request title.
  */
 export interface BuildTaskPrTitleParams {
@@ -9,7 +17,7 @@ export interface BuildTaskPrTitleParams {
     projectName?: string;
 
     /**
-     * The logical name of a stacked PR node, shown after the task title.
+     * The logical name of a stacked PR node, the title's last part.
      */
     nodeTitle?: string;
 
@@ -21,18 +29,24 @@ export interface BuildTaskPrTitleParams {
 }
 
 /**
- * Build the title of a task's pull request, task first and project last:
- * `[ID] Title (vN) — Node title [Project]`.
+ * Build the title of a task's pull request: `[ID] Title (vN) [Project] — Node title`.
+ * @util
  *
- * ` (vN)` marks a re-opened task's later versions so the attempts can be told apart, ` — Node title`
- * names a stacked PR node, and ` [Project]` is left out when there is no project.
+ * ` (vN)` marks a re-opened task's later versions so the attempts can be told apart, ` [Project]` is
+ * left out when there is no project, and ` — Node title` names a stacked PR node. The node title comes
+ * last so it can always be read back from the title — see `readNodeTitle`.
  * @__NO_SIDE_EFFECTS__
  */
 export function buildTaskPrTitle(params: BuildTaskPrTitleParams): string {
     const { issueId, issueTitle, projectName, nodeTitle, branchName } = params;
     const version = branchName ? extractBranchVersion(branchName) : 1;
     const versionSuffix = version > 1 ? ` (v${version})` : '';
-    const nodeSuffix = nodeTitle ? ` — ${nodeTitle}` : '';
     const projectSuffix = projectName ? ` [${projectName}]` : '';
-    return `[${issueId}] ${issueTitle}${versionSuffix}${nodeSuffix}${projectSuffix}`;
+    const nodeSuffix = nodeTitle ? `${NODE_TITLE_SEPARATOR}${nodeTitle}` : '';
+    return `[${issueId}] ${issueTitle}${versionSuffix}${projectSuffix}${nodeSuffix}`;
 }
+
+/**
+ * What separates a stacked PR node's logical name from the rest of its title.
+ */
+export const NODE_TITLE_SEPARATOR = ' — ';

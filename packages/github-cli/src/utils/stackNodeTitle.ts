@@ -1,70 +1,46 @@
-import { appendManagedBlock, locateManagedBlock } from './managedPrBodyBlock.js';
+import { UsageError } from '@nzyme/cli-core';
 
-const START_MARKER = '<!-- stack-node-title-start -->';
-const END_MARKER = '<!-- stack-node-title-end -->';
-const LABEL = '**Stack node:**';
+import { NODE_TITLE_SEPARATOR } from './buildTaskPrTitle.js';
 
 /**
- * Read the bottom stack node's own logical title from the managed block of its PR description.
+ * Read a stacked PR node's logical name back from its pull request title — the text after the last
+ * ` — `, which `buildTaskPrTitle` puts last.
  * @util
  *
- * The bottom pull request keeps the task title on GitHub, because it is what names the stack; its own
- * part of the work lives only in this block, written by {@link upsertStackNodeTitle}.
+ * The last separator, not the first: a task title may itself contain ` — `, while a node title never
+ * does (`assertValidNodeTitle`).
  *
- * @returns the title, or `undefined` when the description has no block or the block holds no title.
- * @throws when the markers are not exactly one start followed by one end.
+ * @returns the node title, or `undefined` when the title carries none.
  * @__NO_SIDE_EFFECTS__
  */
-export function readStackNodeTitle(body: string | null): string | undefined {
-    const current = body ?? '';
-    const block = locateManagedBlock({ body: current, startMarker: START_MARKER, endMarker: END_MARKER });
-    if (!block) {
+export function readNodeTitle(prTitle: string): string | undefined {
+    const index = prTitle.lastIndexOf(NODE_TITLE_SEPARATOR);
+    if (index === -1) {
         return undefined;
     }
 
-    for (const line of current.slice(block.start + START_MARKER.length, block.end).split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (trimmed.startsWith(LABEL)) {
-            const title = trimmed.slice(LABEL.length).trim();
-            return title === '' ? undefined : title;
-        }
-    }
-
-    return undefined;
+    const nodeTitle = prTitle.slice(index + NODE_TITLE_SEPARATOR.length).trim();
+    return nodeTitle === '' ? undefined : nodeTitle;
 }
 
 /**
- * Write the bottom stack node's own logical title into the managed block of its PR description.
+ * Refuse a stacked PR node title that could not be read back from the pull request title: blank, on
+ * several lines, or containing the ` — ` separator itself.
  * @util
- *
- * Only the text between the `<!-- stack-node-title-start -->` / `<!-- stack-node-title-end -->`
- * markers is ever rewritten; when the block is absent it is appended after a blank line. Everything
- * else — including the submodule PR block — stays byte-for-byte as it was.
- *
- * @returns the new body, or `null` when it would not change — so the caller skips the API call.
- * @throws when the title is blank, or when the markers are not exactly one start followed by one end:
- * rewriting a span between mismatched markers could swallow human-written text.
- * @__NO_SIDE_EFFECTS__
  */
-export function upsertStackNodeTitle(body: string | null, title: string): string | null {
-    // The block is one line, so a title pasted with line breaks is folded onto it.
-    const normalized = title.replace(/\s+/g, ' ').trim();
-    if (normalized === '') {
-        throw new Error('Stack node title must not be blank');
+export function assertValidNodeTitle(nodeTitle: string): void {
+    if (nodeTitle.trim() === '') {
+        throw new UsageError('A stack node title must not be blank.');
     }
 
-    const current = body ?? '';
-    const newBlock = [START_MARKER, `${LABEL} ${normalized}`, END_MARKER].join('\n');
-    const block = locateManagedBlock({ body: current, startMarker: START_MARKER, endMarker: END_MARKER });
-
-    if (!block) {
-        return appendManagedBlock(current, newBlock);
+    if (/[\r\n]/.test(nodeTitle)) {
+        throw new UsageError(`A stack node title must be one line: "${nodeTitle}".`);
     }
 
-    const blockEnd = block.end + END_MARKER.length;
-    if (current.slice(block.start, blockEnd) === newBlock) {
-        return null;
+    if (nodeTitle.includes(NODE_TITLE_SEPARATOR)) {
+        throw new UsageError(
+            `A stack node title must not contain "${NODE_TITLE_SEPARATOR.trim()}" — ` +
+                `it separates the node title in the pull request title: "${nodeTitle}".`,
+        );
     }
-
-    return `${current.slice(0, block.start)}${newBlock}${current.slice(blockEnd)}`;
 }

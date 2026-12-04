@@ -436,14 +436,24 @@ function defineTaskStackCommand(options: LinearCommandsOptions) {
                 'on it, and the GitHub stack tying them together (created on the first extra node). The task keeps ' +
                 'one Linear issue — Linear links every PR whose branch carries the issue ID and waits for all of ' +
                 'them to merge, so nodes need no sub-issues. Requires the current node to be committed and pushed, ' +
-                'so the new node forks from a complete parent.',
+                'so the new node forks from a complete parent. Nodes on top are titled with their node title only; ' +
+                'the bottom node keeps the task title, which names the stack, and --bottom records its own part of ' +
+                'the work in its description, used for its commit title at merge. --bottom is required when the ' +
+                'first extra node turns the PR into a stack, and overwrites the recorded title when given later.',
             examples: [
-                ['Stack a node on top of the current one', 'task stack "API endpoints"'],
-                ['Split schema work from the UI that consumes it', 'task stack "Patient list UI"'],
+                [
+                    'Split schema work from the UI that consumes it',
+                    'task stack "Patient list UI" --bottom "Patient list schema"',
+                ],
+                ['Stack another node on an existing stack', 'task stack "API endpoints"'],
             ],
         });
 
         nodeTitle = Option.String({ required: true });
+
+        bottom = Option.String('--bottom', {
+            description: "The bottom PR's own part of the work; required when this node creates the stack",
+        });
 
         override async run() {
             await options.beforeEach?.();
@@ -463,6 +473,7 @@ function defineTaskStackCommand(options: LinearCommandsOptions) {
                 await stackTask({
                     issueId: taskId,
                     nodeTitle: this.nodeTitle,
+                    bottomTitle: this.bottom,
                     linearClient: createLinearClient(linearConfig),
                     githubClient: createGithubClient(githubConfig),
                     githubConfig,

@@ -14,8 +14,11 @@ import type { GithubClient } from '@nzyme/github-cli/utils/createGithubClient.js
 import { findTaskPrs } from '@nzyme/github-cli/utils/findMatchingPr.js';
 import { getCurrentBranch } from '@nzyme/github-cli/utils/getCurrentBranch.js';
 import { getGitStatusInfo } from '@nzyme/github-cli/utils/getGitStatusInfo.js';
+import { upsertStackNodeTitle } from '@nzyme/github-cli/utils/stackNodeTitle.js';
 import { addPrsToStack, createStack, findStackForPr } from '@nzyme/github-cli/utils/stacksApi.js';
 import type { Logger } from '@nzyme/logging/Logger.js';
+
+import { resolveStackBottom } from './resolveStackBottom.js';
 
 /**
  * Parameters for {@link stackTask}.
@@ -27,9 +30,16 @@ export interface StackTaskParams {
     issueId: string;
 
     /**
-     * Title describing what this node contains, used in the pull request title.
+     * Title describing what this node contains — the new pull request's whole title.
      */
     nodeTitle: string;
+
+    /**
+     * The bottom node's own logical title, recorded in its description: the bottom pull request keeps
+     * the task title on GitHub to name the stack. Required when this node creates the stack; when
+     * given later it overwrites the recorded one.
+     */
+    bottomTitle?: string;
 
     /**
      * Linear client instance.
@@ -62,9 +72,12 @@ export interface StackTaskParams {
  *
  * The task keeps ONE Linear issue. Linear links every pull request whose branch carries the issue
  * ID, and holds the issue open until all of them have merged, so nodes need no sub-issues.
+ *
+ * GitHub stacks have no name of their own, so the bottom pull request keeps the task title and names
+ * the stack, while every node on top is titled with its logical name alone.
  */
 export async function stackTask(params: StackTaskParams): Promise<void> {
-    const { issueId, nodeTitle, linearClient, githubClient, githubConfig, logger } = params;
+    const { issueId, nodeTitle, bottomTitle, linearClient, githubClient, githubConfig, logger } = params;
 
     const currentBranch = await getCurrentBranch();
 
@@ -108,11 +121,12 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
     const nextNodeIndex = highestNodeIndex + 1;
     const branchName = buildNodeBranchName(stripNodeSuffix(currentBranch), nextNodeIndex);
 
-    const project = await issueData.project;
-    const projectName = project?.name || '';
-    const prTitle = projectName
-        ? `[${issueId}][${projectName}] ${issueData.title} — ${nodeTitle}`
-        : `[${issueId}] ${issueData.title} — ${nodeTitle}`;
+    const stack = await findStackForPr(githubClient, githubConfig, parentPr.number);
+    const bottomPrNumber = resolveStackBottom({ issueId, existingPrs, stack, bottomTitle });
+
+    if (bottomTitle !== undefined) {
+        await recordBottomTitle({ githubClient, githubConfig, prNumber: bottomPrNumber, bottomTitle, logger });
+    }
 
     logger.info(`🧱 Stacking node ${chalk.bold(nextNodeIndex.toString())} on top of ${chalk.cyan(currentBranch)}`);
     logger.info(`🌿 Creating branch: ${chalk.cyan(branchName)}`);
@@ -121,7 +135,7 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
         client: githubClient,
         config: githubConfig,
         branchName,
-        prTitle,
+        prTitle: nodeTitle,
         description: issueData.description || '',
         issueId,
         taskUrl: issueData.url,
@@ -133,14 +147,13 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
     logger.info(`✅ Created draft PR: ${chalk.blue(result.pr.title)} (#${result.pr.number})`);
     logger.info(`🔗 PR URL: ${chalk.blueBright(chalk.underline(result.pr.html_url))}`);
 
-    const stack = await findStackForPr(githubClient, githubConfig, parentPr.number);
-
     if (stack) {
         const updated = await addPrsToStack(githubClient, githubConfig, stack.number, [result.pr.number]);
         logger.info(`🧱 Added to stack #${chalk.bold(stack.number.toString())} (${updated.pullRequests.length} PRs)`);
     } else {
         // First extra node: the existing pull requests plus this one become a stack, ordered bottom
-        // to top. Anything already open for the task is folded in so a task that grew a second PR
+        // to top — `findTaskPrs` sorts them by node index, the order `resolveStackBottom` assumes.
+        // Anything already open for the task is folded in so a task that grew a second PR
         // by other means still ends up with one coherent stack.
         const ordered = [...existingPrs.map(pr => pr.number), result.pr.number];
         const created = await createStack(githubClient, githubConfig, ordered);
@@ -151,4 +164,37 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
     logger.info(
         `🎉 On node ${chalk.bold(nextNodeIndex.toString())} of ${chalk.bold(issueId)} — ${chalk.cyan(branchName)}`,
     );
+}
+
+interface RecordBottomTitleParams {
+    githubClient: GithubClient;
+    githubConfig: GithubConfig;
+    prNumber: number;
+    bottomTitle: string;
+    logger: Logger;
+}
+
+async function recordBottomTitle(params: RecordBottomTitleParams): Promise<void> {
+    const { githubClient, githubConfig, prNumber, bottomTitle, logger } = params;
+
+    // Read the description fresh: anything else that manages a block in it (the submodule PR links)
+    // may have rewritten it since the pull request list was fetched.
+    const { data: pr } = await githubClient.rest.pulls.get({
+        owner: githubConfig.owner,
+        repo: githubConfig.repo,
+        pull_number: prNumber,
+    });
+
+    const body = upsertStackNodeTitle(pr.body, bottomTitle);
+    if (body === null) {
+        return;
+    }
+
+    await githubClient.rest.pulls.update({
+        owner: githubConfig.owner,
+        repo: githubConfig.repo,
+        pull_number: prNumber,
+        body,
+    });
+    logger.info(`🏷️  Recorded bottom node title on #${chalk.bold(prNumber.toString())}: ${bottomTitle}`);
 }

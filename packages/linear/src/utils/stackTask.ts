@@ -152,7 +152,7 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
         logger.info(`🧱 Added to stack #${chalk.bold(stack.number.toString())} (${updated.pullRequests.length} PRs)`);
     } else {
         // First extra node: the existing pull requests plus this one become a stack, ordered bottom
-        // to top — `findTaskPrs` sorts them by node index, the order `resolveStackBottom` assumes.
+        // to top — `findTaskPrs` already returns them sorted by node index, which `resolveStackBottom` relies on.
         // Anything already open for the task is folded in so a task that grew a second PR
         // by other means still ends up with one coherent stack.
         const ordered = [...existingPrs.map(pr => pr.number), result.pr.number];

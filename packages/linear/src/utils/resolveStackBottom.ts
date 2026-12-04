@@ -1,7 +1,6 @@
 import chalk from 'chalk';
 
 import { UsageError } from '@nzyme/cli-core';
-import { extractNodeIndex } from '@nzyme/github-cli/utils/branchVersionHelpers.js';
 import type { GitHubPR } from '@nzyme/github-cli/utils/findMatchingPr.js';
 import type { PullRequestStack } from '@nzyme/github-cli/utils/stacksApi.js';
 
@@ -11,7 +10,7 @@ import type { PullRequestStack } from '@nzyme/github-cli/utils/stacksApi.js';
 export interface ResolveStackBottomParams {
     /** Task identifier, for the error message. */
     issueId: string;
-    /** The task's open pull requests, in any order. */
+    /** The task's open pull requests, ordered bottom to top, as `findTaskPrs` returns them. */
     existingPrs: readonly GitHubPR[];
     /** The stack the current node belongs to, or `null` when the task is not a stack yet. */
     stack: PullRequestStack | null;
@@ -29,7 +28,7 @@ export interface ResolveStackBottomParams {
  * refused here, before any branch or pull request is created.
  *
  * @returns the bottom pull request's number: the stack's first node when a stack exists (even one that
- * already landed, which only `--bottom` refuses), otherwise the open pull request with the lowest `--sN`
+ * already landed, which only `--bottom` refuses), otherwise the first open pull request, the one with the lowest `--sN`
  * node index.
  * @__NO_SIDE_EFFECTS__
  */
@@ -61,7 +60,7 @@ export function resolveStackBottom(params: ResolveStackBottomParams): number {
         );
     }
 
-    const [bottom] = existingPrs.toSorted((a, b) => extractNodeIndex(a.head.ref) - extractNodeIndex(b.head.ref));
+    const [bottom] = existingPrs;
     if (!bottom) {
         throw new UsageError(`Task ${chalk.bold(issueId)} has no open pull request to stack on top of.`);
     }

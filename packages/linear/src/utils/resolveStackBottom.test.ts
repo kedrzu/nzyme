@@ -38,7 +38,7 @@ test('without a stack, the bottom is the lowest node index, even when invoked fr
     expect(
         resolveStackBottom({
             issueId: 'ABC-123',
-            existingPrs: [middlePr, bottomPr],
+            existingPrs: [bottomPr, middlePr],
             stack: null,
             bottomTitle: 'Patient list schema',
         }),

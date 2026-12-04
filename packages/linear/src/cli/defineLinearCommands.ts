@@ -812,7 +812,9 @@ function defineTaskMergeCommand(options: LinearCommandsOptions) {
                 'are always waited for before each merge. With --yes the confirmation is skipped. When the task ' +
                 'is a stack, the whole chain is merged in one atomic operation — one squash commit per node, in ' +
                 'stack order — after the nodes have been restacked onto the refreshed submodule references; it ' +
-                'runs from any node, checking out the bottom one itself and returning you afterwards.',
+                'runs from any node, checking out the bottom one itself and returning you afterwards. Right after ' +
+                'the confirmation, every node of a stack is retitled `[ID] Task — Node [Project]` from the Linear ' +
+                'task, so each squash commit carries the full title.',
             examples: [
                 ['Merge current task with confirmation', 'task merge'],
                 ['Merge current task without prompts', 'task merge --yes'],
@@ -827,7 +829,10 @@ function defineTaskMergeCommand(options: LinearCommandsOptions) {
         override async run() {
             await options.beforeEach?.();
 
-            const githubConfig = await getGithubConfig(options);
+            const [linearConfig, githubConfig] = await Promise.all([
+                getLinearConfig(options),
+                getGithubConfig(options),
+            ]);
 
             try {
                 // Get current branch
@@ -837,6 +842,14 @@ function defineTaskMergeCommand(options: LinearCommandsOptions) {
                 // Extract task ID from branch name
                 const taskId = extractTaskIdFromBranch(currentBranch);
                 this.logger.info(`🎯 Found task ID: ${chalk.bold(taskId)}`);
+
+                // A stack's nodes are retitled from the task before they land, so a task that cannot be
+                // loaded stops the merge here rather than landing commits with partial titles.
+                const issueData = await createLinearClient(linearConfig).issue(taskId);
+                if (!issueData) {
+                    throw new UsageError(`Linear task ${chalk.bold(taskId)} not found`);
+                }
+                const project = await issueData.project;
 
                 // Get base branch
                 const baseBranches = await getBaseBranches(options);
@@ -854,6 +867,7 @@ function defineTaskMergeCommand(options: LinearCommandsOptions) {
                         githubConfig,
                         issueId: taskId,
                         baseBranch,
+                        task: { title: issueData.title, projectName: project?.name },
                         logger: this.logger,
                         autoYes: this.yes,
                     });

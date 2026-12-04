@@ -26,6 +26,8 @@ import { parkSubmoduleOnBase } from './parkSubmoduleOnBase.js';
 import { refreshMainAfterSubmoduleMerge } from './refreshMainAfterSubmoduleMerge.js';
 import { describeSubmodulePin, resolveSubmoduleBase } from './resolveSubmoduleBase.js';
 import { resolveSubmoduleCurrentBranch } from './resolveSubmoduleCurrentBranch.js';
+import type { RetitleStackNodesTask } from './retitleStackNodes.js';
+import { retitleStackNodes } from './retitleStackNodes.js';
 import type { MergeAsyncResult, PullRequestStack, StackPullRequest } from './stacksApi.js';
 import { findStackForPr, getMergeAsyncStatus, mergeStackAsync } from './stacksApi.js';
 import { waitForRequiredChecks } from './waitForRequiredChecks.js';
@@ -55,6 +57,13 @@ export interface MergeTaskPrsParams {
      * and its main repository is refreshed with the branch it lands on instead of the trunk.
      */
     baseBranch: string;
+
+    /**
+     * The task being merged, as its tracker (Linear) records it. A stacked task's nodes are retitled
+     * from it before they land, because each node squashes as its own commit titled from its pull
+     * request — see `retitleStackNodes`. Without it a stack lands with the titles it has.
+     */
+    task?: RetitleStackNodesTask;
 
     /**
      * Logger instance.
@@ -112,6 +121,7 @@ export async function mergeTaskPrs(params: MergeTaskPrsParams): Promise<void> {
         githubConfig,
         issueId,
         baseBranch,
+        task,
         logger,
         autoYes,
         checkPollIntervalMs,
@@ -235,6 +245,21 @@ export async function mergeTaskPrs(params: MergeTaskPrsParams): Promise<void> {
         autoYes,
         logger,
     });
+
+    // === Give every stack node its full title before anything lands ===
+    // GitHub titles each node's squash commit from that pull request's title and takes no per-node
+    // commit title, so the full title has to be on GitHub when the stack merges. It goes first, right
+    // after the confirmation and before any merge or push: a retitle fires the pull request's `edited`
+    // event, and the gitlink refresh and restack pushed after it re-trigger the checks the merge waits on.
+    if (stackNodes) {
+        if (task) {
+            await retitleStackNodes({ githubClient, githubConfig, issueId, task, nodes: stackNodes, logger });
+        } else {
+            logger.warn(
+                `⚠️  No task title given — the stack's nodes land with their current titles, as their commit titles.`,
+            );
+        }
+    }
 
     // === Merge submodule PRs first (in discovery order) ===
     for (const target of submoduleTargets) {

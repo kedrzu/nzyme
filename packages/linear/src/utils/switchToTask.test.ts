@@ -108,6 +108,25 @@ test('a submodule that is not safe to move fails the sync, yet the task is start
     expect(git(mainPath, 'stash', 'list')).toBe('');
 });
 
+// A task moved to another team still answers to the old ID typed for it.
+test.each<[string, GitHubPR[]]>([
+    ['a new', []],
+    ['a reopened', [mergedPr(TASK_BRANCH)]],
+])(
+    "%s task's pull request heads its description with the ID Linear has now, not the typed one",
+    async (_, closedPrs) => {
+        const { mainPath } = setupProduct(root);
+        process.chdir(mainPath);
+        const createdBodies: string[] = [];
+
+        await switchToTask(createParams({ closedPrs, identifier: 'XYZ-7', createdBodies }));
+
+        expect(createdBodies.map(body => body.split('\n')[0])).toEqual([
+            '# [XYZ-7](https://linear.app/acme/issue/ABC-1) Do the thing',
+        ]);
+    },
+);
+
 /**
  * Inputs to {@link createParams}.
  */
@@ -121,6 +140,16 @@ interface CreateParamsOptions {
      * The `--branch` the new branch is cut from.
      */
     branch?: string;
+
+    /**
+     * The ID Linear has for the task now; defaults to the typed {@link ISSUE_ID}.
+     */
+    identifier?: string;
+
+    /**
+     * Receives the body of every pull request created.
+     */
+    createdBodies?: string[];
 }
 
 /**
@@ -129,7 +158,7 @@ interface CreateParamsOptions {
  */
 function createParams(options: CreateParamsOptions): Parameters<typeof switchToTask>[0] {
     const issue = {
-        identifier: ISSUE_ID,
+        identifier: options.identifier ?? ISSUE_ID,
         title: 'Do the thing',
         description: '',
         url: 'https://linear.app/acme/issue/ABC-1',
@@ -150,10 +179,12 @@ function createParams(options: CreateParamsOptions): Parameters<typeof switchToT
             pulls: {
                 list: (query: { state: string }) =>
                     Promise.resolve({ data: query.state === 'closed' ? options.closedPrs : [] }),
-                create: (pr: { title: string }) =>
-                    Promise.resolve({
+                create: (pr: { title: string; body: string }) => {
+                    options.createdBodies?.push(pr.body);
+                    return Promise.resolve({
                         data: { id: 1, number: 7, title: pr.title, body: '', html_url: 'https://github.com/pr/7' },
-                    }),
+                    });
+                },
             },
         },
     } as unknown as GithubClient;

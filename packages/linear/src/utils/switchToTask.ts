@@ -234,11 +234,10 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
                 githubConfig,
                 issueId,
                 logger,
-                issueTitle: issueData.title,
+                task: { identifier: issueData.identifier, title: issueData.title, projectName },
                 issueDescription: issueData.description || '',
                 issueUrl: issueData.url,
                 baseBranch: selectedBaseBranch,
-                projectName,
                 unattended,
                 // Not gated on `unattended`: delegation answers the questions that would block the
                 // run, it does not give the command a second contract. Reopening moves the issue to
@@ -278,7 +277,12 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
                     .slice(0, 50)}`;
 
             const branchName = await resolveFreshBranchName({ branchName: plainBranchName });
-            const prTitle = buildTaskPrTitle({ issueId, issueTitle: issueData.title, projectName, branchName });
+            const prTitle = buildTaskPrTitle({
+                issueId: issueData.identifier,
+                issueTitle: issueData.title,
+                projectName,
+                branchName,
+            });
 
             logger.info(`🌿 Creating branch: ${chalk.cyan(branchName)}`);
 
@@ -288,7 +292,7 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
                 branchName,
                 prTitle,
                 description: issueData.description || '',
-                issueId,
+                issueId: issueData.identifier,
                 taskUrl: issueData.url,
                 issueTitle: issueData.title,
                 baseBranch: branchResult.selectedBaseBranch,

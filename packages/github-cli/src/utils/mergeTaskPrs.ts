@@ -262,7 +262,6 @@ export async function mergeTaskPrs(params: MergeTaskPrsParams): Promise<void> {
         await retitleTaskPrs({
             githubClient,
             githubConfig,
-            issueId,
             task,
             prs: stackNodes ?? [mainPr],
             stacked: stackNodes !== null,

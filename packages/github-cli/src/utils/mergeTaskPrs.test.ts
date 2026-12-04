@@ -805,7 +805,7 @@ test('a stacked task retitles every node from the current task before the stack 
         githubConfig: GITHUB_CONFIG,
         issueId: 'ABC-1',
         baseBranch: 'main',
-        loadTask: () => Promise.resolve({ title: 'Work', projectName: 'Platform' }),
+        loadTask: () => Promise.resolve({ identifier: 'ABC-1', title: 'Work', projectName: 'Platform' }),
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,
@@ -845,7 +845,9 @@ test('a stack node whose title carries no node title is refused before anything 
         ],
         stacks: [{ repo: 'main', number: 2, prs: [10, 11] }],
     });
-    const loadTask = mock((): Promise<TaskTitleSource | undefined> => Promise.resolve({ title: 'Work' }));
+    const loadTask = mock((): Promise<TaskTitleSource | undefined> =>
+        Promise.resolve({ identifier: 'ABC-1', title: 'Work' }),
+    );
     const { logger } = createTestLogger('mergeTaskPrs');
     process.chdir(mainPath);
 
@@ -932,7 +934,7 @@ test('a task with a single pull request is retitled from the current task before
         githubConfig: GITHUB_CONFIG,
         issueId: 'ABC-1',
         baseBranch: 'main',
-        loadTask: () => Promise.resolve({ title: 'Hotfix the login', projectName: 'Web' }),
+        loadTask: () => Promise.resolve({ identifier: 'ABC-1', title: 'Hotfix the login', projectName: 'Web' }),
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,

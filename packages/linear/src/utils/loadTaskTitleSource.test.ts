@@ -4,18 +4,40 @@ import { expect, test } from 'bun:test';
 
 import { loadTaskTitleSource } from './loadTaskTitleSource.js';
 
-test('a known task loads its title and project', async () => {
+test('a known task loads its ID, title and project', async () => {
     const client = createClient(() =>
-        Promise.resolve({ title: 'Patient list', project: Promise.resolve({ name: 'Doctor app' }) }),
+        Promise.resolve({
+            identifier: 'ABC-1',
+            title: 'Patient list',
+            project: Promise.resolve({ name: 'Doctor app' }),
+        }),
     );
 
-    expect(await loadTaskTitleSource(client, 'ABC-1')).toEqual({ title: 'Patient list', projectName: 'Doctor app' });
+    expect(await loadTaskTitleSource(client, 'ABC-1')).toEqual({
+        identifier: 'ABC-1',
+        title: 'Patient list',
+        projectName: 'Doctor app',
+    });
 });
 
 test('a task without a project loads without one', async () => {
-    const client = createClient(() => Promise.resolve({ title: 'Patient list', project: Promise.resolve(undefined) }));
+    const client = createClient(() =>
+        Promise.resolve({ identifier: 'ABC-1', title: 'Patient list', project: Promise.resolve(undefined) }),
+    );
 
-    expect(await loadTaskTitleSource(client, 'ABC-1')).toEqual({ title: 'Patient list', projectName: undefined });
+    expect(await loadTaskTitleSource(client, 'ABC-1')).toEqual({
+        identifier: 'ABC-1',
+        title: 'Patient list',
+        projectName: undefined,
+    });
+});
+
+test('a task looked up by an old ID loads the ID Linear has for it now', async () => {
+    const client = createClient(() =>
+        Promise.resolve({ identifier: 'XYZ-7', title: 'Patient list', project: Promise.resolve(undefined) }),
+    );
+
+    expect(await loadTaskTitleSource(client, 'ABC-1')).toMatchObject({ identifier: 'XYZ-7' });
 });
 
 test('an ID Linear does not know loads as undefined', async () => {

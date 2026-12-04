@@ -24,6 +24,16 @@ test('an existing stack needs no bottom title, and its first node is the bottom'
     expect(resolveStackBottom({ issueId: 'ABC-123', existingPrs: [middlePr], stack, bottomTitle: undefined })).toBe(42);
 });
 
+test('a bottom title for a stack whose bottom already landed is refused; without one the stack proceeds', () => {
+    const stack = createStack([42, 11]);
+    stack.pullRequests[0] = { ...stack.pullRequests[0]!, state: 'closed', mergedAt: '2026-01-01T00:00:00Z' };
+
+    expect(() =>
+        resolveStackBottom({ issueId: 'ABC-123', existingPrs: [middlePr], stack, bottomTitle: 'Schema' }),
+    ).toThrow(UsageError);
+    expect(resolveStackBottom({ issueId: 'ABC-123', existingPrs: [middlePr], stack, bottomTitle: undefined })).toBe(42);
+});
+
 test('without a stack, the bottom is the lowest node index, even when invoked from a higher node', () => {
     expect(
         resolveStackBottom({

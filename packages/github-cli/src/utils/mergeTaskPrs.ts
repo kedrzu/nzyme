@@ -4,6 +4,7 @@ import { simpleGit } from 'simple-git';
 
 import { UsageError } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
+import { assert } from '@nzyme/utils/assert.js';
 import { waitFor } from '@nzyme/utils/waitFor.js';
 import { withTimeout } from '@nzyme/utils/withTimeout.js';
 
@@ -59,11 +60,14 @@ export interface MergeTaskPrsParams {
     baseBranch: string;
 
     /**
-     * The task being merged, as its tracker (Linear) records it. A stacked task's nodes are retitled
-     * from it before they land, because each node squashes as its own commit titled from its pull
-     * request — see `retitleStackNodes`. Without it a stack lands with the titles it has.
+     * Load the task being merged, as its tracker (Linear) records it. Called only when the task is a
+     * stack, after the confirmation: a stack's nodes are retitled from it before they land, because each
+     * node squashes as its own commit titled from its pull request — see `retitleStackNodes`. A loader
+     * rather than the task itself, so a lone pull request merges without the tracker ever being asked —
+     * its branch may carry an ID the tracker does not know (a Sentry short ID, say). Without it a stack
+     * lands with the titles it has.
      */
-    task?: RetitleStackNodesTask;
+    loadTask?: () => Promise<RetitleStackNodesTask>;
 
     /**
      * Logger instance.
@@ -121,7 +125,7 @@ export async function mergeTaskPrs(params: MergeTaskPrsParams): Promise<void> {
         githubConfig,
         issueId,
         baseBranch,
-        task,
+        loadTask,
         logger,
         autoYes,
         checkPollIntervalMs,
@@ -252,11 +256,23 @@ export async function mergeTaskPrs(params: MergeTaskPrsParams): Promise<void> {
     // after the confirmation and before any merge or push: a retitle fires the pull request's `edited`
     // event, and the gitlink refresh and restack pushed after it re-trigger the checks the merge waits on.
     if (stackNodes) {
-        if (task) {
-            await retitleStackNodes({ githubClient, githubConfig, issueId, task, nodes: stackNodes, logger });
+        if (loadTask) {
+            assert(stack, 'An ordered stack always comes from a stack record');
+            const bottomPr = stack.pullRequests[0];
+            assert(bottomPr, `Stack #${stack.number} has no pull requests`);
+
+            await retitleStackNodes({
+                githubClient,
+                githubConfig,
+                issueId,
+                task: await loadTask(),
+                nodes: stackNodes,
+                bottomPrNumber: bottomPr.number,
+                logger,
+            });
         } else {
             logger.warn(
-                `⚠️  No task title given — the stack's nodes land with their current titles, as their commit titles.`,
+                `⚠️  No task to title the stack from — its nodes land with their current titles, as their commit titles.`,
             );
         }
     }

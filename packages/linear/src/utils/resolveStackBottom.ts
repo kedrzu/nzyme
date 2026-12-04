@@ -28,8 +28,9 @@ export interface ResolveStackBottomParams {
  * request into a stack is the one moment nothing has recorded it yet, so a missing `--bottom` is
  * refused here, before any branch or pull request is created.
  *
- * @returns the bottom pull request's number: the stack's first node when a stack exists, otherwise the
- * open pull request with the lowest `--sN` node index.
+ * @returns the bottom pull request's number: the stack's first node when a stack exists (even one that
+ * already landed, which only `--bottom` refuses), otherwise the open pull request with the lowest `--sN`
+ * node index.
  * @__NO_SIDE_EFFECTS__
  */
 export function resolveStackBottom(params: ResolveStackBottomParams): number {
@@ -38,6 +39,16 @@ export function resolveStackBottom(params: ResolveStackBottomParams): number {
     if (stack) {
         const bottom = stack.pullRequests[0];
         if (bottom) {
+            // A landed bottom PR (merged from the GitHub UI, say) is no longer in the stack's merge,
+            // so a title recorded on it would never reach a commit.
+            const landed = bottom.state !== 'open' || bottom.mergedAt !== null;
+            if (landed && bottomTitle !== undefined) {
+                throw new UsageError(
+                    `The bottom pull request #${bottom.number} of ${chalk.bold(issueId)}'s stack has already landed, ` +
+                        `so there is nothing to name — drop ${chalk.cyan('--bottom')}.`,
+                );
+            }
+
             return bottom.number;
         }
     }

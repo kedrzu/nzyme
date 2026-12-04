@@ -92,6 +92,34 @@ test('a later version of the task carries its version in every node title', asyn
     ]);
 });
 
+// The bottom landed on its own (merged from the GitHub UI), so the lowest open node is an upper one:
+// its title is its logical name, never the task title it would get if it were taken for the bottom.
+test('after the bottom node landed, the lowest open node is retitled from its own title', async () => {
+    const nodes: RetitleStackNode[] = [
+        { number: 2, title: 'Endpoint', body: null, head: { ref: 'abc-1-patient-list--s2' } },
+        { number: 3, title: 'List page', body: null, head: { ref: 'abc-1-patient-list--s3' } },
+    ];
+
+    expect(await retitle(nodes, 1)).toEqual([
+        { pull_number: 2, title: '[ABC-1] Patient list — Endpoint [Doctor app]' },
+        { pull_number: 3, title: '[ABC-1] Patient list — List page [Doctor app]' },
+    ]);
+});
+
+test('a node above the bottom titled in the earlier `[ID][Project] Task — Node` format is left alone', async () => {
+    const nodes: RetitleStackNode[] = [
+        { number: 1, title: '[ABC-1] Patient list [Doctor app]', body: null, head: { ref: 'abc-1-patient-list' } },
+        {
+            number: 2,
+            title: '[ABC-1][Doctor app] Patient list — Endpoint',
+            body: null,
+            head: { ref: 'abc-1-patient-list--s2' },
+        },
+    ];
+
+    expect(await retitle(nodes)).toEqual([]);
+});
+
 /**
  * A pull-request title update the fake client received.
  */
@@ -101,9 +129,10 @@ interface TitleUpdate {
 }
 
 /**
- * Run {@link retitleStackNodes} for `ABC-1` against a client that only records title updates.
+ * Run {@link retitleStackNodes} for `ABC-1`, whose stack's bottom pull request is `bottomPrNumber`, against
+ * a client that only records title updates.
  */
-async function retitle(nodes: RetitleStackNode[]): Promise<TitleUpdate[]> {
+async function retitle(nodes: RetitleStackNode[], bottomPrNumber = 1): Promise<TitleUpdate[]> {
     const updates: TitleUpdate[] = [];
     const client = {
         rest: {
@@ -122,6 +151,7 @@ async function retitle(nodes: RetitleStackNode[]): Promise<TitleUpdate[]> {
         issueId: 'ABC-1',
         task: TASK,
         nodes,
+        bottomPrNumber,
         logger: createTestLogger('retitleStackNodes').logger,
     });
 

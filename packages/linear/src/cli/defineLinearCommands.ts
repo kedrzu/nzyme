@@ -829,10 +829,7 @@ function defineTaskMergeCommand(options: LinearCommandsOptions) {
         override async run() {
             await options.beforeEach?.();
 
-            const [linearConfig, githubConfig] = await Promise.all([
-                getLinearConfig(options),
-                getGithubConfig(options),
-            ]);
+            const githubConfig = await getGithubConfig(options);
 
             try {
                 // Get current branch
@@ -842,14 +839,6 @@ function defineTaskMergeCommand(options: LinearCommandsOptions) {
                 // Extract task ID from branch name
                 const taskId = extractTaskIdFromBranch(currentBranch);
                 this.logger.info(`🎯 Found task ID: ${chalk.bold(taskId)}`);
-
-                // A stack's nodes are retitled from the task before they land, so a task that cannot be
-                // loaded stops the merge here rather than landing commits with partial titles.
-                const issueData = await createLinearClient(linearConfig).issue(taskId);
-                if (!issueData) {
-                    throw new UsageError(`Linear task ${chalk.bold(taskId)} not found`);
-                }
-                const project = await issueData.project;
 
                 // Get base branch
                 const baseBranches = await getBaseBranches(options);
@@ -867,7 +856,20 @@ function defineTaskMergeCommand(options: LinearCommandsOptions) {
                         githubConfig,
                         issueId: taskId,
                         baseBranch,
-                        task: { title: issueData.title, projectName: project?.name },
+                        // Loaded only for a stack, whose nodes are retitled from the task before they land: a
+                        // lone pull request merges even when its ID is not a Linear issue (a Sentry
+                        // short ID). A stack whose task cannot be loaded stops before anything lands,
+                        // rather than landing commits with partial titles.
+                        loadTask: async () => {
+                            const linearConfig = await getLinearConfig(options);
+                            const issueData = await createLinearClient(linearConfig).issue(taskId);
+                            if (!issueData) {
+                                throw new UsageError(`Linear task ${chalk.bold(taskId)} not found`);
+                            }
+
+                            const project = await issueData.project;
+                            return { title: issueData.title, projectName: project?.name };
+                        },
                         logger: this.logger,
                         autoYes: this.yes,
                     });

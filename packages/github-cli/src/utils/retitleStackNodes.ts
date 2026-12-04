@@ -21,9 +21,16 @@ export interface RetitleStackNodesParams {
     task: RetitleStackNodesTask;
 
     /**
-     * The stack's pull requests, bottom to top.
+     * The stack's open pull requests, bottom to top.
      */
     nodes: RetitleStackNode[];
+
+    /**
+     * Number of the stack's bottom pull request, from GitHub's stack record — the one that keeps the task
+     * title while open. Not simply the first of `nodes`: once the bottom has landed (merged from the GitHub
+     * UI, say) the lowest open node is an upper one, titled with its logical name.
+     */
+    bottomPrNumber: number;
 
     logger: Logger;
 }
@@ -59,14 +66,15 @@ export interface RetitleStackNode {
  * history. While the stack is open the nodes keep shorter titles: the bottom one the task title (its
  * own logical title lives in its description, see `readStackNodeTitle`), the rest their logical name.
  *
- * Idempotent: a node above the bottom whose title already starts with `[ID] ` is taken as retitled by
- * an earlier, interrupted run, and a node already carrying its target title is not updated.
+ * Idempotent: a node above the bottom whose title already starts with `[ID]` is taken as already full —
+ * retitled by an earlier, interrupted run, or titled in an earlier convention — and a node already
+ * carrying its target title is not updated.
  */
 export async function retitleStackNodes(params: RetitleStackNodesParams): Promise<void> {
-    const { githubClient, githubConfig, issueId, task, nodes, logger } = params;
+    const { githubClient, githubConfig, issueId, task, nodes, bottomPrNumber, logger } = params;
 
-    for (const [index, node] of nodes.entries()) {
-        const target = resolveTargetTitle(node, index === 0);
+    for (const node of nodes) {
+        const target = resolveTargetTitle(node, node.number === bottomPrNumber);
         if (target === node.title) {
             continue;
         }
@@ -81,7 +89,8 @@ export async function retitleStackNodes(params: RetitleStackNodesParams): Promis
     }
 
     function resolveTargetTitle(stackNode: RetitleStackNode, isBottom: boolean): string {
-        if (!isBottom && stackNode.title.startsWith(`[${issueId}] `)) {
+        // Also covers a title in the earlier `[ID][Project] Task — Node` format, which needs no rewrite.
+        if (!isBottom && stackNode.title.startsWith(`[${issueId}]`)) {
             return stackNode.title;
         }
 

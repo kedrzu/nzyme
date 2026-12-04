@@ -1,0 +1,79 @@
+import chalk from 'chalk';
+import type { SimpleGit } from 'simple-git';
+import { simpleGit } from 'simple-git';
+
+import type { Logger } from '@nzyme/logging/Logger.js';
+
+/**
+ * Fast-forward a local branch to match origin/<branch>.
+ *
+ * Worktrees of one clone share refs, so moving the ref of a branch that another worktree has checked
+ * out moves that worktree's HEAD without touching its index or files — its status then shows the
+ * incoming commits as a staged revert. A branch held by a worktree is therefore fast-forwarded by a
+ * merge inside that worktree, and only when it is clean; uncommitted work there is its owner's to
+ * resolve, so the branch is left alone with a warning. A branch checked out nowhere has only its ref
+ * moved.
+ */
+export async function fastForwardBranch(
+    git: SimpleGit,
+    branch: string,
+    logger: Logger,
+    repoDisplayName: string,
+): Promise<void> {
+    const localRef = `refs/heads/${branch}`;
+    const remoteRef = `refs/remotes/origin/${branch}`;
+
+    try {
+        const holder = await findWorktreeHolding(git, localRef);
+
+        if (holder) {
+            if ((await holder.git.raw(['status', '--porcelain'])).trim() !== '') {
+                logger.warn(
+                    `   ⚠️  Left ${chalk.cyan(branch)} in ${repoDisplayName} as it is — ${holder.path} has it checked out with uncommitted changes`,
+                );
+                return;
+            }
+
+            await holder.git.raw(['merge', '--ff-only', remoteRef]);
+        } else {
+            await git.raw(['update-ref', localRef, remoteRef]);
+        }
+
+        logger.info(`   ${chalk.green('✓')} Fast-forwarded ${chalk.cyan(branch)} in ${repoDisplayName}`);
+    } catch {
+        logger.warn(`   ⚠️  Could not fast-forward ${chalk.cyan(branch)} in ${repoDisplayName}`);
+    }
+}
+
+/**
+ * A worktree that has a branch checked out, and a git instance working inside it.
+ */
+interface BranchHolder {
+    path: string;
+    git: SimpleGit;
+}
+
+/**
+ * Find the worktree of this clone that has `localRef` checked out, or `null` when none does.
+ *
+ * The current worktree is matched by its own HEAD rather than through `worktree list`, which names a
+ * submodule's worktree by its git directory instead of its working tree.
+ */
+async function findWorktreeHolding(git: SimpleGit, localRef: string): Promise<BranchHolder | null> {
+    const currentRef = (await git.raw(['symbolic-ref', '--quiet', 'HEAD']).catch(() => '')).trim();
+    if (currentRef === localRef) {
+        const path = (await git.revparse(['--show-toplevel'])).trim();
+        return { path, git };
+    }
+
+    let worktree: string | null = null;
+    for (const line of (await git.raw(['worktree', 'list', '--porcelain'])).split('\n')) {
+        if (line.startsWith('worktree ')) {
+            worktree = line.slice('worktree '.length);
+        } else if (line === `branch ${localRef}` && worktree != null) {
+            return { path: worktree, git: simpleGit(worktree) };
+        }
+    }
+
+    return null;
+}

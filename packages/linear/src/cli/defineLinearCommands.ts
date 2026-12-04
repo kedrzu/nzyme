@@ -32,6 +32,7 @@ import { formatProjectStatus } from '../utils/formatProjectStatus.js';
 import { getCommandPaths } from '../utils/getCommandPaths.js';
 import { getLinearConfig } from '../utils/getLinearConfig.js';
 import { getNonCompleteProjects } from '../utils/getProjects.js';
+import { loadTaskTitleSource } from '../utils/loadTaskTitleSource.js';
 import { parseTaskIdentifier } from '../utils/parseTaskIdentifier.js';
 import { stackTask } from '../utils/stackTask.js';
 import { switchToTask } from '../utils/switchToTask.js';
@@ -446,14 +447,23 @@ function defineTaskStackCommand(options: LinearCommandsOptions) {
                 'on it, and the GitHub stack tying them together (created on the first extra node). The task keeps ' +
                 'one Linear issue — Linear links every PR whose branch carries the issue ID and waits for all of ' +
                 'them to merge, so nodes need no sub-issues. Requires the current node to be committed and pushed, ' +
-                'so the new node forks from a complete parent.',
+                'so the new node forks from a complete parent. Every node is titled `[ID] Task [Project] — Node`; ' +
+                '--bottom gives the bottom node its node title — required when the first extra node turns the PR ' +
+                'into a stack, and renaming the bottom node when given later.',
             examples: [
-                ['Stack a node on top of the current one', 'task stack "API endpoints"'],
-                ['Split schema work from the UI that consumes it', 'task stack "Patient list UI"'],
+                [
+                    'Split schema work from the UI that consumes it',
+                    'task stack "Patient list UI" --bottom "Patient list schema"',
+                ],
+                ['Stack another node on an existing stack', 'task stack "API endpoints"'],
             ],
         });
 
         nodeTitle = Option.String({ required: true });
+
+        bottom = Option.String('--bottom', {
+            description: "The bottom PR's node title; required when this node creates the stack",
+        });
 
         override async run() {
             await options.beforeEach?.();
@@ -473,6 +483,7 @@ function defineTaskStackCommand(options: LinearCommandsOptions) {
                 await stackTask({
                     issueId: taskId,
                     nodeTitle: this.nodeTitle,
+                    bottomTitle: this.bottom,
                     linearClient: createLinearClient(linearConfig),
                     githubClient: createGithubClient(githubConfig),
                     githubConfig,
@@ -812,7 +823,10 @@ function defineTaskMergeCommand(options: LinearCommandsOptions) {
                 'are always waited for before each merge. With --yes the confirmation is skipped. When the task ' +
                 'is a stack, the whole chain is merged in one atomic operation — one squash commit per node, in ' +
                 'stack order — after the nodes have been restacked onto the refreshed submodule references; it ' +
-                'runs from any node, checking out the bottom one itself and returning you afterwards.',
+                'runs from any node, checking out the bottom one itself and returning you afterwards. Right after ' +
+                'the confirmation, every pull request is retitled `[ID] Task [Project]` — a stack node with its ' +
+                '` — Node` title last — from the Linear task as it is now, so each squash commit carries the ' +
+                'current title.',
             examples: [
                 ['Merge current task with confirmation', 'task merge'],
                 ['Merge current task without prompts', 'task merge --yes'],
@@ -854,6 +868,10 @@ function defineTaskMergeCommand(options: LinearCommandsOptions) {
                         githubConfig,
                         issueId: taskId,
                         baseBranch,
+                        // Every pull request is retitled from the task before it lands. A lone pull request whose
+                        // ID Linear does not know (a Sentry short ID) merges with its title; a stack refuses.
+                        loadTask: async () =>
+                            loadTaskTitleSource(createLinearClient(await getLinearConfig(options)), taskId),
                         logger: this.logger,
                         autoYes: this.yes,
                     });

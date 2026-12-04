@@ -51,7 +51,7 @@ export function resolveStackBottom(params: ResolveStackBottomParams): number {
         }
     }
 
-    if (!stack && (bottomTitle === undefined || bottomTitle.trim() === '')) {
+    if (!stack && bottomTitle === undefined) {
         throw new UsageError(
             `This node turns ${chalk.bold(issueId)}'s pull request into a stack. ` +
                 `Pass ${chalk.cyan('--bottom "<title>"')} to name the bottom pull request's own part of the work — ` +

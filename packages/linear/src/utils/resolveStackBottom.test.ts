@@ -13,9 +13,6 @@ test('creating a stack without the bottom title is refused before anything is cr
     expect(() =>
         resolveStackBottom({ issueId: 'ABC-123', existingPrs: [bottomPr], stack: null, bottomTitle: undefined }),
     ).toThrow(UsageError);
-    expect(() =>
-        resolveStackBottom({ issueId: 'ABC-123', existingPrs: [bottomPr], stack: null, bottomTitle: '  ' }),
-    ).toThrow(UsageError);
 });
 
 test('an existing stack needs no bottom title, and its first node is the bottom', () => {

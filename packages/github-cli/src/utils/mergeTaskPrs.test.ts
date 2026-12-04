@@ -541,6 +541,7 @@ test('a task landing on the trunk merges its submodule pull request first and re
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,
+        loadTask: () => Promise.resolve(undefined),
     });
 
     const squashed = (await seed.revparse(['main'])).trim();
@@ -588,6 +589,7 @@ test('a task whose submodule work is a stack merges that stack before the produc
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,
+        loadTask: () => Promise.resolve(undefined),
     });
 
     const squashed = (await seed.revparse(['main'])).trim();
@@ -653,6 +655,7 @@ test('a submodule stack whose lower nodes are drafts is taken out of draft befor
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,
+        loadTask: () => Promise.resolve(undefined),
     });
 
     expect(merged).toEqual(['sub#3', 'sub#4', 'sub#5', 'main#10']);
@@ -701,6 +704,7 @@ test('a task that does not land on the trunk merges only the product pull reques
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,
+        loadTask: () => Promise.resolve(undefined),
     });
 
     expect(merged).toEqual(['main#10']);
@@ -739,6 +743,7 @@ test('a task that does not land on the trunk is refreshed with the branch it lan
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,
+        loadTask: () => Promise.resolve(undefined),
     });
 
     const remote = simpleGit({ baseDir: remotes.main });

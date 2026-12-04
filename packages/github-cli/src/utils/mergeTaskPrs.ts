@@ -64,9 +64,9 @@ export interface MergeTaskPrsParams {
      * does not know the task's ID (a Sentry short ID, say). Called after the confirmation: every pull
      * request is retitled from it before it lands, because each squash commit is titled from its pull
      * request — see `retitleTaskPrs`. A stack whose task is unknown is refused before anything lands;
-     * a lone pull request merges with the title it has. Without a loader nothing is retitled.
+     * a lone pull request merges with the title it has.
      */
-    loadTask?: () => Promise<TaskTitleSource | undefined>;
+    loadTask: () => Promise<TaskTitleSource | undefined>;
 
     /**
      * Logger instance.
@@ -257,27 +257,25 @@ export async function mergeTaskPrs(params: MergeTaskPrsParams): Promise<void> {
     // commit title, so the title has to be right on GitHub when it lands. It goes first, right after the
     // confirmation and before any merge or push: a retitle fires the pull request's `edited` event, and
     // the gitlink refresh and restack pushed after it re-trigger the checks the merge waits on.
-    if (loadTask) {
-        const task = await loadTask();
-        if (task) {
-            await retitleTaskPrs({
-                githubClient,
-                githubConfig,
-                issueId,
-                task,
-                prs: stackNodes ?? [mainPr],
-                stacked: stackNodes !== null,
-                logger,
-            });
-        } else if (stackNodes) {
-            throw new UsageError(
-                `The tracker does not know task ${chalk.bold(issueId)}, so its stack cannot be titled — nothing was merged.`,
-            );
-        } else {
-            logger.warn(
-                `⚠️  The tracker does not know task ${chalk.bold(issueId)} — PR #${mainPr.number} lands with its current title.`,
-            );
-        }
+    const task = await loadTask();
+    if (task) {
+        await retitleTaskPrs({
+            githubClient,
+            githubConfig,
+            issueId,
+            task,
+            prs: stackNodes ?? [mainPr],
+            stacked: stackNodes !== null,
+            logger,
+        });
+    } else if (stackNodes) {
+        throw new UsageError(
+            `The tracker does not know task ${chalk.bold(issueId)}, so its stack cannot be titled — nothing was merged.`,
+        );
+    } else {
+        logger.warn(
+            `⚠️  The tracker does not know task ${chalk.bold(issueId)} — PR #${mainPr.number} lands with its current title.`,
+        );
     }
 
     // === Merge submodule PRs first (in discovery order) ===

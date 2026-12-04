@@ -6,6 +6,7 @@ const LABEL = '**Stack node:**';
 
 /**
  * Read the bottom stack node's own logical title from the managed block of its PR description.
+ * @util
  *
  * The bottom pull request keeps the task title on GitHub, because it is what names the stack; its own
  * part of the work lives only in this block, written by {@link upsertStackNodeTitle}.
@@ -16,7 +17,7 @@ const LABEL = '**Stack node:**';
  */
 export function readStackNodeTitle(body: string | null): string | undefined {
     const current = body ?? '';
-    const block = locateManagedBlock(current, START_MARKER, END_MARKER);
+    const block = locateManagedBlock({ body: current, startMarker: START_MARKER, endMarker: END_MARKER });
     if (!block) {
         return undefined;
     }
@@ -34,6 +35,7 @@ export function readStackNodeTitle(body: string | null): string | undefined {
 
 /**
  * Write the bottom stack node's own logical title into the managed block of its PR description.
+ * @util
  *
  * Only the text between the `<!-- stack-node-title-start -->` / `<!-- stack-node-title-end -->`
  * markers is ever rewritten; when the block is absent it is appended after a blank line. Everything
@@ -53,7 +55,7 @@ export function upsertStackNodeTitle(body: string | null, title: string): string
 
     const current = body ?? '';
     const newBlock = [START_MARKER, `${LABEL} ${normalized}`, END_MARKER].join('\n');
-    const block = locateManagedBlock(current, START_MARKER, END_MARKER);
+    const block = locateManagedBlock({ body: current, startMarker: START_MARKER, endMarker: END_MARKER });
 
     if (!block) {
         return appendManagedBlock(current, newBlock);

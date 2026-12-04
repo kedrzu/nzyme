@@ -47,7 +47,7 @@ export interface SubmodulePrLink {
  */
 export function upsertSubmodulePrLinks(body: string | null, links: readonly SubmodulePrLink[]): string | null {
     const current = body ?? '';
-    const position = locateManagedBlock(current, START_MARKER, END_MARKER);
+    const position = locateManagedBlock({ body: current, startMarker: START_MARKER, endMarker: END_MARKER });
 
     if (!position) {
         if (links.length === 0) {

@@ -6,16 +6,28 @@ export interface ManagedBlockPosition {
     end: number;
 }
 
+/** The description to search and the markers that delimit the managed block. */
+export interface LocateManagedBlockParams {
+    body: string;
+    startMarker: string;
+    endMarker: string;
+}
+
 /**
  * Find a managed block — text the CLI owns between an HTML-comment start and end marker — in a PR
  * description.
+ * @util
  *
  * @returns its position, or `null` when neither marker is present.
  * @throws when the markers are not exactly one start followed by one end: rewriting a span between
  * mismatched markers could swallow human-written text.
  * @__NO_SIDE_EFFECTS__
  */
-export function locateManagedBlock(body: string, startMarker: string, endMarker: string): ManagedBlockPosition | null {
+export function locateManagedBlock({
+    body,
+    startMarker,
+    endMarker,
+}: LocateManagedBlockParams): ManagedBlockPosition | null {
     const start = body.indexOf(startMarker);
     const end = body.indexOf(endMarker);
 
@@ -38,6 +50,7 @@ export function locateManagedBlock(body: string, startMarker: string, endMarker:
 
 /**
  * Append a managed block to a PR description, separated from what is already there by one blank line.
+ * @util
  * @__NO_SIDE_EFFECTS__
  */
 export function appendManagedBlock(body: string, block: string): string {

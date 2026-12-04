@@ -84,3 +84,41 @@ test('a branch checked out nowhere is moved to its remote-tracking ref', async (
 
     expect((await task.revparse(['main'])).trim()).toBe(newHead);
 });
+
+test('a submodule whose gitlink the incoming commit moves is checked out at the new pin', async () => {
+    const { logger } = createTestLogger('fastForwardBranch');
+    const subPath = join(root, 'sub');
+    await simpleGit().raw(['init', '--initial-branch=main', subPath]);
+    const sub = simpleGit(subPath);
+    await sub.addConfig('user.email', 'test@example.com');
+    await sub.addConfig('user.name', 'Test');
+    await sub.addConfig('commit.gpgsign', 'false');
+    await sub.raw(['commit', '--allow-empty', '-m', 'old pin']);
+    const oldPin = (await sub.revparse(['HEAD'])).trim();
+    await sub.raw(['commit', '--allow-empty', '-m', 'new pin']);
+    const newPin = (await sub.revparse(['HEAD'])).trim();
+
+    // Git refuses file:// submodule URLs by default; the fixture's submodule is a local repository.
+    await simpleGit(mainPath, { unsafe: { allowUnsafeProtocolOverride: true } }).raw([
+        '-c',
+        'protocol.file.allow=always',
+        'submodule',
+        'add',
+        subPath,
+        'sub',
+    ]);
+    await simpleGit(join(mainPath, 'sub')).checkout(oldPin);
+    await main.add('.');
+    await main.commit('add sub');
+    await main.raw(['update-index', '--cacheinfo', `160000,${newPin},sub`]);
+    await main.commit('bump sub');
+    const bumpHead = (await main.revparse(['HEAD'])).trim();
+    await main.raw(['reset', '--hard', 'HEAD~1']);
+    await main.raw(['update-ref', 'refs/remotes/origin/main', bumpHead]);
+
+    await fastForwardBranch(task, 'main', logger, 'main repository');
+
+    expect((await main.revparse(['HEAD'])).trim()).toBe(bumpHead);
+    expect(await main.raw(['status', '--porcelain'])).toBe('');
+    expect((await simpleGit(join(mainPath, 'sub')).revparse(['HEAD'])).trim()).toBe(newPin);
+});

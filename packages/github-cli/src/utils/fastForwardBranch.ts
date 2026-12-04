@@ -11,8 +11,9 @@ import type { Logger } from '@nzyme/logging/Logger.js';
  * out moves that worktree's HEAD without touching its index or files — its status then shows the
  * incoming commits as a staged revert. A branch held by a worktree is therefore fast-forwarded by a
  * merge inside that worktree, and only when it is clean; uncommitted work there is its owner's to
- * resolve, so the branch is left alone with a warning. A branch checked out nowhere has only its ref
- * moved.
+ * resolve, so the branch is left alone with a warning. The merge moves submodule gitlinks without
+ * moving the submodules' checkouts, so they are updated after it. A branch checked out nowhere has
+ * only its ref moved.
  */
 export async function fastForwardBranch(
     git: SimpleGit,
@@ -35,6 +36,7 @@ export async function fastForwardBranch(
             }
 
             await holder.git.raw(['merge', '--ff-only', remoteRef]);
+            await holder.git.raw(['submodule', 'update', '--init', '--recursive']);
         } else {
             await git.raw(['update-ref', localRef, remoteRef]);
         }

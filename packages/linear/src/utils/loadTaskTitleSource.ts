@@ -17,7 +17,7 @@ export async function loadTaskTitleSource(
     try {
         const issue = await linearClient.issue(issueId);
         const project = await issue.project;
-        return { title: issue.title, projectName: project?.name };
+        return { identifier: issue.identifier, title: issue.title, projectName: project?.name };
     } catch (error) {
         if (error instanceof InvalidInputLinearError) {
             return undefined;

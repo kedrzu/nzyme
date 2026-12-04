@@ -1,7 +1,7 @@
 import type { LinearClient } from '@linear/sdk';
 import { InvalidInputLinearError } from '@linear/sdk';
 
-import type { TaskTitleSource } from '@nzyme/github-cli/utils/buildTaskPrTitle.js';
+import type { TaskTitleSource } from '@nzyme/github-cli/utils/TaskTitleSource.js';
 
 /**
  * Load the title and project a task's pull request titles are built from.

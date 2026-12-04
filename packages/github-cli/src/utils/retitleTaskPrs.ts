@@ -1,9 +1,10 @@
 import chalk from 'chalk';
 
 import type { Logger } from '@nzyme/logging/Logger.js';
+import { assert } from '@nzyme/utils/assert.js';
 
 import type { GithubConfig } from '../GithubConfig.js';
-import type { TaskTitleSource } from './buildTaskPrTitle.js';
+import type { TaskTitleSource } from './TaskTitleSource.js';
 import { buildTaskPrTitle } from './buildTaskPrTitle.js';
 import type { GithubClient } from './createGithubClient.js';
 import { readNodeTitle } from './stackNodeTitle.js';
@@ -52,19 +53,24 @@ export interface RetitleTaskPr {
  * project renamed in the tracker since the pull request was opened. A stack node's own title is read
  * back from its current title; a pull request already carrying its target title is not updated.
  *
- * @throws when a stack node's title carries no node title — the caller checks this before anything
- * moves, so reaching it means the title changed in between.
+ * Every stack node's title must already carry its node title: the caller checks that before anything
+ * moves.
  */
 export async function retitleTaskPrs(params: RetitleTaskPrsParams): Promise<void> {
     const { githubClient, githubConfig, issueId, task, prs, stacked, logger } = params;
 
     for (const pr of prs) {
+        const nodeTitle = stacked ? readNodeTitle(pr.title) : undefined;
+        if (stacked) {
+            assert(nodeTitle, `Stack node #${pr.number} has no node title in "${pr.title}"`);
+        }
+
         const target = buildTaskPrTitle({
             issueId,
             issueTitle: task.title,
             projectName: task.projectName,
             branchName: pr.head.ref,
-            nodeTitle: stacked ? requireNodeTitle(pr) : undefined,
+            nodeTitle,
         });
 
         if (target === pr.title) {
@@ -79,13 +85,4 @@ export async function retitleTaskPrs(params: RetitleTaskPrsParams): Promise<void
         });
         logger.info(`   ✏️  ${chalk.gray(`#${pr.number}`)} retitled ${chalk.bold(target)}`);
     }
-}
-
-function requireNodeTitle(pr: RetitleTaskPr): string {
-    const nodeTitle = readNodeTitle(pr.title);
-    if (nodeTitle === undefined) {
-        throw new Error(`Stack node #${pr.number} has no node title in "${pr.title}"`);
-    }
-
-    return nodeTitle;
 }

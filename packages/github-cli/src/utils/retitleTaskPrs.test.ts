@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { createTestLogger } from '@nzyme/logging';
 
 import type { GithubConfig } from '../GithubConfig.js';
-import type { TaskTitleSource } from './buildTaskPrTitle.js';
+import type { TaskTitleSource } from './TaskTitleSource.js';
 import type { GithubClient } from './createGithubClient.js';
 import type { RetitleTaskPr } from './retitleTaskPrs.js';
 import { retitleTaskPrs } from './retitleTaskPrs.js';

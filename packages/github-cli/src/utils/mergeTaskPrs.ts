@@ -9,7 +9,7 @@ import { withTimeout } from '@nzyme/utils/withTimeout.js';
 
 import type { GithubConfig } from '../GithubConfig.js';
 import { assertSubmoduleReady } from './assertSubmoduleReady.js';
-import type { TaskTitleSource } from './buildTaskPrTitle.js';
+import type { TaskTitleSource } from './TaskTitleSource.js';
 import { cascadeStack } from './cascadeStack.js';
 import { convertPrToReady } from './convertPrToReady.js';
 import { ensureLocalBranch } from './ensureLocalBranch.js';

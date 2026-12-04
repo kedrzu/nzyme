@@ -13,7 +13,7 @@ import type { GithubConfig } from '../GithubConfig.js';
 import type { GithubClient } from './createGithubClient.js';
 import { assertSubmodulesReady, mergeTaskPrs } from './mergeTaskPrs.js';
 import { refreshMainAfterSubmoduleMerge } from './refreshMainAfterSubmoduleMerge.js';
-import type { TaskTitleSource } from './buildTaskPrTitle.js';
+import type { TaskTitleSource } from './TaskTitleSource.js';
 
 // Every test builds real git repositories, which outgrow the 5 s default under a loaded full run.
 setDefaultTimeout(60_000);

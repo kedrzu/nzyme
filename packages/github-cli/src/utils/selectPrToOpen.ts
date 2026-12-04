@@ -16,7 +16,7 @@ import { resolveSubmoduleCurrentBranch } from './resolveSubmoduleCurrentBranch.j
  */
 export interface PrInfo {
     /**
-     * The repository name (e.g., "sigma", "nzyme").
+     * The repository name (e.g., "healed", "nzyme").
      */
     repoName: string;
 

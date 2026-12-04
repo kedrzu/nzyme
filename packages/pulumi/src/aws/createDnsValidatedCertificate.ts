@@ -51,6 +51,16 @@ export interface CreateDnsValidatedCertificateOptions {
  * `name` that carries the name set makes it an ordinary create plus a delete of a resource nothing
  * references any more, which Pulumi orders after its dependents have moved off it. Learned on
  * `redirectAlternative-global` when a wildcard SAN was swapped for `www` (2026-09-22).
+ *
+ * **A new certificate for names an outgoing one still covers collides with its validation
+ * records.** ACM derives a validation record's name and value from the domain alone, so both
+ * certificates want the same records and Route53 rejects the create with `InvalidChangeBatch: …
+ * but it already exists`. Delete the outgoing certificate's records by hand and re-run with
+ * `--refresh`, so Pulumi reconciles before it plans — an issued certificate stays valid without
+ * them, only its renewal needs them. After any run that failed part-way, check that every record in
+ * the certificate's `DomainValidationOptions` still resolves: a run that deleted the records but
+ * failed to delete the certificate leaves a live certificate whose next auto-renewal fails
+ * silently, months later.
  */
 export function createDnsValidatedCertificate(name: string, options: CreateDnsValidatedCertificateOptions) {
     const subjectAlternativeNames = options.subjectAlternativeNames ?? [];

@@ -144,7 +144,7 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
         branchName,
         prTitle: buildTaskPrTitle({ ...titleBase, nodeTitle, branchName }),
         description: issueData.description || '',
-        issueId,
+        issueId: issueData.identifier,
         taskUrl: issueData.url,
         issueTitle: issueData.title,
         baseBranch: currentBranch,

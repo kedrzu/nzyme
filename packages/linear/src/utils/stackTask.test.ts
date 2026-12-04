@@ -83,6 +83,9 @@ test('a task Linear now knows under another ID titles its nodes with that ID, no
         pull_number: 10,
         title: '[XYZ-7] Work [Platform] — Schema',
     });
+    expect(github.createdBodies.map(body => body.split('\n')[0])).toEqual([
+        '# [XYZ-7](https://linear.app/acme/issue/ABC-1) Work',
+    ]);
 });
 
 test('a node title the merge could not read back is refused before any branch or GitHub write', async () => {
@@ -113,10 +116,12 @@ interface FakeWrite {
 
 /**
  * A `GithubClient` stub where the task has one open, unstacked pull request (#10 on {@link TASK_BRANCH})
- * and nothing merged. Every write is recorded in `writes`; a new pull request gets number 11.
+ * and nothing merged. Every write is recorded in `writes`, and every new pull request's body in
+ * `createdBodies`; a new pull request gets number 11.
  */
-function createFakeGithub(): { client: GithubClient; writes: FakeWrite[] } {
+function createFakeGithub(): { client: GithubClient; writes: FakeWrite[]; createdBodies: string[] } {
     const writes: FakeWrite[] = [];
+    const createdBodies: string[] = [];
     const bottomPr = {
         number: 10,
         title: `[${ISSUE_ID}] Work`,
@@ -151,8 +156,9 @@ function createFakeGithub(): { client: GithubClient; writes: FakeWrite[] } {
                     writes.push({ kind: 'update', pull_number: params.pull_number, title: params.title });
                     return Promise.resolve({ data: bottomPr });
                 },
-                create: (params: { title: string; head: string; base: string }) => {
+                create: (params: { title: string; body: string; head: string; base: string }) => {
                     writes.push({ kind: 'create', title: params.title, head: params.head, base: params.base });
+                    createdBodies.push(params.body);
                     return Promise.resolve({
                         data: {
                             id: 11,
@@ -167,7 +173,7 @@ function createFakeGithub(): { client: GithubClient; writes: FakeWrite[] } {
         },
     } as unknown as GithubClient;
 
-    return { client, writes };
+    return { client, writes, createdBodies };
 }
 
 /**

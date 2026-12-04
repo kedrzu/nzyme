@@ -183,7 +183,7 @@ export async function handleMergedPrReopen(params: HandleMergedPrReopenParams): 
         branchName: newBranchName,
         prTitle,
         description: issueDescription,
-        issueId,
+        issueId: task.identifier,
         taskUrl: issueUrl,
         issueTitle: task.title,
         baseBranch,

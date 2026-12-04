@@ -292,7 +292,7 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
                 branchName,
                 prTitle,
                 description: issueData.description || '',
-                issueId,
+                issueId: issueData.identifier,
                 taskUrl: issueData.url,
                 issueTitle: issueData.title,
                 baseBranch: branchResult.selectedBaseBranch,

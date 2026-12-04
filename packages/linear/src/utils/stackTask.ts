@@ -132,7 +132,8 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
     const bottomPrNumber = resolveStackBottom({ issueId, existingPrs, stack, bottomTitle });
 
     const project = await issueData.project;
-    const titleBase = { issueId, issueTitle: issueData.title, projectName: project?.name };
+    // The title leads with the task's current ID, not the older one its branch may be named after.
+    const titleBase = { issueId: issueData.identifier, issueTitle: issueData.title, projectName: project?.name };
 
     logger.info(`🧱 Stacking node ${chalk.bold(nextNodeIndex.toString())} on top of ${chalk.cyan(currentBranch)}`);
     logger.info(`🌿 Creating branch: ${chalk.cyan(branchName)}`);

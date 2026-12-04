@@ -64,6 +64,27 @@ test('with --bottom the new node and, once the stack exists, the bottom node get
     ]);
 });
 
+// A task moved to another team still answers to the old ID its branch is named after.
+test('a task Linear now knows under another ID titles its nodes with that ID, not the branch one', async () => {
+    const mainPath = setupTaskRepo(root);
+    const github = createFakeGithub();
+    process.chdir(mainPath);
+
+    await stackTask(createParams(github.client, 'Schema', 'XYZ-7'));
+
+    expect(github.writes).toContainEqual({
+        kind: 'create',
+        title: '[XYZ-7] Work [Platform] — Endpoint',
+        head: NODE_BRANCH,
+        base: TASK_BRANCH,
+    });
+    expect(github.writes).toContainEqual({
+        kind: 'update',
+        pull_number: 10,
+        title: '[XYZ-7] Work [Platform] — Schema',
+    });
+});
+
 test('a node title the merge could not read back is refused before any branch or GitHub write', async () => {
     const mainPath = setupTaskRepo(root);
     const github = createFakeGithub();
@@ -150,10 +171,16 @@ function createFakeGithub(): { client: GithubClient; writes: FakeWrite[] } {
 }
 
 /**
- * Parameters for stacking the node `Endpoint` on {@link ISSUE_ID}, with the given `--bottom` title.
+ * Parameters for stacking the node `Endpoint` on {@link ISSUE_ID}, with the given `--bottom` title and the
+ * ID Linear has for the task now.
  */
-function createParams(githubClient: GithubClient, bottomTitle: string | undefined): Parameters<typeof stackTask>[0] {
+function createParams(
+    githubClient: GithubClient,
+    bottomTitle: string | undefined,
+    identifier = ISSUE_ID,
+): Parameters<typeof stackTask>[0] {
     const issue = {
+        identifier,
         title: 'Work',
         description: 'Task description',
         url: 'https://linear.app/acme/issue/ABC-1',

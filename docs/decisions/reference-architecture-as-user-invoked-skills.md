@@ -7,10 +7,10 @@ Accepted. Its context-cost decision for the practice skills is superseded by
 
 ## Context
 
-Every product repo built on nzyme (sigma, cook-app, neolithic, 12-krokow, githq) was set up by hand,
-and each drifted differently: no `.github` outside sigma, `branch =`/`update = merge` in 12-krokow's
+Every product repo built on nzyme (healed, cook-app, neolithic, 12-krokow, githq) was set up by hand,
+and each drifted differently: no `.github` outside healed, `branch =`/`update = merge` in 12-krokow's
 `.gitmodules`, no `.gitignore` in githq, lint scripts without `--disable-nested-config` in neolithic,
-an `AGENTS.md` Claude Code never reads. Fixes stayed in the repo that paid for them: only sigma knew
+an `AGENTS.md` Claude Code never reads. Fixes stayed in the repo that paid for them: only healed knew
 that an Nx daemon per worktree drains the machine. Nothing written said which version of each building
 block is the reference, and no single place said how nzyme apps build UI, SQL or API clients.
 

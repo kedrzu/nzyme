@@ -19,6 +19,7 @@ import { syncTaskBranch } from '@nzyme/github-cli/utils/syncTaskBranch.js';
 import type { Logger } from '@nzyme/logging/Logger.js';
 
 import type { TaskSwitchedHook } from '../cli/TaskSwitchedHook.js';
+import { assertTaskTeam } from './assertTaskTeam.js';
 import { handleTaskAssignment } from './handleTaskAssignment.js';
 import { handleTerminalState } from './handleTerminalState.js';
 import { isDelegatedToAgent } from './isDelegatedToAgent.js';
@@ -97,6 +98,12 @@ export interface SwitchToTaskParams {
      * @default false
      */
     yes?: boolean;
+
+    /**
+     * Keys of the teams whose issues may get a branch and a pull request; an issue of any other team
+     * is refused (see {@link assertTaskTeam}). Absent: every team may.
+     */
+    teams?: readonly string[];
 }
 
 /**
@@ -116,6 +123,7 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
         node,
         agentUserId,
         yes = false,
+        teams,
     } = params;
 
     logger.info(`🔍 Looking for Linear task: ${chalk.bold(issueId)}`);
@@ -126,6 +134,7 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
     if (!issueData) {
         throw new UsageError(`Linear task ${issueId} not found`);
     }
+    await assertTaskTeam({ issue: issueData, teams });
 
     logger.info(`📝 Found task: ${chalk.green(issueData.title)}`);
 

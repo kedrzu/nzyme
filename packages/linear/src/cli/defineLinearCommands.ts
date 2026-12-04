@@ -53,6 +53,13 @@ export interface LinearTaskConfig {
     defaultPrefix?: string;
 
     /**
+     * Keys of the teams whose issues may get a branch and a pull request (e.g. `['ABC']`). The task
+     * commands refuse an issue of any other team, and `task new` files its issue in the first one.
+     * Leave it out when every team works in code.
+     */
+    teams?: string[];
+
+    /**
      * Id of the Linear agent user this process is running as, when it is running as one.
      *
      * Identity rather than permission: setting it grants nothing by itself. `task <ID>` stops asking
@@ -281,6 +288,7 @@ function defineTaskStartCommand(options: LinearCommandsOptions) {
                     node: parseNodeOption(this.node),
                     onTaskSwitched: options.onTaskSwitched,
                     agentUserId: linearConfig.agentUserId,
+                    teams: linearConfig.teams,
                     yes: this.yes,
                 });
             } catch (error) {
@@ -394,6 +402,7 @@ function defineTaskNewCommand(options: LinearCommandsOptions) {
                 const issueId = await createLinearIssue(linearClient, {
                     title: taskTitle,
                     projectId: selectedProjectId,
+                    teamKey: linearConfig.teams?.[0],
                 });
 
                 this.logger.info(`✅ Created Linear task: ${chalk.bold.green(issueId)}`);
@@ -414,6 +423,7 @@ function defineTaskNewCommand(options: LinearCommandsOptions) {
                     baseBranches,
                     branch: this.branch,
                     onTaskSwitched: options.onTaskSwitched,
+                    teams: linearConfig.teams,
                     yes: this.yes,
                 });
             } catch (error) {
@@ -467,6 +477,7 @@ function defineTaskStackCommand(options: LinearCommandsOptions) {
                     githubClient: createGithubClient(githubConfig),
                     githubConfig,
                     logger: this.logger,
+                    teams: linearConfig.teams,
                 });
             } catch (error) {
                 const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -1109,6 +1120,7 @@ function defineTaskListCommand(options: LinearCommandsOptions) {
                     baseBranches,
                     branch: this.branch,
                     onTaskSwitched: options.onTaskSwitched,
+                    teams: linearConfig.teams,
                 });
             } catch (error) {
                 const errorMessage = error instanceof Error ? error.message : 'Unknown error';

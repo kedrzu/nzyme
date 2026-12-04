@@ -201,6 +201,7 @@ export async function switchToSentryIssue(params: SwitchToSentryIssueParams): Pr
             issueId: issueData.shortId,
             issueTitle: issueData.title,
             projectName: issueData.project.name,
+            branchName,
         });
 
         logger.info(`🌿 Creating branch: ${chalk.cyan(branchName)}`);

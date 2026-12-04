@@ -15,9 +15,9 @@ export interface BuildTaskPrTitleParams {
 
     /**
      * The branch the PR is opened from; a `--vN` version above 1 becomes a ` (vN)` suffix, also on
-     * a stack-node branch. Omit it for a branch that does not follow the task branch naming.
+     * a stack-node branch.
      */
-    branchName?: string;
+    branchName: string;
 }
 
 /**
@@ -31,7 +31,7 @@ export interface BuildTaskPrTitleParams {
  */
 export function buildTaskPrTitle(params: BuildTaskPrTitleParams): string {
     const { issueId, issueTitle, projectName, nodeTitle, branchName } = params;
-    const version = branchName ? extractBranchVersion(branchName) : 1;
+    const version = extractBranchVersion(branchName);
     const versionSuffix = version > 1 ? ` (v${version})` : '';
     const projectSuffix = projectName ? ` [${projectName}]` : '';
     const nodeSuffix = nodeTitle ? `${NODE_TITLE_SEPARATOR}${nodeTitle}` : '';

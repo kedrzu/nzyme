@@ -45,10 +45,10 @@ export async function emptyS3Bucket(options: EmptyS3BucketOptions) {
             ? await deleteAllVersions(s3Client, bucket, bypassGovernanceRetention)
             : await deleteAllObjects(s3Client, bucket, bypassGovernanceRetention);
 
-        logger?.info(`Successfully emptied bucket ${bucket} - ${deleted} objects deleted.`);
+        logger?.info('Emptied S3 bucket', { bucket, deleted });
     } catch (error) {
         if (options.ignoreMissingBucket && isNoSuchBucketError(error)) {
-            logger?.info(`Bucket ${bucket} does not exist - nothing to empty.`);
+            logger?.info('S3 bucket does not exist, nothing to empty', { bucket });
             return;
         }
 

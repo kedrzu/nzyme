@@ -1,4 +1,5 @@
 import { ApplicationError } from '@nzyme/logging/ApplicationError.js';
+import type { LogValue } from '@nzyme/logging/LogValue.js';
 
 /**
  * Data of a {@link TicketmasterError}. Deliberately only the request path and status: the request
@@ -9,7 +10,7 @@ export interface TicketmasterErrorData {
     operation: string;
     /** The HTTP status; 0 when Ticketmaster could not be reached. */
     status: number;
-    [key: string]: unknown;
+    [key: string]: LogValue;
 }
 
 /**

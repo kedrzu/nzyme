@@ -15,7 +15,6 @@ import { readNodeTitle } from './stackNodeTitle.js';
 export interface RetitleTaskPrsParams {
     githubClient: GithubClient;
     githubConfig: GithubConfig;
-    issueId: string;
 
     /**
      * The task as the tracker records it now — its title and project make up every pull request's title.
@@ -57,7 +56,7 @@ export interface RetitleTaskPr {
  * moves.
  */
 export async function retitleTaskPrs(params: RetitleTaskPrsParams): Promise<void> {
-    const { githubClient, githubConfig, issueId, task, prs, stacked, logger } = params;
+    const { githubClient, githubConfig, task, prs, stacked, logger } = params;
 
     for (const pr of prs) {
         const nodeTitle = stacked ? readNodeTitle(pr.title) : undefined;
@@ -66,7 +65,7 @@ export async function retitleTaskPrs(params: RetitleTaskPrsParams): Promise<void
         }
 
         const target = buildTaskPrTitle({
-            issueId,
+            issueId: task.identifier,
             issueTitle: task.title,
             projectName: task.projectName,
             branchName: pr.head.ref,

@@ -74,6 +74,16 @@ test('a pull request on a branch named after an old task ID takes the ID the tra
     ]);
 });
 
+test('a task that moved team is titled with the ID the tracker gives it now, not the one its branch carries', async () => {
+    const prs: RetitleTaskPr[] = [
+        { number: 1, title: '[ABC-1] Patient list [Doctor app]', head: { ref: 'abc-1-patient-list' } },
+    ];
+
+    expect(await retitle(prs, false, { ...TASK, identifier: 'XYZ-7' })).toEqual([
+        { pull_number: 1, title: '[XYZ-7] Patient list [Doctor app]' },
+    ]);
+});
+
 test('a stack node without a node title is refused', async () => {
     const prs: RetitleTaskPr[] = [{ number: 1, title: '[ABC-1] Patient list', head: { ref: 'abc-1-patient-list' } }];
 
@@ -89,7 +99,7 @@ interface TitleUpdate {
 }
 
 /**
- * Run {@link retitleTaskPrs} for `task` against a client that only records title updates.
+ * Run {@link retitleTaskPrs} for `task` (`ABC-1` by default) against a client that only records title updates.
  */
 async function retitle(prs: RetitleTaskPr[], stacked: boolean, task = TASK): Promise<TitleUpdate[]> {
     const updates: TitleUpdate[] = [];

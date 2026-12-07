@@ -82,6 +82,28 @@ test("a reopened task's new versioned branch pushes the submodule at its latest 
     expect(git(mainPath, 'rev-parse', `origin/${reopenedBranch}:nzyme`)).toBe(subMainTip);
 });
 
+// An issue that moved team keeps answering to its old ID, which an old branch or a hand-typed ID still carries.
+test('a task requested by an older ID gets a pull request titled with the ID Linear returns', async () => {
+    const { mainPath } = setupProduct(root);
+    process.chdir(mainPath);
+    const createdTitles: string[] = [];
+
+    await switchToTask(createParams({ closedPrs: [], issueId: 'OLD-1', createdTitles }));
+
+    expect(createdTitles).toEqual([`[${ISSUE_ID}] Do the thing`]);
+});
+
+test('a reopened task requested by an older ID gets a pull request titled with the ID Linear returns', async () => {
+    const { mainPath } = setupProduct(root);
+    process.chdir(mainPath);
+    const createdTitles: string[] = [];
+    const oldPr = { ...mergedPr('old-1-do-the-thing'), title: '[OLD-1] Do the thing' };
+
+    await switchToTask(createParams({ closedPrs: [oldPr], issueId: 'OLD-1', createdTitles }));
+
+    expect(createdTitles).toEqual([`[${ISSUE_ID}] Do the thing (v2)`]);
+});
+
 test('a submodule that is not safe to move fails the sync, yet the task is started and the stash comes back', async () => {
     const { mainPath, submodulePath, pin } = setupProduct(root);
     writeFileSync(join(mainPath, 'notes.txt'), 'uncommitted work\n');
@@ -150,6 +172,16 @@ interface CreateParamsOptions {
      * Receives the body of every pull request created.
      */
     createdBodies?: string[];
+
+    /**
+     * The ID the task is requested by; defaults to {@link ISSUE_ID}.
+     */
+    issueId?: string;
+
+    /**
+     * Collects the title of every pull request created.
+     */
+    createdTitles?: string[];
 }
 
 /**
@@ -180,6 +212,7 @@ function createParams(options: CreateParamsOptions): Parameters<typeof switchToT
                 list: (query: { state: string }) =>
                     Promise.resolve({ data: query.state === 'closed' ? options.closedPrs : [] }),
                 create: (pr: { title: string; body: string }) => {
+                    options.createdTitles?.push(pr.title);
                     options.createdBodies?.push(pr.body);
                     return Promise.resolve({
                         data: { id: 1, number: 7, title: pr.title, body: '', html_url: 'https://github.com/pr/7' },
@@ -192,7 +225,7 @@ function createParams(options: CreateParamsOptions): Parameters<typeof switchToT
     const { logger } = createTestLogger('switchToTask');
 
     return {
-        issueId: ISSUE_ID,
+        issueId: options.issueId ?? ISSUE_ID,
         linearClient,
         githubClient,
         githubConfig: GITHUB_CONFIG,

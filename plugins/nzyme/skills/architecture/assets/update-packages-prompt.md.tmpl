@@ -12,6 +12,10 @@ that owns its updates, so a bump that suits this repository cannot break another
 every manifest and lockfile inside a submodule as it is and open no submodule PR; a dependency the
 submodule holds back is a skip in the report, not a reason to edit it.
 
+The tools whose versions come from nzyme's root `package.json` (Bun with `@types/bun`, tsgo,
+oxlint, oxfmt, eslint, nx) stay at the versions the pinned nzyme declares. nzyme's own lint and
+build run on this repository's copies, so they move when the nzyme pin moves, never ahead of it.
+
 ## Before Phase 1
 
 1. Open the task through `git-workflow` **start**, titled `Update packages YYYY-MM-DD` (today's ISO

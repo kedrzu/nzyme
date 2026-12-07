@@ -3,8 +3,9 @@
  */
 export interface TaskTitleSource {
     /**
-     * The ID the tracker gives the task now: a branch cut before the task moved team still carries its
-     * old ID, and the title has to name the team the task is in now.
+     * The task's ID as the tracker has it now, which every title leads with. The ID a branch was named
+     * after may be an older one the tracker still resolves — a task moved to another team keeps
+     * answering to its old ID — so a title never takes the ID from the branch.
      */
     identifier: string;
     title: string;

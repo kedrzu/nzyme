@@ -44,6 +44,7 @@
                     "fast-xml-parser",
                     "node:path",
                     "node:url",
+                    "playwright/test",
                     "remark",
                     "vue#defineComponent"
                 ]

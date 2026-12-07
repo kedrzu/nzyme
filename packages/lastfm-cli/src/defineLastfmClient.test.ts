@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 
 import { RuntimeConfig } from '@nzyme/config/RuntimeConfig.js';
 import { defineEndpoint } from '@nzyme/fetch-utils/defineEndpoint.js';
@@ -105,13 +105,29 @@ test('a refused connection throws a LastfmError with no cause and no API key', a
 test('requests through one client start at least 200 ms apart', async () => {
     const fake = startFake({ 'artist.getInfo': { json: { artist: {} } } });
     const { lastfm } = createClient(fake.baseUrl);
+    // Timed where the request starts, on the client: the fake's receive times also carry the socket
+    // latency of each request, which under load varies by more than any tolerance worth asserting.
+    const realFetch = globalThis.fetch;
+    const startedAt: number[] = [];
+    const timedFetch = (...args: Parameters<typeof fetch>) => {
+        startedAt.push(performance.now());
+        return realFetch(...args);
+    };
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(timedFetch, { preconnect: realFetch.preconnect }),
+    );
 
-    await Promise.all(['A', 'B', 'C', 'D'].map(artist => lastfm(ArtistGetInfo, { artist })));
+    try {
+        await Promise.all(['A', 'B', 'C', 'D'].map(artist => lastfm(ArtistGetInfo, { artist })));
+    } finally {
+        fetchSpy.mockRestore();
+    }
 
     expect(fake.requests).toHaveLength(4);
-    const gaps = fake.requests.slice(1).map((request, index) => request.receivedAt - fake.requests[index]!.receivedAt);
-    // A few ms below 200 is timer and socket jitter, not a request let through early.
-    expect(gaps.every(gap => gap >= 190)).toBe(true);
+    expect(startedAt).toHaveLength(4);
+    const gaps = startedAt.slice(1).map((start, index) => start - startedAt[index]!);
+    // A few ms below 200 is timer jitter, not a request let through early.
+    expect(gaps.every(gap => gap >= 195)).toBe(true);
 });
 
 function startFake(responses: Record<string, FakeLastfmResponse>) {

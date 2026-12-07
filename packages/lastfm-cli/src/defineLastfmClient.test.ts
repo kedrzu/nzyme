@@ -126,8 +126,8 @@ test('requests through one client start at least 200 ms apart', async () => {
     expect(fake.requests).toHaveLength(4);
     expect(startedAt).toHaveLength(4);
     const gaps = startedAt.slice(1).map((start, index) => start - startedAt[index]!);
-    // A few ms below 200 is timer jitter, not a request let through early.
-    expect(gaps.every(gap => gap >= 195)).toBe(true);
+    // The spy reads the clock a moment after the limiter does, hence the 1 ms.
+    expect(gaps.every(gap => gap >= 199)).toBe(true);
 });
 
 function startFake(responses: Record<string, FakeLastfmResponse>) {

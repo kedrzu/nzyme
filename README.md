@@ -30,12 +30,9 @@ bun run format:check  # oxfmt
 Paseo worktrees run `setup.sh` automatically (`paseo.json`).
 
 For coding agents, [CLAUDE.md](CLAUDE.md) holds the rules, and `.claude/settings.json` enables the
-`kedrzu-skills` plugins. Install them once per machine:
-
-```sh
-claude plugin marketplace add kedrzu/skills
-claude plugin install dev@kedrzu-skills  # likewise design-doc, git, web-search, playwright, skill-improve
-```
+`kedrzu-skills` plugins. Enabling is not installing: Claude Code records a project-scope install
+against the checkout's path, so `setup.sh` installs them in every clone and worktree through
+[scripts/claude-plugins.sh](scripts/claude-plugins.sh).
 
 ## Release
 

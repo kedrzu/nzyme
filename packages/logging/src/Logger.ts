@@ -2,6 +2,7 @@ import { callerName } from '@nzyme/ioc/helpers/callerName.js';
 import { defineService } from '@nzyme/ioc/Service.js';
 
 import { LoggerTransport } from './LoggerTransport.js';
+import type { LogValueOf } from './LogValue.js';
 
 /**
  * A logger instance.
@@ -44,15 +45,19 @@ export interface LoggerContextFunction {
  * A logger function.
  */
 export interface LoggerLogFunction {
-    (msg: string, obj?: LoggerObject): void;
+    <T extends LoggerPayload<T>>(msg: string, obj?: T): void;
 }
 
 /**
- * A logger object.
+ * The structured payload a transport receives with a log entry.
+ *
+ * Callers are held to `LoggerPayload`: every field but `error` is a `LogValue`. This type stays wide
+ * because TypeScript cannot declare an `unknown` key next to a narrower index signature, and a
+ * transport still meets plain JavaScript callers at runtime.
  */
 export interface LoggerObject {
     /**
-     * An error object.
+     * The caught error, unmodified, so transports and error trackers get its class, stack and `cause`.
      */
     error?: unknown;
     /**
@@ -60,6 +65,15 @@ export interface LoggerObject {
      */
     [key: string]: unknown;
 }
+
+/**
+ * The shape a log payload of type `T` must have: `error` holds any thrown value, every other field a
+ * `LogValue`. Used as a self-referencing constraint (`T extends LoggerPayload<T>`), which is how a
+ * single `unknown` key can sit beside fields narrowed to scalars.
+ */
+export type LoggerPayload<T> = {
+    [K in keyof T]: K extends 'error' ? unknown : LogValueOf<T[K]>;
+};
 
 /**
  * A logger interface.

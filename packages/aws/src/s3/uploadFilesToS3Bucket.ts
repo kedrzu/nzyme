@@ -1,6 +1,5 @@
 import type { GetObjectCommandInput, PutObjectCommandInput } from '@aws-sdk/client-s3';
 import { S3Client } from '@aws-sdk/client-s3';
-import chalk from 'chalk';
 import { lookup as mimeLookup } from 'mime-types';
 import { S3SyncClient } from 's3-sync-client';
 import { stringifyQuery } from 'ufo';
@@ -78,7 +77,7 @@ export async function uploadFilesToS3Bucket(options: UploadFilesOptions) {
         const cacheControlFunction = typeof cacheControl === 'function' ? cacheControl : () => cacheControl;
         const tagsFunction = typeof tags === 'function' ? tags : () => tags;
 
-        logger?.info(`Uploading ${chalk.green(sourcePath)} to ${chalk.green(destinationPath)}`);
+        logger?.info('Uploading files to S3', { sourcePath, destinationPath });
         const output = await client.sync(sourcePath, destinationPath, {
             del: !!options.deleteMissing,
             filters:
@@ -105,17 +104,13 @@ export async function uploadFilesToS3Bucket(options: UploadFilesOptions) {
             },
         });
 
-        logger?.info(`Finished uploading ${chalk.green(sourcePath)} to ${chalk.green(destinationPath)}`);
-
-        if (output.created.length) {
-            logger?.info(`Created ${chalk.green(output.created.length)} files in ${chalk.green(destinationPath)}`);
-        }
-        if (output.updated.length) {
-            logger?.info(`Updated ${chalk.green(output.updated.length)} files in ${chalk.green(destinationPath)}`);
-        }
-        if (output.deleted.length) {
-            logger?.info(`Deleted ${chalk.green(output.deleted.length)} files in ${chalk.green(destinationPath)}`);
-        }
+        logger?.info('Finished uploading files to S3', {
+            sourcePath,
+            destinationPath,
+            created: output.created.length,
+            updated: output.updated.length,
+            deleted: output.deleted.length,
+        });
     } finally {
         s3Client.destroy();
     }

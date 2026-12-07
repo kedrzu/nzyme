@@ -63,6 +63,17 @@ describe('useYearInput', () => {
             value.value = 2020;
             await expect.element(select).toHaveValue('2020');
         });
+
+        test('keeps the shown year when read-only', async () => {
+            const { value } = await renderYear({ picker: 'select', min: 2020, max: 2023, readonly: true }, 2022);
+            const select = page.getByRole('combobox', { name: 'Year' });
+            await expect.element(select).toHaveAttribute('aria-readonly', 'true');
+
+            await select.selectOptions('2021');
+
+            await expect.element(select).toHaveValue('2022');
+            expect(value.value).toBe(2022);
+        });
     });
 
     describe('text mode', () => {
@@ -79,13 +90,13 @@ describe('useYearInput', () => {
             expect(value.value).toBe(204);
         });
 
-        test('keeps leading zeros while typing ("0202" is not rewritten to 202)', async () => {
+        test('shows the year the typed digits mean ("0202" becomes 202)', async () => {
             const { value } = await renderYear({ picker: 'text', min: 1900, max: 2100 });
             const input = page.getByRole('textbox', { name: 'Year' });
 
             await input.fill('0202');
 
-            await expect.element(input).toHaveValue('0202');
+            await expect.element(input).toHaveValue('202');
             expect(value.value).toBe(202);
         });
 

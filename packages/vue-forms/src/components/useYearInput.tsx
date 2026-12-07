@@ -2,7 +2,7 @@ import { useMediaQuery } from '@vueuse/core';
 import { assignProps } from '@nzyme/utils/assignProps.js';
 import { defineProps } from '@nzyme/vue-utils/defineProps.js';
 import { useProps } from '@nzyme/vue-utils/useProps.js';
-import { computed, h, ref, watch } from 'vue';
+import { computed, h } from 'vue';
 import type { HTMLAttributes, PropType } from 'vue';
 
 import { defineFormField } from './defineFormField.js';
@@ -33,7 +33,6 @@ function setupYearInput() {
     const props = useProps(YEAR_PROPS);
     const field = YEAR_FIELD.create({ props });
     const coarsePointer = useMediaQuery('(pointer: coarse)');
-    const text = ref(field.value == null ? '' : String(field.value));
 
     const picker = computed<'select' | 'text'>(() => {
         if (props.picker === 'auto') {
@@ -49,16 +48,6 @@ function setupYearInput() {
         }
         return result;
     });
-
-    // An outside change shows as text, unless the typed text already means that value ("0202" and 202).
-    watch(
-        () => field.value,
-        value => {
-            if (parseYear(text.value) !== (value ?? null)) {
-                text.value = value == null ? '' : String(value);
-            }
-        },
-    );
 
     return {
         field,
@@ -76,6 +65,7 @@ function setupYearInput() {
             <select
                 {...attrs}
                 aria-label={props.label}
+                aria-readonly={props.readonly}
                 aria-required={props.required}
                 disabled={props.disabled}
                 name={props.name}
@@ -83,7 +73,7 @@ function setupYearInput() {
                 onChange={onSelect}
                 onFocus={field.inputAttrs.onFocus}
                 tabindex={props.tabindex}
-                value={field.value == null ? '' : String(field.value)}
+                value={formatYear(field.value)}
             >
                 <option value="" />
                 {years.value.map(year => (
@@ -116,26 +106,34 @@ function setupYearInput() {
                 readonly={props.readonly}
                 tabindex={props.tabindex}
                 type="text"
-                value={text.value}
+                value={formatYear(field.value)}
             />
         );
     }
 
     function onSelect(event: Event) {
         const target = event.target as HTMLSelectElement;
+        // A native select has no readonly attribute; put the shown option back instead.
+        if (props.readonly) {
+            target.value = formatYear(field.value);
+            return;
+        }
         field.value = parseYear(target.value);
     }
 
     function onType(event: Event) {
         const target = event.target as HTMLInputElement;
         const digits = target.value.replace(/\D/g, '').slice(0, YEAR_MAX_LENGTH);
-        text.value = digits;
         // The browser still holds the raw keystroke; put the cleaned text back.
         if (target.value !== digits) {
             target.value = digits;
         }
         field.value = parseYear(digits);
     }
+}
+
+function formatYear(year: number | null | undefined): string {
+    return year == null ? '' : String(year);
 }
 
 function parseYear(digits: string): number | null {

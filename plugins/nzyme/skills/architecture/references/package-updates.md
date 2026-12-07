@@ -2,7 +2,8 @@
 
 Every repo's dependencies move once a week without anyone starting it: a Paseo schedule fires
 `/dev:update-packages` (the `dev` plugin) in a fresh worktree. The run batches the bumps, verifies
-each batch and leaves a PR and a task for the owner.
+each batch and lands its PR once CI is green, so nobody has to watch it. What needs the owner's
+decision (a deprecated dependency, a hard major) goes into the run report instead.
 
 ## Reference state
 
@@ -10,7 +11,8 @@ each batch and leaves a PR and a task for the owner.
   `references/claude-code.md`). `/dev:update-packages` stops without them, so a repo lacking either
   gets that gap reported instead of a schedule.
 - **`.claude/schedules/update-packages.md`** — `assets/update-packages-prompt.md.tmpl`. What the
-  repo adds around the skill: how the task is opened, that the run has no time budget, and the
+  repo adds around the skill: how the task is opened, that the run has no time budget, that it
+  lands its own PR, and the
   first sentence of the final message, which becomes the phone notification. It is committed so a
   change to it is reviewed like code and reaches the next run without touching the schedule. A repo
   adds its own steps under "Before Phase 1", for example a check that the credentials its task

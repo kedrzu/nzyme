@@ -5,6 +5,7 @@ import { UsageError } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
 
 import type { GithubConfig } from '../GithubConfig.js';
+import type { TaskTitleSource } from './TaskTitleSource.js';
 import { determineNextVersion } from './branchVersionHelpers.js';
 import { buildTaskPrTitle } from './buildTaskPrTitle.js';
 import { createBranchAndPr } from './createBranchAndPr.js';
@@ -27,7 +28,7 @@ export interface HandleMergedPrReopenParams {
     githubConfig: GithubConfig;
 
     /**
-     * Issue/task ID.
+     * The task ID its pull requests are found by — the one its branches are named after.
      */
     issueId: string;
 
@@ -37,9 +38,9 @@ export interface HandleMergedPrReopenParams {
     logger: Logger;
 
     /**
-     * Issue title for PR creation.
+     * The task as the tracker records it now, which the new pull request is titled from.
      */
-    issueTitle: string;
+    task: TaskTitleSource;
 
     /**
      * Issue description for PR creation.
@@ -55,11 +56,6 @@ export interface HandleMergedPrReopenParams {
      * Base branch for PR creation.
      */
     baseBranch: string;
-
-    /**
-     * Optional project name for PR title.
-     */
-    projectName?: string;
 
     /**
      * Optional callback to reopen the task in the external system (e.g., Linear).
@@ -104,11 +100,10 @@ export async function handleMergedPrReopen(params: HandleMergedPrReopenParams): 
         githubConfig,
         issueId,
         logger,
-        issueTitle,
+        task,
         issueDescription,
         issueUrl,
         baseBranch,
-        projectName,
         onReopenTask,
         unattended,
     } = params;
@@ -139,7 +134,7 @@ export async function handleMergedPrReopen(params: HandleMergedPrReopenParams): 
     logger.info('');
     logger.info(chalk.bold.yellow(`⚠️  Task PR Already ${statusMessage}`));
     logger.info('═'.repeat(50));
-    logger.info(`📝 Task: ${chalk.bold(issueId)} - ${issueTitle}`);
+    logger.info(`📝 Task: ${chalk.bold(task.identifier)} - ${task.title}`);
     logger.info(
         `${isMerged ? '✅' : '❌'} PR #${mostRecentClosedPr.number} was ${statusMessage.toLowerCase()} at ${statusDate}`,
     );
@@ -174,7 +169,12 @@ export async function handleMergedPrReopen(params: HandleMergedPrReopenParams): 
 
     logger.info(`🌿 Using versioned branch: ${chalk.cyan(newBranchName)}`);
 
-    const prTitle = buildTaskPrTitle({ issueId, issueTitle, projectName, branchName: newBranchName });
+    const prTitle = buildTaskPrTitle({
+        issueId: task.identifier,
+        issueTitle: task.title,
+        projectName: task.projectName,
+        branchName: newBranchName,
+    });
 
     // Create new branch and PR
     const result = await createBranchAndPr({
@@ -183,9 +183,9 @@ export async function handleMergedPrReopen(params: HandleMergedPrReopenParams): 
         branchName: newBranchName,
         prTitle,
         description: issueDescription,
-        issueId,
+        issueId: task.identifier,
         taskUrl: issueUrl,
-        issueTitle,
+        issueTitle: task.title,
         baseBranch,
         startPoint: `origin/${baseBranch}`,
     });

@@ -2,6 +2,7 @@ import chalk from 'chalk';
 
 import { UsageError } from '@nzyme/cli-core';
 import type { GithubConfig } from '@nzyme/github-cli/GithubConfig.js';
+import { buildTaskPrTitle } from '@nzyme/github-cli/utils/buildTaskPrTitle.js';
 import { checkoutExistingBranch } from '@nzyme/github-cli/utils/checkoutExistingBranch.js';
 import { createBranchAndPr } from '@nzyme/github-cli/utils/createBranchAndPr.js';
 import type { GithubClient } from '@nzyme/github-cli/utils/createGithubClient.js';
@@ -162,11 +163,10 @@ export async function switchToSentryIssue(params: SwitchToSentryIssueParams): Pr
             githubConfig,
             issueId: issueData.shortId,
             logger,
-            issueTitle: issueData.title,
+            task: { identifier: issueData.shortId, title: issueData.title, projectName: issueData.project.name },
             issueDescription: `Sentry Issue: ${issueData.title}\n\nType: ${issueData.type}\nLevel: ${issueData.level}\nCount: ${issueData.count}`,
             issueUrl: issueData.permalink,
             baseBranch: selectedBaseBranch,
-            projectName: issueData.project.name,
             // Sentry issues don't need to be reopened in Sentry itself
             onReopenTask: undefined,
         });
@@ -196,7 +196,12 @@ export async function switchToSentryIssue(params: SwitchToSentryIssueParams): Pr
         const branchName = `${branchPrefix}/${issueData.shortId}--${title}`;
 
         // Build PR title with project context
-        const prTitle = `[${issueData.shortId}][${issueData.project.name}] ${issueData.title}`;
+        const prTitle = buildTaskPrTitle({
+            issueId: issueData.shortId,
+            issueTitle: issueData.title,
+            projectName: issueData.project.name,
+            branchName,
+        });
 
         logger.info(`🌿 Creating branch: ${chalk.cyan(branchName)}`);
 

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, expect, setDefaultTimeout, test } from 'bun:test';
+import { afterEach, beforeEach, expect, mock, setDefaultTimeout, test } from 'bun:test';
 import type { SimpleGit } from 'simple-git';
 import { simpleGit } from 'simple-git';
 
@@ -13,6 +13,7 @@ import type { GithubConfig } from '../GithubConfig.js';
 import type { GithubClient } from './createGithubClient.js';
 import { assertSubmodulesReady, mergeTaskPrs } from './mergeTaskPrs.js';
 import { refreshMainAfterSubmoduleMerge } from './refreshMainAfterSubmoduleMerge.js';
+import type { TaskTitleSource } from './TaskTitleSource.js';
 
 // Every test builds real git repositories, which outgrow the 5 s default under a loaded full run.
 setDefaultTimeout(60_000);
@@ -238,6 +239,7 @@ interface FakeRepoPr {
     head: string;
     base: string;
     state: 'closed' | 'open';
+    body?: string;
     /**
      * Still a draft. Cleared by the `markPullRequestReadyForReview` mutation, as on GitHub.
      */
@@ -265,7 +267,8 @@ interface CreateFakeGithubParams {
 
 /**
  * A `GithubClient` stub serving both repositories of a superproject: every pull request in `prs`,
- * green checks on every head, the given `stacks` and no review threads. A stacked pull request refuses
+ * green checks on every head, the given `stacks` and no review threads. `pulls.update` edits the pull
+ * request in place, so a later read — or `onMerge` — sees the new title. A stacked pull request refuses
  * the plain merge endpoint, as GitHub does, and merge-async lands it with every open node below it —
  * or, as GitHub does, refuses the whole stack while any of those nodes is still a draft.
  * Records each merge as `<repo>#<number>`, in order.
@@ -334,6 +337,7 @@ function createFakeGithub(params: CreateFakeGithubParams): { client: GithubClien
         return {
             number: pr.number,
             title: pr.title,
+            body: pr.body ?? null,
             state: pr.state,
             merged_at: pr.state === 'closed' ? '2026-01-01T00:00:00Z' : null,
             updated_at: '2026-01-01T00:00:00Z',
@@ -383,6 +387,12 @@ function createFakeGithub(params: CreateFakeGithubParams): { client: GithubClien
                 get: async (getParams: { repo: string; pull_number: number }) => ({
                     data: await toApi(find(getParams.repo, getParams.pull_number)),
                 }),
+                update: async (updateParams: { repo: string; pull_number: number; title?: string; body?: string }) => {
+                    const pr = find(updateParams.repo, updateParams.pull_number);
+                    pr.title = updateParams.title ?? pr.title;
+                    pr.body = updateParams.body ?? pr.body;
+                    return { data: await toApi(pr) };
+                },
                 merge: async (mergeParams: { repo: string; pull_number: number }) => {
                     if (findStack(mergeParams.repo, mergeParams.pull_number)) {
                         throw new Error('Merging stacked PRs via this endpoint is not supported.');
@@ -531,6 +541,7 @@ test('a task landing on the trunk merges its submodule pull request first and re
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,
+        loadTask: () => Promise.resolve(undefined),
     });
 
     const squashed = (await seed.revparse(['main'])).trim();
@@ -578,6 +589,7 @@ test('a task whose submodule work is a stack merges that stack before the produc
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,
+        loadTask: () => Promise.resolve(undefined),
     });
 
     const squashed = (await seed.revparse(['main'])).trim();
@@ -643,6 +655,7 @@ test('a submodule stack whose lower nodes are drafts is taken out of draft befor
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,
+        loadTask: () => Promise.resolve(undefined),
     });
 
     expect(merged).toEqual(['sub#3', 'sub#4', 'sub#5', 'main#10']);
@@ -691,6 +704,7 @@ test('a task that does not land on the trunk merges only the product pull reques
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,
+        loadTask: () => Promise.resolve(undefined),
     });
 
     expect(merged).toEqual(['main#10']);
@@ -729,6 +743,7 @@ test('a task that does not land on the trunk is refreshed with the branch it lan
         logger,
         autoYes: true,
         checkPollIntervalMs: 0,
+        loadTask: () => Promise.resolve(undefined),
     });
 
     const remote = simpleGit({ baseDir: remotes.main });
@@ -736,6 +751,245 @@ test('a task that does not land on the trunk is refreshed with the branch it lan
     expect(await isAncestor(remote, tips.release!, 'abc-1-work')).toBe(true);
     expect(await isAncestor(remote, tips.main!, 'abc-1-work')).toBe(false);
 });
+
+// Each node of a stack squashes as its own commit titled from its pull request, so the titles on GitHub
+// have to follow the task as the tracker has it now — renamed since the stack was opened, here — with
+// each node keeping the node title its own title ends with.
+test('a stacked task retitles every node from the current task before the stack lands', async () => {
+    const { mainPath, subSeed, remotes } = await setupMergeScenario(root, {
+        subBranch: 'feat/thing',
+        productBase: 'main',
+    });
+    await pushSecondNode(mainPath);
+
+    const seed = simpleGit({ baseDir: subSeed, config: ['user.email=t@t', 'user.name=t', 'commit.gpgsign=false'] });
+    const landedTitles: string[] = [];
+    const { client, merged } = createFakeGithub({
+        remotes,
+        prs: [
+            {
+                repo: 'main',
+                number: 10,
+                title: '[ABC-1] Old work [Old] — Schema',
+                head: 'abc-1-work',
+                base: 'main',
+                state: 'open',
+            },
+            {
+                repo: 'main',
+                number: 11,
+                title: '[ABC-1] Old work [Old] — Endpoint',
+                head: 'abc-1-work--s2',
+                base: 'abc-1-work',
+                state: 'open',
+            },
+            { repo: 'sub', number: 5, title: 'feat: thing', head: 'feat/thing', base: 'main', state: 'open' },
+        ],
+        stacks: [{ repo: 'main', number: 2, prs: [10, 11] }],
+        onMerge: async pr => {
+            if (pr.repo === 'main') {
+                landedTitles.push(pr.title);
+                return;
+            }
+
+            await seed.raw(['merge', '--squash', `origin/${pr.head}`]);
+            await seed.commit(pr.title);
+            await seed.push(['origin', 'main']);
+        },
+    });
+    const { logger } = createTestLogger('mergeTaskPrs');
+    process.chdir(mainPath);
+
+    await mergeTaskPrs({
+        githubClient: client,
+        githubConfig: GITHUB_CONFIG,
+        issueId: 'ABC-1',
+        baseBranch: 'main',
+        loadTask: () => Promise.resolve({ identifier: 'ABC-1', title: 'Work', projectName: 'Platform' }),
+        logger,
+        autoYes: true,
+        checkPollIntervalMs: 0,
+    });
+
+    expect(merged).toEqual(['sub#5', 'main#10', 'main#11']);
+    expect(landedTitles).toEqual(['[ABC-1] Work [Platform] — Schema', '[ABC-1] Work [Platform] — Endpoint']);
+});
+
+// The node title lives only in the pull request title, so a node without one cannot be titled. That is
+// known as soon as the stack is, and refusing there leaves the user's checkout and the tracker untouched.
+test('a stack node whose title carries no node title is refused before anything moves', async () => {
+    const { mainPath, remotes } = await setupMergeScenario(root, { subBranch: 'feat/thing', productBase: 'main' });
+    await pushSecondNode(mainPath);
+    const main = simpleGit({ baseDir: mainPath });
+    await main.checkout('abc-1-work--s2');
+
+    const { client, merged } = createFakeGithub({
+        remotes,
+        prs: [
+            {
+                repo: 'main',
+                number: 10,
+                title: '[ABC-1] Work [Platform]',
+                head: 'abc-1-work',
+                base: 'main',
+                state: 'open',
+            },
+            {
+                repo: 'main',
+                number: 11,
+                title: '[ABC-1] Work [Platform] — Endpoint',
+                head: 'abc-1-work--s2',
+                base: 'abc-1-work',
+                state: 'open',
+            },
+        ],
+        stacks: [{ repo: 'main', number: 2, prs: [10, 11] }],
+    });
+    const loadTask = mock((): Promise<TaskTitleSource | undefined> =>
+        Promise.resolve({ identifier: 'ABC-1', title: 'Work' }),
+    );
+    const { logger } = createTestLogger('mergeTaskPrs');
+    process.chdir(mainPath);
+
+    const run = mergeTaskPrs({
+        githubClient: client,
+        githubConfig: GITHUB_CONFIG,
+        issueId: 'ABC-1',
+        baseBranch: 'main',
+        loadTask,
+        logger,
+        autoYes: true,
+        checkPollIntervalMs: 0,
+    });
+
+    await expect(run).rejects.toThrow('#10 [ABC-1] Work [Platform]');
+    expect(merged).toEqual([]);
+    expect(loadTask).not.toHaveBeenCalled();
+    expect((await main.branchLocal()).current).toBe('abc-1-work--s2');
+});
+
+test('a stack whose task the tracker does not know lands nothing', async () => {
+    const { mainPath, remotes } = await setupMergeScenario(root, { subBranch: 'feat/thing', productBase: 'main' });
+    await pushSecondNode(mainPath);
+
+    const { client, merged } = createFakeGithub({
+        remotes,
+        prs: [
+            {
+                repo: 'main',
+                number: 10,
+                title: '[ABC-1] Work — Schema',
+                head: 'abc-1-work',
+                base: 'main',
+                state: 'open',
+            },
+            {
+                repo: 'main',
+                number: 11,
+                title: '[ABC-1] Work — Endpoint',
+                head: 'abc-1-work--s2',
+                base: 'abc-1-work',
+                state: 'open',
+            },
+            { repo: 'sub', number: 5, title: 'feat: thing', head: 'feat/thing', base: 'main', state: 'open' },
+        ],
+        stacks: [{ repo: 'main', number: 2, prs: [10, 11] }],
+    });
+    const { logger } = createTestLogger('mergeTaskPrs');
+    process.chdir(mainPath);
+
+    await expect(
+        mergeTaskPrs({
+            githubClient: client,
+            githubConfig: GITHUB_CONFIG,
+            issueId: 'ABC-1',
+            baseBranch: 'main',
+            loadTask: () => Promise.resolve(undefined),
+            logger,
+            autoYes: true,
+            checkPollIntervalMs: 0,
+        }),
+    ).rejects.toThrow('does not know task');
+    expect(merged).toEqual([]);
+});
+
+test('a task with a single pull request is retitled from the current task before it lands', async () => {
+    const { mainPath, remotes } = await setupMergeScenario(root, { subBranch: 'release', productBase: 'release' });
+    const landedTitles: string[] = [];
+    const { client, merged } = createFakeGithub({
+        remotes,
+        prs: [
+            { repo: 'main', number: 10, title: '[ABC-1] Hotfix', head: 'abc-1-work', base: 'release', state: 'open' },
+        ],
+        onMerge: pr => {
+            landedTitles.push(pr.title);
+            return Promise.resolve();
+        },
+    });
+    const { logger } = createTestLogger('mergeTaskPrs');
+    process.chdir(mainPath);
+
+    await mergeTaskPrs({
+        githubClient: client,
+        githubConfig: GITHUB_CONFIG,
+        issueId: 'ABC-1',
+        baseBranch: 'main',
+        loadTask: () => Promise.resolve({ identifier: 'ABC-1', title: 'Hotfix the login', projectName: 'Web' }),
+        logger,
+        autoYes: true,
+        checkPollIntervalMs: 0,
+    });
+
+    expect(merged).toEqual(['main#10']);
+    expect(landedTitles).toEqual(['[ABC-1] Hotfix the login [Web]']);
+});
+
+// A lone pull request's branch may carry an ID that is not a tracker issue at all (a Sentry short ID):
+// it still merges, with the title it has.
+test('a single pull request whose task the tracker does not know lands with its title and a warning', async () => {
+    const { mainPath, remotes } = await setupMergeScenario(root, { subBranch: 'release', productBase: 'release' });
+    const landedTitles: string[] = [];
+    const { client, merged } = createFakeGithub({
+        remotes,
+        prs: [
+            { repo: 'main', number: 10, title: '[ABC-1] Hotfix', head: 'abc-1-work', base: 'release', state: 'open' },
+        ],
+        onMerge: pr => {
+            landedTitles.push(pr.title);
+            return Promise.resolve();
+        },
+    });
+    const { logger, logs } = createTestLogger('mergeTaskPrs');
+    process.chdir(mainPath);
+
+    await mergeTaskPrs({
+        githubClient: client,
+        githubConfig: GITHUB_CONFIG,
+        issueId: 'ABC-1',
+        baseBranch: 'main',
+        loadTask: () => Promise.resolve(undefined),
+        logger,
+        autoYes: true,
+        checkPollIntervalMs: 0,
+    });
+
+    expect(merged).toEqual(['main#10']);
+    expect(landedTitles).toEqual(['[ABC-1] Hotfix']);
+    expect(logs.some(entry => entry.level === 'warn' && entry.message.includes('does not know task'))).toBe(true);
+});
+
+/**
+ * Push a second stack node, `abc-1-work--s2`, on top of `abc-1-work` and go back to the bottom one.
+ */
+async function pushSecondNode(mainPath: string): Promise<void> {
+    const main = simpleGit({ baseDir: mainPath });
+    await main.checkoutBranch('abc-1-work--s2', 'abc-1-work');
+    writeFileSync(join(mainPath, 'endpoint.txt'), 'endpoint\n');
+    await main.add(['endpoint.txt']);
+    await main.commit('endpoint');
+    await main.push(['-u', 'origin', 'abc-1-work--s2']);
+    await main.checkout('abc-1-work');
+}
 
 /**
  * Whether `commit` is in the history of `of`. Read from the merge base because `merge-base

@@ -31,8 +31,8 @@ interface OxlintJsonReport {
 interface OxlintTestHarnessOptions {
     /** The `.oxlintrc.json` content written into each test's fixture directory. */
     config: object;
-    /** The `code` of the diagnostics to keep, e.g. `nzyme(no-aria-on-component-in-story)`. */
-    ruleCode: string;
+    /** The `code` of the diagnostics to keep, e.g. `nzyme(no-aria-on-component-in-story)`, or several. */
+    ruleCode: string | readonly string[];
 }
 
 /**
@@ -44,6 +44,7 @@ export function useOxlintHarness({ config, ruleCode }: OxlintTestHarnessOptions)
     lint: (files: Record<string, string>) => Promise<OxlintJsonDiagnostic[]>;
 } {
     let root: string;
+    const ruleCodes = typeof ruleCode === 'string' ? [ruleCode] : ruleCode;
 
     beforeAll(() => {
         if (!existsSync(PLUGIN_PATH)) {
@@ -86,7 +87,7 @@ export function useOxlintHarness({ config, ruleCode }: OxlintTestHarnessOptions)
         const report = JSON.parse(stdout) as OxlintJsonReport;
 
         // Only this rule's findings: oxlint's own default categories and a preset's other rules stay on.
-        return report.diagnostics.filter(diagnostic => diagnostic.code === ruleCode);
+        return report.diagnostics.filter(diagnostic => ruleCodes.includes(diagnostic.code));
     }
 
     return { lint };
@@ -100,4 +101,9 @@ export function lineOf(source: string, snippet: string): number {
     }
 
     return source.slice(0, index).split('\n').length;
+}
+
+/** The line each diagnostic points at, in report order. */
+export function linesOf(diagnostics: OxlintJsonDiagnostic[]): (number | undefined)[] {
+    return diagnostics.map(diagnostic => diagnostic.labels[0]?.span.line);
 }

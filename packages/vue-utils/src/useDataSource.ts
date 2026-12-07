@@ -264,6 +264,11 @@ export function useDataSource<TParams, TResult, TDefault extends TResult | undef
 
             result = await promise;
 
+            if (pendingRef.value !== promise) {
+                // A later load started meanwhile: this result is stale and must not overwrite the newer one.
+                return await getLatest(result);
+            }
+
             dataRef.value = result;
             dirtyRef.value = false;
             loadedRef.value = true;
@@ -272,6 +277,11 @@ export function useDataSource<TParams, TResult, TDefault extends TResult | undef
                 dataCallback(result);
             }
         } catch (error) {
+            if (pendingRef.value !== promise) {
+                // A later load started meanwhile: the stale failure is not this source's state.
+                return await getLatest(dataRef.value as TResult);
+            }
+
             errorRef.value = error;
 
             const onError = opts.onError;
@@ -304,6 +314,12 @@ export function useDataSource<TParams, TResult, TDefault extends TResult | undef
         }
 
         return result;
+    }
+
+    /** The result of the load that superseded a stale one, or `fallback` when the source was cleared meanwhile. */
+    async function getLatest(fallback: TResult) {
+        const latest = pendingRef.value;
+        return latest ? await latest : fallback;
     }
 }
 

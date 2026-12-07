@@ -12,6 +12,7 @@ import type {
     OxlintTsTypeAnnotation,
     OxlintVariableDeclaration,
 } from './oxlintTypes.js';
+import { readStringArrayOption } from './readStringArrayOption.js';
 import { resolveImportSpecifier } from './resolveImportSpecifier.js';
 import { resolvePackageSpecifier } from './resolvePackageSpecifier.js';
 
@@ -187,7 +188,7 @@ export const noModuleState: Immutable<OxlintRule> = {
         ],
     },
     create(context) {
-        const externalPackages = readExternalPackages(context.options[0]);
+        const externalPackages = readStringArrayOption(context.options[0], 'externalPackages', []);
 
         return {
             Program(program) {
@@ -853,17 +854,6 @@ function matchesExternalEntry(entry: string, binding: ImportedBinding): boolean 
     }
 
     return binding.specifier === entry || binding.specifier.startsWith(`${entry}/`);
-}
-
-function readExternalPackages(options: unknown): string[] {
-    if (typeof options !== 'object' || options === null || !('externalPackages' in options)) {
-        return [];
-    }
-
-    const { externalPackages } = options;
-    return Array.isArray(externalPackages)
-        ? externalPackages.filter((name): name is string => typeof name === 'string')
-        : [];
 }
 
 function mutabilityOfAnnotation(annotation: OxlintTsTypeAnnotation | OxlintNode | null | undefined): Mutability {

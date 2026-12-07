@@ -95,9 +95,15 @@ export async function deployStack<TOut extends StackOutput>(stack: Stack<TOut>, 
                 }
 
                 if (event.resourcePreEvent) {
-                    stack.logger.debug('Resource pre event', { event: event.resourcePreEvent });
+                    const { metadata } = event.resourcePreEvent;
+                    stack.logger.debug('Resource pre event', {
+                        op: metadata.op,
+                        urn: metadata.urn,
+                        type: metadata.type,
+                        diffs: metadata.diffs,
+                    });
 
-                    if (event.resourcePreEvent.metadata.op === 'update') {
+                    if (metadata.op === 'update') {
                         // eslint-disable-next-line no-debugger
                         debugger;
                     }

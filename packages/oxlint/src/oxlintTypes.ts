@@ -102,7 +102,9 @@ export interface OxlintDefinition {
  * to are declared — oxlint accepts any AST node type as a key.
  */
 export interface OxlintVisitor {
+    CallExpression?(node: OxlintCallExpression): void;
     ExpressionStatement?(node: OxlintExpressionStatement): void;
+    NewExpression?(node: OxlintNewExpression): void;
     Program?(node: OxlintProgram): void;
     JSXOpeningElement?(node: OxlintJsxOpeningElement): void;
 }
@@ -125,7 +127,11 @@ export interface OxlintNodeTypes {
     JSXAttribute: OxlintJsxAttribute;
     JSXIdentifier: OxlintJsxIdentifier;
     JSXMemberExpression: OxlintJsxMemberExpression;
+    Literal: OxlintLiteral;
     MemberExpression: OxlintMemberExpression;
+    ObjectExpression: OxlintObjectExpression;
+    Property: OxlintProperty;
+    TemplateLiteral: OxlintTemplateLiteral;
     TSTypeReference: OxlintTsTypeReference;
     TSTypeOperator: OxlintTsTypeOperator;
     UnaryExpression: OxlintUnaryExpression;
@@ -141,6 +147,36 @@ export interface OxlintCallExpression {
     type: 'CallExpression';
     callee: OxlintNode;
     arguments: OxlintNode[];
+}
+
+export interface OxlintNewExpression {
+    type: 'NewExpression';
+    callee: OxlintNode;
+    arguments: OxlintNode[];
+}
+
+export interface OxlintLiteral {
+    type: 'Literal';
+    /** A string, number, boolean, `null`, `bigint` or `RegExp`, depending on the literal. */
+    value: unknown;
+}
+
+export interface OxlintTemplateLiteral {
+    type: 'TemplateLiteral';
+    /** The `${…}` parts; empty for a template with no substitutions. */
+    expressions: OxlintNode[];
+}
+
+export interface OxlintObjectExpression {
+    type: 'ObjectExpression';
+    /** `Property` nodes and `SpreadElement`s, in source order. */
+    properties: OxlintNode[];
+}
+
+export interface OxlintProperty {
+    type: 'Property';
+    /** `true` for `[key]: value`. */
+    computed: boolean;
 }
 
 /**

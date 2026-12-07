@@ -154,6 +154,7 @@ function createFakeGithub(): { client: GithubClient; writes: FakeWrite[] } {
  */
 function createParams(githubClient: GithubClient, bottomTitle: string | undefined): Parameters<typeof stackTask>[0] {
     const issue = {
+        identifier: ISSUE_ID,
         title: 'Work',
         description: 'Task description',
         url: 'https://linear.app/acme/issue/ABC-1',

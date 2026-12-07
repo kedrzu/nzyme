@@ -9,7 +9,7 @@ import type { RetitleTaskPr } from './retitleTaskPrs.js';
 import { retitleTaskPrs } from './retitleTaskPrs.js';
 
 const GITHUB_CONFIG: GithubConfig = { owner: 'acme', repo: 'main', token: 'ghp_test' };
-const TASK: TaskTitleSource = { title: 'Patient list', projectName: 'Doctor app' };
+const TASK: TaskTitleSource = { identifier: 'ABC-1', title: 'Patient list', projectName: 'Doctor app' };
 
 test('every stack node takes the task title and project the tracker has now, keeping its node title', async () => {
     const prs: RetitleTaskPr[] = [
@@ -64,6 +64,26 @@ test('a lone pull request takes the task title with no node title, even when the
     expect(await retitle(prs, false)).toEqual([{ pull_number: 1, title: '[ABC-1] Patient list [Doctor app]' }]);
 });
 
+test('a pull request on a branch named after an old task ID takes the ID the tracker has now', async () => {
+    const prs: RetitleTaskPr[] = [
+        { number: 1, title: '[ABC-1] Patient list [Doctor app] — Schema', head: { ref: 'abc-1-patient-list' } },
+    ];
+
+    expect(await retitle(prs, true, { ...TASK, identifier: 'XYZ-7' })).toEqual([
+        { pull_number: 1, title: '[XYZ-7] Patient list [Doctor app] — Schema' },
+    ]);
+});
+
+test('a task that moved team is titled with the ID the tracker gives it now, not the one its branch carries', async () => {
+    const prs: RetitleTaskPr[] = [
+        { number: 1, title: '[ABC-1] Patient list [Doctor app]', head: { ref: 'abc-1-patient-list' } },
+    ];
+
+    expect(await retitle(prs, false, { ...TASK, identifier: 'XYZ-7' })).toEqual([
+        { pull_number: 1, title: '[XYZ-7] Patient list [Doctor app]' },
+    ]);
+});
+
 test('a stack node without a node title is refused', async () => {
     const prs: RetitleTaskPr[] = [{ number: 1, title: '[ABC-1] Patient list', head: { ref: 'abc-1-patient-list' } }];
 
@@ -79,9 +99,9 @@ interface TitleUpdate {
 }
 
 /**
- * Run {@link retitleTaskPrs} for `ABC-1` against a client that only records title updates.
+ * Run {@link retitleTaskPrs} for `task` (`ABC-1` by default) against a client that only records title updates.
  */
-async function retitle(prs: RetitleTaskPr[], stacked: boolean): Promise<TitleUpdate[]> {
+async function retitle(prs: RetitleTaskPr[], stacked: boolean, task = TASK): Promise<TitleUpdate[]> {
     const updates: TitleUpdate[] = [];
     const client = {
         rest: {
@@ -97,8 +117,7 @@ async function retitle(prs: RetitleTaskPr[], stacked: boolean): Promise<TitleUpd
     await retitleTaskPrs({
         githubClient: client,
         githubConfig: GITHUB_CONFIG,
-        issueId: 'ABC-1',
-        task: TASK,
+        task,
         prs,
         stacked,
         logger: createTestLogger('retitleTaskPrs').logger,

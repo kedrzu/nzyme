@@ -49,7 +49,8 @@ export interface RetitleTaskPr {
  *
  * GitHub titles each squash commit from its pull request's title, and a stack takes no per-node commit
  * title, so the title on GitHub is what reaches the history. Rebuilding it here picks up a task or
- * project renamed in the tracker since the pull request was opened. A stack node's own title is read
+ * project renamed in the tracker since the pull request was opened, and the task's current ID — never
+ * the older one its branch may be named after. A stack node's own title is read
  * back from its current title; a pull request already carrying its target title is not updated.
  *
  * Every stack node's title must already carry its node title: the caller checks that before anything

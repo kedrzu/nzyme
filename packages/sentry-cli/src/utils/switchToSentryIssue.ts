@@ -162,13 +162,11 @@ export async function switchToSentryIssue(params: SwitchToSentryIssueParams): Pr
             githubClient,
             githubConfig,
             issueId: issueData.shortId,
-            issueIdentifier: issueData.shortId,
             logger,
-            issueTitle: issueData.title,
+            task: { identifier: issueData.shortId, title: issueData.title, projectName: issueData.project.name },
             issueDescription: `Sentry Issue: ${issueData.title}\n\nType: ${issueData.type}\nLevel: ${issueData.level}\nCount: ${issueData.count}`,
             issueUrl: issueData.permalink,
             baseBranch: selectedBaseBranch,
-            projectName: issueData.project.name,
             // Sentry issues don't need to be reopened in Sentry itself
             onReopenTask: undefined,
         });

@@ -140,8 +140,7 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
     const bottomPrNumber = resolveStackBottom({ issueId, existingPrs, stack, bottomTitle });
 
     const project = await issueData.project;
-    // Titled with the ID Linear returns, not `issueId`: a branch cut before the issue moved team still
-    // carries its old ID, and the title has to name the team the issue is in now.
+    // The title leads with the task's current ID, not the older one its branch may be named after.
     const titleBase = { issueId: issueData.identifier, issueTitle: issueData.title, projectName: project?.name };
 
     logger.info(`🧱 Stacking node ${chalk.bold(nextNodeIndex.toString())} on top of ${chalk.cyan(currentBranch)}`);
@@ -153,7 +152,7 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
         branchName,
         prTitle: buildTaskPrTitle({ ...titleBase, nodeTitle, branchName }),
         description: issueData.description || '',
-        issueId,
+        issueId: issueData.identifier,
         taskUrl: issueData.url,
         issueTitle: issueData.title,
         baseBranch: currentBranch,

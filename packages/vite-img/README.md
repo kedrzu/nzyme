@@ -1,0 +1,54 @@
+# @nzyme/vite-img
+
+Vite plugin importing images as responsive, cached assets, and the Vue `Picture` component rendering
+them with a blurred inline preview.
+
+```bash
+bun add -D @nzyme/vite-img sharp
+```
+
+Add `@nzyme/vite-img/client` to `types` for the type of `?img` imports (an `ImageAsset`).
+
+## Usage
+
+```ts
+// vite.config.ts
+import { imgPlugin } from '@nzyme/vite-img';
+
+export default defineConfig({
+    plugins: [imgPlugin({ cacheDir: '.cache/nzyme-img' })],
+});
+```
+
+```ts
+import hero from './hero.jpg?sizes=(min-width: 1024px) 50vw, 100vw&img';
+
+hero.sources; // [{ type: 'image/avif', srcset }, { type: 'image/webp', srcset }]
+hero.fallback; // { type: 'image/jpeg', src, srcset }: PNG instead when the source has visible transparency
+hero.thumbnail; // data:image/webp;base64,… about 16 px wide
+```
+
+Every variant is a hashed Vite asset, never inlined; only the thumbnail is. Encoded variants are cached in
+`cacheDir` (default `node_modules/.cache/nzyme-img`, relative to the Vite root), which the plugin adds to
+`server.fs.allow`. Keep it out of `.git/`: Vite's default `server.fs.deny` refuses to serve anything under it.
+Entries unused for 30 days are deleted at build or dev start, at most once a day.
+
+## Query
+
+`img` is always the last query parameter:
+
+- `photo.jpg?img` — every width of the default ladder (320 to 2560 px, step ×1.25), capped at the source width.
+- `photo.jpg?sizes=(min-width: 1024px) 480px, 100vw&img` — the widths the `sizes` attribute needs at 1×, 2× and 3×.
+- `photo.jpg?size=72x72&img` — one fixed size, cover-cropped about the centre.
+
+## Widths from `sizes`
+
+`planWidths(sizes, sourceWidth)` turns a `sizes` attribute into the widths to encode. Breakpoints come only
+from the media conditions in `sizes`; there is no configuration.
+
+- A `px` slot is fixed: exactly its 1×, 2× and 3× widths (`72px` gives 72, 144, 216).
+- A `vw` slot is linear in the viewport, evaluated at the bounds of the viewport range its condition leaves
+  (320 to 2560 px; an entry only gets what earlier entries did not claim). A fluid slot gets a ladder from its
+  smallest to its largest needed width, step ×1.25.
+- `calc()` of `vw` and `px` with `+` and `-`, and `min()`/`max()` of such terms, are supported; anything else throws.
+- Every width is capped at the source width, which becomes the last entry when the slot needs it.

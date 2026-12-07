@@ -4,6 +4,14 @@ The scheduled `/dev:update-packages` run follows this file once the skill's pre-
 before its Phase 1. The update itself is the skill's; this file holds what the repository adds
 around it.
 
+## Scope
+
+Update only this repository's own workspaces. A git submodule (`nzyme`) is a library other
+repositories consume too, and its dependencies move in one place only, the run of the repository
+that owns its updates, so a bump that suits this repository cannot break another consumer. Leave
+every manifest and lockfile inside a submodule as it is and open no submodule PR; a dependency the
+submodule holds back is a skip in the report, not a reason to edit it.
+
 ## Before Phase 1
 
 1. Open the task through `git-workflow` **start**, titled `Update packages YYYY-MM-DD` (today's ISO
@@ -20,8 +28,7 @@ so a run may span several days; never narrow the scope to finish sooner.
 
 The owner wants this run to land itself. `git-workflow` lands only on the owner's request, and this
 file is that request, standing for every scheduled run. Once **publish** has the PR ready, merge it
-through `git-workflow` **land**, submodule PRs in the order that skill lands them: when its CI is
-green, or right away in a repository without CI, where every batch already passed the full
+through `git-workflow` **land**: when its CI is green, or right away in a repository without CI, where every batch already passed the full
 `verify`. A red CI the run cannot fix leaves the PR open, and the final message says why.
 
 ## The final message

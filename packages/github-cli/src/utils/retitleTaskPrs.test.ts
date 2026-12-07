@@ -64,6 +64,16 @@ test('a lone pull request takes the task title with no node title, even when the
     expect(await retitle(prs, false)).toEqual([{ pull_number: 1, title: '[ABC-1] Patient list [Doctor app]' }]);
 });
 
+test('a pull request on a branch named after an old task ID takes the ID the tracker has now', async () => {
+    const prs: RetitleTaskPr[] = [
+        { number: 1, title: '[ABC-1] Patient list [Doctor app] — Schema', head: { ref: 'abc-1-patient-list' } },
+    ];
+
+    expect(await retitle(prs, true, { ...TASK, identifier: 'XYZ-7' })).toEqual([
+        { pull_number: 1, title: '[XYZ-7] Patient list [Doctor app] — Schema' },
+    ]);
+});
+
 test('a task that moved team is titled with the ID the tracker gives it now, not the one its branch carries', async () => {
     const prs: RetitleTaskPr[] = [
         { number: 1, title: '[ABC-1] Patient list [Doctor app]', head: { ref: 'abc-1-patient-list' } },

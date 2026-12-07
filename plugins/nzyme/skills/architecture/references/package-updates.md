@@ -10,6 +10,9 @@ decision (a deprecated dependency, a hard major) goes into the run report instea
 - **Prerequisite:** the repo has the `verify` and `git-workflow` skills (the Claude Code element,
   `references/claude-code.md`). `/dev:update-packages` stops without them, so a repo lacking either
   gets that gap reported instead of a schedule.
+- **Submodules stay out.** A product repo's run updates only its own workspaces. nzyme has no
+  schedule of its own: its dependencies move only in the run of healed (the `sigma` repo), so a
+  bump is proven against the consumer that exercises nzyme most before any other repo sees it.
 - **`.claude/schedules/update-packages.md`** — `assets/update-packages-prompt.md.tmpl`. What the
   repo adds around the skill: how the task is opened, that the run has no time budget, that it
   lands its own PR, and the

@@ -26,13 +26,28 @@ decision (a deprecated dependency, a hard major) goes into the run report instea
   |Field|Value|Why|
   |-|-|-|
   |name|`Weekly package update ({{name}})`|found by `cwd` and prompt, the name is for people|
-  |prompt|`/dev:update-packages`, a blank line, then ``Once the skill's pre-run checks pass, and before its Phase 1, follow `.claude/schedules/update-packages.md`.``|the skill is the work; the file is the repo's part|
+  |prompt|the block below|the skill is the work; the file is the repo's part|
   |cwd|the repo root of the main checkout||
   |cron, timezone|one weekly slot, Mon–Fri between 08:00 and 20:00, `Europe/Warsaw`|the machine sleeps outside those hours|
   |isolation|`worktree`|a run takes days and must not hold the main checkout|
   |archiveOnFinish|`false`|the worktree keeps the branch while the PR waits for review|
   |provider|`claude/opus`|Paseo stores the `opus` alias and Claude Code resolves it to the newest Opus at each run, so the schedule never pins an old model|
   |mode|`bypassPermissions`|nobody is there to answer a permission prompt|
+
+  The prompt, verbatim:
+
+  ```text
+  /dev:update-packages
+
+  If that command did not load the `update-packages` skill, read
+  `~/.claude/plugins/marketplaces/kedrzu-skills/plugins/dev/skills/update-packages/SKILL.md` and follow
+  it, with `${CLAUDE_PLUGIN_ROOT}` standing for `~/.claude/plugins/marketplaces/kedrzu-skills/plugins/dev`.
+  Once the skill's pre-run checks pass, and before its Phase 1, follow `.claude/schedules/update-packages.md`.
+  ```
+
+  The fallback is there because `setup.sh` installs the `dev` plugin per checkout path. Paseo starts
+  the agent while setup is still running, so in a fresh worktree the command can arrive before the
+  plugin does, and then it is plain text.
 
   Each repo gets its own slot: list the schedules (`paseo schedule ls`, or the Paseo MCP
   `list_schedules`) and take a weekday and hour no other `/dev:update-packages` schedule uses. Two

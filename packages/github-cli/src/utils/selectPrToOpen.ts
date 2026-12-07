@@ -102,33 +102,31 @@ export async function selectPrToOpen(params: SelectPrToOpenParams): Promise<PrIn
 
     // Check for submodule PRs
     const submodules = await getSubmoduleInfo();
-    if (submodules.length > 0) {
-        for (const submodule of submodules) {
-            const submoduleConfig = getSubmoduleGithubConfig(submodule.url, githubConfig.token);
-            if (!submoduleConfig) {
-                continue;
-            }
+    for (const submodule of submodules) {
+        const submoduleConfig = getSubmoduleGithubConfig(submodule.url, githubConfig.token);
+        if (!submoduleConfig) {
+            continue;
+        }
 
-            try {
-                // Resolved by branch (never skipped for a detached HEAD — see
-                // `resolveSubmoduleCurrentBranch`), not by issue ID.
-                const resolved = await resolveSubmoduleCurrentBranch({ submodule, trunk });
-                const submodulePr =
-                    resolved.kind === 'branch'
-                        ? await findOpenPrForBranch(githubClient, submoduleConfig, resolved.name)
-                        : null;
-                if (submodulePr) {
-                    availablePrs.push({
-                        repoName: submodule.name,
-                        displayType: 'submodule',
-                        url: submodulePr.html_url,
-                        number: submodulePr.number,
-                        title: submodulePr.title,
-                    });
-                }
-            } catch {
-                // Ignore errors for individual submodules
+        try {
+            // Resolved by branch (never skipped for a detached HEAD — see
+            // `resolveSubmoduleCurrentBranch`), not by issue ID.
+            const resolved = await resolveSubmoduleCurrentBranch({ submodule, trunk });
+            const submodulePr =
+                resolved.kind === 'branch'
+                    ? await findOpenPrForBranch(githubClient, submoduleConfig, resolved.name)
+                    : null;
+            if (submodulePr) {
+                availablePrs.push({
+                    repoName: submodule.name,
+                    displayType: 'submodule',
+                    url: submodulePr.html_url,
+                    number: submodulePr.number,
+                    title: submodulePr.title,
+                });
             }
+        } catch {
+            // Ignore errors for individual submodules
         }
     }
 

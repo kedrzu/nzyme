@@ -86,10 +86,5 @@
         "@pulumi/aws": "^7.51.1",
         "@pulumi/pulumi": "^3.270.0",
         "@pulumi/random": "^4.21.4"
-    },
-    "depcheck": {
-        "ignoreDeps": [
-            "@babel/*"
-        ]
     }
 }

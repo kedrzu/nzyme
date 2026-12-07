@@ -33,7 +33,6 @@
     "dependencies": {
         "@nzyme/i18n": "workspace:*",
         "@nzyme/i18n-core": "workspace:*",
-        "@nzyme/types": "workspace:*",
         "@nzyme/vue-ioc": "workspace:*"
     },
     "devDependencies": {

@@ -40,7 +40,6 @@
         "@nzyme/project-utils": "workspace:*",
         "@nzyme/typography": "workspace:*",
         "@nzyme/utils": "workspace:*",
-        "vitest": "^4.1.12",
         "yaml": "^2.9.1"
     },
     "devDependencies": {

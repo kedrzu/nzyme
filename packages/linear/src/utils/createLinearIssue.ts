@@ -25,6 +25,11 @@ export interface CreateLinearIssueParams {
      * Team ID (optional - will use first team if not provided).
      */
     teamId?: string;
+
+    /**
+     * Key of the team to file the issue in (e.g. `ABC`), when no {@link teamId} is given.
+     */
+    teamKey?: string;
 }
 
 /**
@@ -33,13 +38,19 @@ export interface CreateLinearIssueParams {
 export async function createLinearIssue(linearClient: LinearClient, params: CreateLinearIssueParams): Promise<string> {
     let teamId = params.teamId;
 
-    // If no team ID provided, get the first team
+    // If no team ID provided, get the team with the given key, or else the first team
     if (!teamId) {
-        const teams = await linearClient.teams();
+        const teams = await linearClient.teams(
+            params.teamKey ? { filter: { key: { eq: params.teamKey } } } : undefined,
+        );
         const firstTeam = teams.nodes[0];
 
         if (!firstTeam) {
-            throw new UsageError('No teams found in Linear workspace');
+            throw new UsageError(
+                params.teamKey
+                    ? `No team with key ${params.teamKey} found in Linear workspace`
+                    : 'No teams found in Linear workspace',
+            );
         }
 
         teamId = firstTeam.id;

@@ -4,7 +4,6 @@ import { execute } from '@nzyme/cli-core/execute.js';
 import { initialize } from '@nzyme/cli-core/initialize.js';
 import { loadEnvVariables } from '@nzyme/project-utils/loadEnvVariables.js';
 
-import { DepcheckCommand } from './commands/DepcheckCommand.js';
 import { GitAffectedCommand } from './commands/GitAffectedCommand.js';
 import { GitAffectedRecordCommand } from './commands/GitAffectedRecordCommand.js';
 import { GitAffectedTestListCommand } from './commands/GitAffectedTestListCommand.js';
@@ -16,7 +15,6 @@ import { QuietRunCommand } from './commands/QuietRunCommand.js';
 
 const builtinCommands = [
     MonorepoCommand,
-    DepcheckCommand,
     LocaliseCommand,
     IndexCommand,
     QuietRunCommand,

@@ -11,15 +11,6 @@ import { defineFormField } from './defineFormField.js';
 
 const DEFAULT_MASK = /^[\w\s-]+$/;
 
-/**
- * Postal code mask configurations for different countries.
- */
-const POST_CODE_MASKS: Readonly<Partial<Record<CountryCode, string | RegExp>>> = {
-    PL: '00-000',
-    DE: '00000',
-    US: '00000[-0000]',
-};
-
 const fieldDef = defineFormField<string>();
 const POST_CODE_PROPS = defineProps({
     ...fieldDef.props,
@@ -47,15 +38,7 @@ function setupPostCodeInput() {
     const props = useProps(POST_CODE_PROPS);
     const field = fieldDef.create({ props });
 
-    const mask = computed<FactoryArg>(() => {
-        const countryCode = props.country?.toUpperCase() as CountryCode;
-        if (!countryCode) {
-            return DEFAULT_MASK;
-        }
-
-        const countryMask = POST_CODE_MASKS[countryCode];
-        return countryMask ?? DEFAULT_MASK;
-    });
+    const mask = computed(() => getPostCodeMask(props.country?.toUpperCase() as CountryCode | undefined));
 
     return {
         field,
@@ -64,8 +47,8 @@ function setupPostCodeInput() {
 
     function PostCodeInput(attrs: InputHTMLAttributes) {
         return (
-            // We need to use key to force re-render when the mask changes
-            // otherwise the input will not be updated
+            // Keyed by the country, which picks the mask: IMask does not apply a changed mask
+            // to a mounted input
             <IMaskComponent
                 aria-label={props.label}
                 aria-readonly={props.readonly}
@@ -73,7 +56,7 @@ function setupPostCodeInput() {
                 autocomplete="postal-code"
                 disabled={props.disabled}
                 inputmode="text"
-                key={mask.value}
+                key={props.country}
                 lazy={true}
                 mask={mask.value}
                 name="postal-code"
@@ -91,5 +74,25 @@ function setupPostCodeInput() {
 
     function onInput(value: string) {
         field.value = value && value.trim() !== '' ? value : null;
+    }
+}
+
+/**
+ * The mask of a country's postal codes; a loose one for a country without its own.
+ * US is two masks IMask picks between, not `00000[-0000]`: there the optional block's `-` is inserted by any character
+ * typed after the fifth digit, so the trailing space autofill leaves would end the value in a dangling `-`.
+ *
+ * @__NO_SIDE_EFFECTS__
+ */
+function getPostCodeMask(country: CountryCode | undefined): FactoryArg {
+    switch (country) {
+        case 'PL':
+            return '00-000';
+        case 'DE':
+            return '00000';
+        case 'US':
+            return [{ mask: '00000' }, { mask: '00000-0000' }];
+        default:
+            return DEFAULT_MASK;
     }
 }

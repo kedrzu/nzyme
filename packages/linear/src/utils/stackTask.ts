@@ -20,6 +20,7 @@ import { addPrsToStack, createStack, findStackForPr } from '@nzyme/github-cli/ut
 import type { Logger } from '@nzyme/logging/Logger.js';
 import { assert } from '@nzyme/utils/assert.js';
 
+import { assertTaskTeam } from './assertTaskTeam.js';
 import { resolveStackBottom } from './resolveStackBottom.js';
 
 /**
@@ -62,6 +63,12 @@ export interface StackTaskParams {
      * Logger instance.
      */
     logger: Logger;
+
+    /**
+     * Keys of the teams whose issues may get a branch and a pull request; an issue of any other team
+     * is refused (see {@link assertTaskTeam}). Absent: every team may.
+     */
+    teams?: readonly string[];
 }
 
 /**
@@ -79,7 +86,7 @@ export interface StackTaskParams {
  * part names the stack, and the node title is read back from it when the stack merges.
  */
 export async function stackTask(params: StackTaskParams): Promise<void> {
-    const { issueId, nodeTitle, bottomTitle, linearClient, githubClient, githubConfig, logger } = params;
+    const { issueId, nodeTitle, bottomTitle, linearClient, githubClient, githubConfig, logger, teams } = params;
 
     assertValidNodeTitle(nodeTitle);
     if (bottomTitle !== undefined) {
@@ -104,6 +111,7 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
     if (!issueData) {
         throw new UsageError(`Linear task ${chalk.bold(issueId)} not found`);
     }
+    await assertTaskTeam({ issue: issueData, teams });
 
     const existingPrs = await findTaskPrs(githubClient, githubConfig, issueId);
     if (existingPrs.length === 0) {
@@ -132,7 +140,8 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
     const bottomPrNumber = resolveStackBottom({ issueId, existingPrs, stack, bottomTitle });
 
     const project = await issueData.project;
-    const titleBase = { issueId, issueTitle: issueData.title, projectName: project?.name };
+    // The title leads with the task's current ID, not the older one its branch may be named after.
+    const titleBase = { issueId: issueData.identifier, issueTitle: issueData.title, projectName: project?.name };
 
     logger.info(`🧱 Stacking node ${chalk.bold(nextNodeIndex.toString())} on top of ${chalk.cyan(currentBranch)}`);
     logger.info(`🌿 Creating branch: ${chalk.cyan(branchName)}`);
@@ -143,7 +152,7 @@ export async function stackTask(params: StackTaskParams): Promise<void> {
         branchName,
         prTitle: buildTaskPrTitle({ ...titleBase, nodeTitle, branchName }),
         description: issueData.description || '',
-        issueId,
+        issueId: issueData.identifier,
         taskUrl: issueData.url,
         issueTitle: issueData.title,
         baseBranch: currentBranch,

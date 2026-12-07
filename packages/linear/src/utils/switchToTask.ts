@@ -19,6 +19,7 @@ import { syncTaskBranch } from '@nzyme/github-cli/utils/syncTaskBranch.js';
 import type { Logger } from '@nzyme/logging/Logger.js';
 
 import type { TaskSwitchedHook } from '../cli/TaskSwitchedHook.js';
+import { assertTaskTeam } from './assertTaskTeam.js';
 import { handleTaskAssignment } from './handleTaskAssignment.js';
 import { handleTerminalState } from './handleTerminalState.js';
 import { isDelegatedToAgent } from './isDelegatedToAgent.js';
@@ -97,6 +98,12 @@ export interface SwitchToTaskParams {
      * @default false
      */
     yes?: boolean;
+
+    /**
+     * Keys of the teams whose issues may get a branch and a pull request; an issue of any other team
+     * is refused (see {@link assertTaskTeam}). Absent: every team may.
+     */
+    teams?: readonly string[];
 }
 
 /**
@@ -116,6 +123,7 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
         node,
         agentUserId,
         yes = false,
+        teams,
     } = params;
 
     logger.info(`🔍 Looking for Linear task: ${chalk.bold(issueId)}`);
@@ -126,6 +134,7 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
     if (!issueData) {
         throw new UsageError(`Linear task ${issueId} not found`);
     }
+    await assertTaskTeam({ issue: issueData, teams });
 
     logger.info(`📝 Found task: ${chalk.green(issueData.title)}`);
 
@@ -234,11 +243,10 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
                 githubConfig,
                 issueId,
                 logger,
-                issueTitle: issueData.title,
+                task: { identifier: issueData.identifier, title: issueData.title, projectName },
                 issueDescription: issueData.description || '',
                 issueUrl: issueData.url,
                 baseBranch: selectedBaseBranch,
-                projectName,
                 unattended,
                 // Not gated on `unattended`: delegation answers the questions that would block the
                 // run, it does not give the command a second contract. Reopening moves the issue to
@@ -278,7 +286,12 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
                     .slice(0, 50)}`;
 
             const branchName = await resolveFreshBranchName({ branchName: plainBranchName });
-            const prTitle = buildTaskPrTitle({ issueId, issueTitle: issueData.title, projectName, branchName });
+            const prTitle = buildTaskPrTitle({
+                issueId: issueData.identifier,
+                issueTitle: issueData.title,
+                projectName,
+                branchName,
+            });
 
             logger.info(`🌿 Creating branch: ${chalk.cyan(branchName)}`);
 
@@ -288,7 +301,7 @@ export async function switchToTask(params: SwitchToTaskParams): Promise<void> {
                 branchName,
                 prTitle,
                 description: issueData.description || '',
-                issueId,
+                issueId: issueData.identifier,
                 taskUrl: issueData.url,
                 issueTitle: issueData.title,
                 baseBranch: branchResult.selectedBaseBranch,

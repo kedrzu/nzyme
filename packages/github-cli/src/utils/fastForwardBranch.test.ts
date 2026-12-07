@@ -85,6 +85,39 @@ test('a branch checked out nowhere is moved to its remote-tracking ref', async (
     expect((await task.revparse(['main'])).trim()).toBe(newHead);
 });
 
+test('a branch with commits its remote-tracking ref lacks is left alone with a warning', async () => {
+    const { logger, logs } = createTestLogger('fastForwardBranch');
+    await main.raw(['commit', '--allow-empty', '-m', 'local only']);
+    const localHead = (await main.revparse(['HEAD'])).trim();
+    await main.checkout(['--detach']);
+
+    await fastForwardBranch(task, 'main', logger, 'main repository');
+
+    expect((await task.revparse(['main'])).trim()).toBe(localHead);
+    expect(logs.some(log => log.level === 'warn')).toBe(true);
+});
+
+test('a branch paused mid-rebase in a sibling worktree is left alone with a warning', async () => {
+    const { logger, logs } = createTestLogger('fastForwardBranch');
+    await Bun.write(join(mainPath, 'file.txt'), 'local\n');
+    await main.add('.');
+    await main.commit('local');
+    const localHead = (await main.revparse(['HEAD'])).trim();
+    const remoteHead = (await main.raw(['commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'remote'])).trim();
+    await main.raw(['update-ref', 'refs/remotes/origin/main', remoteHead]);
+    // Rebasing `main` onto `task` conflicts on file.txt and stops; `worktree list` then shows it detached.
+    const stopped = await main.raw(['rebase', 'task']).then(
+        () => false,
+        () => true,
+    );
+    expect(stopped).toBe(true);
+
+    await fastForwardBranch(task, 'main', logger, 'main repository');
+
+    expect((await task.revparse(['main'])).trim()).toBe(localHead);
+    expect(logs.some(log => log.level === 'warn' && log.message.includes('Could not fast-forward'))).toBe(true);
+});
+
 /**
  * Add a submodule `sub` to `main` at an old pin, then make `origin/main` a commit moving its gitlink to
  * a new pin. With `fetchable: false` the new pin is created after the submodule is cloned and its

@@ -14,7 +14,8 @@ import type { Logger } from '@nzyme/logging/Logger.js';
  * resolve, so the branch is left alone with a warning. The merge moves submodule gitlinks without
  * moving the submodules' checkouts, so they are updated after it; that update may have to fetch, and
  * its failure is reported on its own, since the branch has already moved. A branch checked out nowhere has
- * only its ref moved.
+ * only its ref moved, and only when that is a fast-forward; git refuses the move when a worktree is in
+ * the middle of rebasing or bisecting the branch, which leaves it alone with a warning.
  */
 export async function fastForwardBranch(
     git: SimpleGit,
@@ -47,7 +48,17 @@ export async function fastForwardBranch(
                 return;
             }
         } else {
-            await git.raw(['update-ref', localRef, remoteRef]);
+            const localHead = (await git.raw(['rev-parse', '--verify', '--quiet', localRef])).trim();
+            if (localHead !== '' && (await git.raw(['merge-base', localHead, remoteRef])).trim() !== localHead) {
+                logger.warn(
+                    `   ⚠️  Left ${chalk.cyan(branch)} in ${repoDisplayName} as it is — it has commits ${chalk.cyan(`origin/${branch}`)} does not`,
+                );
+                return;
+            }
+
+            // Not `update-ref`: `branch -f` refuses a branch in use by any worktree, including one
+            // paused mid-rebase or mid-bisect, which `worktree list` shows as detached.
+            await git.raw(['branch', '-f', branch, remoteRef]);
         }
 
         logger.info(`   ${chalk.green('✓')} Fast-forwarded ${chalk.cyan(branch)} in ${repoDisplayName}`);

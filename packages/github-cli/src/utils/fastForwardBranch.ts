@@ -12,7 +12,8 @@ import type { Logger } from '@nzyme/logging/Logger.js';
  * incoming commits as a staged revert. A branch held by a worktree is therefore fast-forwarded by a
  * merge inside that worktree, and only when it is clean; uncommitted work there is its owner's to
  * resolve, so the branch is left alone with a warning. The merge moves submodule gitlinks without
- * moving the submodules' checkouts, so they are updated after it. A branch checked out nowhere has
+ * moving the submodules' checkouts, so they are updated after it; that update may have to fetch, and
+ * its failure is reported on its own, since the branch has already moved. A branch checked out nowhere has
  * only its ref moved.
  */
 export async function fastForwardBranch(
@@ -36,7 +37,15 @@ export async function fastForwardBranch(
             }
 
             await holder.git.raw(['merge', '--ff-only', remoteRef]);
-            await holder.git.raw(['submodule', 'update', '--init', '--recursive']);
+
+            try {
+                await holder.git.raw(['submodule', 'update', '--init', '--recursive']);
+            } catch {
+                logger.warn(
+                    `   ⚠️  Fast-forwarded ${chalk.cyan(branch)} in ${repoDisplayName}, but could not update the submodules in ${holder.path} — run ${chalk.cyan('git submodule update --init --recursive')} there`,
+                );
+                return;
+            }
         } else {
             await git.raw(['update-ref', localRef, remoteRef]);
         }

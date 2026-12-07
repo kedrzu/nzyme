@@ -85,8 +85,12 @@ test('a branch checked out nowhere is moved to its remote-tracking ref', async (
     expect((await task.revparse(['main'])).trim()).toBe(newHead);
 });
 
-test('a submodule whose gitlink the incoming commit moves is checked out at the new pin', async () => {
-    const { logger } = createTestLogger('fastForwardBranch');
+/**
+ * Add a submodule `sub` to `main` at an old pin, then make `origin/main` a commit moving its gitlink to
+ * a new pin. With `fetchable: false` the new pin is created after the submodule is cloned and its
+ * remote is then deleted, so the main checkout's submodule cannot get the new pin.
+ */
+async function addSubmoduleBump(fetchable: boolean) {
     const subPath = join(root, 'sub');
     await simpleGit().raw(['init', '--initial-branch=main', subPath]);
     const sub = simpleGit(subPath);
@@ -95,8 +99,9 @@ test('a submodule whose gitlink the incoming commit moves is checked out at the 
     await sub.addConfig('commit.gpgsign', 'false');
     await sub.raw(['commit', '--allow-empty', '-m', 'old pin']);
     const oldPin = (await sub.revparse(['HEAD'])).trim();
-    await sub.raw(['commit', '--allow-empty', '-m', 'new pin']);
-    const newPin = (await sub.revparse(['HEAD'])).trim();
+    if (fetchable) {
+        await sub.raw(['commit', '--allow-empty', '-m', 'new pin']);
+    }
 
     // Git refuses file:// submodule URLs by default; the fixture's submodule is a local repository.
     await simpleGit(mainPath, { unsafe: { allowUnsafeProtocolOverride: true } }).raw([
@@ -107,6 +112,14 @@ test('a submodule whose gitlink the incoming commit moves is checked out at the 
         subPath,
         'sub',
     ]);
+    if (!fetchable) {
+        await sub.raw(['commit', '--allow-empty', '-m', 'new pin']);
+    }
+    const newPin = (await sub.revparse(['HEAD'])).trim();
+    if (!fetchable) {
+        rmSync(subPath, { recursive: true, force: true });
+    }
+
     await simpleGit(join(mainPath, 'sub')).checkout(oldPin);
     await main.add('.');
     await main.commit('add sub');
@@ -116,9 +129,30 @@ test('a submodule whose gitlink the incoming commit moves is checked out at the 
     await main.raw(['reset', '--hard', 'HEAD~1']);
     await main.raw(['update-ref', 'refs/remotes/origin/main', bumpHead]);
 
+    return { newPin, bumpHead };
+}
+
+test('a submodule whose gitlink the incoming commit moves is checked out at the new pin', async () => {
+    const { logger } = createTestLogger('fastForwardBranch');
+    const { newPin, bumpHead } = await addSubmoduleBump(true);
+
     await fastForwardBranch(task, 'main', logger, 'main repository');
 
     expect((await main.revparse(['HEAD'])).trim()).toBe(bumpHead);
     expect(await main.raw(['status', '--porcelain'])).toBe('');
     expect((await simpleGit(join(mainPath, 'sub')).revparse(['HEAD'])).trim()).toBe(newPin);
+});
+
+test('a submodule update that fails after the merge is reported apart from a failed fast-forward', async () => {
+    const { logger, logs } = createTestLogger('fastForwardBranch');
+    const { bumpHead } = await addSubmoduleBump(false);
+
+    await fastForwardBranch(task, 'main', logger, 'main repository');
+
+    expect((await main.revparse(['HEAD'])).trim()).toBe(bumpHead);
+    const warnings = logs.filter(log => log.level === 'warn').map(log => log.message);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(mainPath);
+    expect(warnings[0]).toContain('git submodule update --init --recursive');
+    expect(warnings[0]).not.toContain('Could not fast-forward');
 });

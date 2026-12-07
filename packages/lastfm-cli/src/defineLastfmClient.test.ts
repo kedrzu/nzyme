@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 
 import { RuntimeConfig } from '@nzyme/config/RuntimeConfig.js';
 import { defineEndpoint } from '@nzyme/fetch-utils/defineEndpoint.js';
@@ -105,13 +105,29 @@ test('a refused connection throws a LastfmError with no cause and no API key', a
 test('requests through one client start at least 200 ms apart', async () => {
     const fake = startFake({ 'artist.getInfo': { json: { artist: {} } } });
     const { lastfm } = createClient(fake.baseUrl);
+    // Timed where the client starts each request: arrival at the server adds connection and load jitter.
+    const starts: number[] = [];
+    const realFetch = globalThis.fetch;
+    const timedFetch = (...args: Parameters<typeof fetch>) => {
+        starts.push(performance.now());
+        return realFetch(...args);
+    };
+    const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(timedFetch, { preconnect: realFetch.preconnect }),
+    );
 
-    await Promise.all(['A', 'B', 'C', 'D'].map(artist => lastfm(ArtistGetInfo, { artist })));
+    try {
+        await Promise.all(['A', 'B', 'C', 'D'].map(artist => lastfm(ArtistGetInfo, { artist })));
+    } finally {
+        fetchSpy.mockRestore();
+    }
 
     expect(fake.requests).toHaveLength(4);
-    const gaps = fake.requests.slice(1).map((request, index) => request.receivedAt - fake.requests[index]!.receivedAt);
-    // A few ms below 200 is timer and socket jitter, not a request let through early.
-    expect(gaps.every(gap => gap >= 190)).toBe(true);
+    // The n-th request gets the slot n × 200 ms after the first. A stalled event loop starts a request
+    // late, never early, so each start is checked against its slot rather than against its predecessor.
+    // A few ms below the slot is timer jitter, not a request let through early.
+    const offsets = starts.map(start => start - starts[0]!);
+    offsets.forEach((offset, n) => expect(offset).toBeGreaterThanOrEqual(n * 200 - 10));
 });
 
 function startFake(responses: Record<string, FakeLastfmResponse>) {

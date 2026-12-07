@@ -97,9 +97,12 @@ those blind and call it verified because the consumer's protocol was green.
 ### nx — through `nx migrate`, and keep `nx.json`'s comments
 
 Move `nx` and `@nx/js` with `nx migrate <version>`, `bun install`, then
-`nx migrate --run-migrations`, and delete the generated `migrations.json` and `tools/ai-migrations/`.
-Without a terminal the first command stops at an Nx Cloud prompt after writing its files; nothing here
-uses Nx Cloud, so ignore it.
+`nx migrate --run-migrations --agentic=false`, and delete the generated `migrations.json` and
+`tools/ai-migrations/`. Without a terminal the first command stops at an Nx Cloud prompt after writing
+its files; nothing here uses Nx Cloud, so ignore it. From 24.1 `--run-migrations` defaults to an
+agentic run that commits each migration and refuses to start unless `.nx/migrate-runs` is gitignored;
+`--agentic=false` is the plain run this section describes (seen 2026-12-07 with 24.1.1, whose five
+migrations changed nothing here).
 
 A migration that edits `nx.json` rewrites it as plain JSON and **drops every comment** (seen with
 24.0.3). Restore the file and apply the change by hand. `nx migrate` also pins exact versions; the root

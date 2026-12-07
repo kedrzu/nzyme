@@ -37,7 +37,7 @@
         "tslib": "2.9.1"
     },
     "devDependencies": {
-        "@nx/js": "^24.0.6",
+        "@nx/js": "^24.1.1",
         "@nzyme/cli": "workspace:*",
         "@nzyme/eslint": "workspace:*",
         "@nzyme/tsconfig": "workspace:*",
@@ -49,7 +49,7 @@
         "del-cli": "8.0.1",
         "eslint": "10.16.0",
         "eslint-plugin-package-json": "1.14.0",
-        "nx": "^24.0.6",
+        "nx": "^24.1.1",
         "oxfmt": "0.80.0",
         "oxlint": "1.95.0",
         "oxlint-tsgolint": "7.0.2009"

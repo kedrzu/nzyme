@@ -3,7 +3,7 @@ name: architecture
 description: >-
     The reference architecture of a product repo built on @nzyme — sets up a new repo, brings an
     existing one up to date element by element (monorepo layout, Nx and parallel worktrees, the nzyme
-    submodule, setup scripts, scoped tests, lint and format, VS Code, Claude Code, GitHub, Nuxt app, UI package, e2e,
+    submodule, setup scripts, scoped tests, lint and format, VS Code, Claude Code, GitHub, weekly package updates, Nuxt app, UI package, e2e,
     secrets, and technologies such as Drizzle), keeps the repo's `ARCHITECTURE.md`, and writes the
     repo's own skill per area, each inlining nzyme's practice document for that area.
     Takes a free-form request; there are no modes or subcommands to remember.
@@ -81,6 +81,7 @@ and where each placeholder value comes from.
 |Claude Code|Claude, agents, skills, permissions, `CLAUDE.md`|`.claude/settings.json`, `.claude/.gitignore`, `.claude/git.json`, `.claude/skills/nzyme`, `CLAUDE.md`, `docs/decisions/`|`references/claude-code.md`|
 |GitHub|PR, CI, GitHub Actions, submodule pin|`.github/`|`references/github.md`|
 |Architecture document|architecture, document the repo|`ARCHITECTURE.md`, `docs/architecture/`|`references/architecture-doc.md`|
+|Package updates|packages, dependencies, outdated, weekly updates, schedule|`.claude/schedules/update-packages.md`, a Paseo schedule whose `cwd` is the repo and whose prompt starts with `/dev:update-packages`|`references/package-updates.md`|
 
 **App elements** — in play when the request asks for them or the repo has them.
 
@@ -119,8 +120,9 @@ The same steps for every element, in a new repo and an old one:
    - Scripts and markdown: by named script or heading section. Replace a section the reference owns
      only where it differs; leave the repo's own sections alone.
    - A file the repo lacks: the whole asset, filled.
-4. **Show the diff** for each file before writing it — a unified diff, or the full content of a new
-   file — with one line on why the reference wants it. Nothing is written unseen. A change to
+4. **Show the diff** for each file or schedule before writing it — a unified diff, the full content
+   of a new file, or a schedule's fields — with one line on why the reference wants it. Nothing is
+   written unseen. A change to
    `CLAUDE.md` is checked first (`references/claude-code.md`, "Proposing a `CLAUDE.md` change").
 5. **Get the decision.** Interactively, ask per element ("apply all" is fine). When the prompt already
    carries approvals and declines (a headless run), follow them; a difference the prompt does not

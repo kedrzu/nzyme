@@ -1,0 +1,19 @@
+{
+    "$schema": "https://unpkg.com/knip@6.53.0/schema.json",
+    "ignore": [
+        // Build output: its declarations import packages the sources list, which reads as "unlisted".
+        "**/dist/**",
+        // Test fixture: a bundler input whose imports are deliberately not this package's dependencies.
+        "packages/pulumi/src/__fixtures__/**",
+    ],
+    "workspaces": {
+        ".": {
+            // The root tsconfig is `tsconfig.esm.json` (extends `@nzyme/tsconfig/esm.json`), not knip's default name.
+            "typescript": { "config": ["tsconfig.json", "tsconfig.esm.json"] },
+            "ignoreDependencies": [
+                // Resolved by name at runtime: `nx release version` needs it as its default versionActions.
+                "@nx/js",
+            ],
+        },
+    },
+}

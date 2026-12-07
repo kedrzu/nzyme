@@ -32,8 +32,7 @@
         "@nzyme/cli-core": "workspace:*",
         "@nzyme/fetch-utils": "workspace:*",
         "@nzyme/ioc": "workspace:*",
-        "@nzyme/logging": "workspace:*",
-        "@nzyme/utils": "workspace:*"
+        "@nzyme/logging": "workspace:*"
     },
     "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",

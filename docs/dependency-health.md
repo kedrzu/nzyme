@@ -55,13 +55,6 @@ from every `package.json`.
 - **Used in**: `@nzyme/rollup-utils`
 - **Decision**: pending
 
-### depcheck
-
-- **Signal**: repo `depcheck/depcheck` is archived (last push 2025-02-27); `latest` is 1.4.7.
-- **Successor**: none official; `knip` is the usual replacement.
-- **Used in**: `@nzyme/cli` (the `nzyme depcheck` command) and per-package `depcheck` config blocks
-- **Decision**: pending
-
 ### source-map-support
 
 - **Signal**: README: "This package is no longer required as Node 12.12.0 introduced the `--enable-source-maps` flag". Last commit 2022-11, last publish 2023-06; issues and a security PR from 2025–2026 are unanswered.

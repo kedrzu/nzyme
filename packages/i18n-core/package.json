@@ -35,9 +35,6 @@
         "build": "tsgo --build tsconfig.esm.json",
         "format": "oxfmt ./src > /dev/null"
     },
-    "dependencies": {
-        "@nzyme/ioc": "workspace:*"
-    },
     "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",

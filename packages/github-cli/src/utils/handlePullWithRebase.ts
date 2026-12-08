@@ -1,7 +1,7 @@
 import chalk from 'chalk';
-import enquirer from 'enquirer';
 import type { SimpleGit } from 'simple-git';
 
+import { promptSelect } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
 
 /**
@@ -139,24 +139,18 @@ function isDivergentBranchError(errorMessage: string): boolean {
  * Prompt user whether to pull with rebase or cancel.
  */
 async function promptForRebase(branch: string, contextMessage: string): Promise<'cancel' | 'rebase'> {
-    const { action } = await enquirer.prompt<{ action: 'cancel' | 'rebase' }>({
-        type: 'select',
-        name: 'action',
+    return await promptSelect<'cancel' | 'rebase'>({
         message: `What do you want to do for ${chalk.cyan(branch)} in ${contextMessage}?`,
         choices: [
             {
-                name: 'rebase',
-                message: `${chalk.green('Pull with rebase')} - Reapply your local commits on top of remote changes`,
-                value: 'rebase' as const,
+                value: 'rebase',
+                name: `${chalk.green('Pull with rebase')} - Reapply your local commits on top of remote changes`,
             },
             {
-                name: 'cancel',
-                message: `${chalk.red('Cancel')} - I'll handle this manually`,
-                value: 'cancel' as const,
+                value: 'cancel',
+                name: `${chalk.red('Cancel')} - I'll handle this manually`,
             },
         ],
-        initial: 0,
+        default: 'rebase',
     });
-
-    return action;
 }

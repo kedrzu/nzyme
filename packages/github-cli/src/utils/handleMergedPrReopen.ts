@@ -1,7 +1,6 @@
 import chalk from 'chalk';
-import enquirer from 'enquirer';
 
-import { UsageError } from '@nzyme/cli-core';
+import { promptSelect, UsageError } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
 
 import type { GithubConfig } from '../GithubConfig.js';
@@ -251,18 +250,16 @@ async function confirmReopen(issueId: string, statusMessage: string): Promise<vo
         );
     }
 
-    const { action } = await enquirer.prompt<{ action: string }>({
-        type: 'select',
-        name: 'action',
+    const action = await promptSelect({
         message: `Task ${chalk.bold(issueId)} PR has been ${statusMessage.toLowerCase()}. What would you like to do?`,
         choices: [
             {
-                name: 'reopen',
-                message: chalk.green('Reopen task and create new versioned branch'),
+                value: 'reopen',
+                name: chalk.green('Reopen task and create new versioned branch'),
             },
             {
-                name: 'cancel',
-                message: chalk.red('Cancel'),
+                value: 'cancel',
+                name: chalk.red('Cancel'),
             },
         ],
     });

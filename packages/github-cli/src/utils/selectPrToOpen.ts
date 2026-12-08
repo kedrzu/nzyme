@@ -1,7 +1,7 @@
 import chalk from 'chalk';
-import enquirer from 'enquirer';
 import open from 'open';
 
+import { promptSelect } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
 
 import type { GithubConfig } from '../GithubConfig.js';
@@ -140,17 +140,13 @@ export async function selectPrToOpen(params: SelectPrToOpenParams): Promise<PrIn
     }
 
     // Multiple PRs - let user choose
-    const { prChoice } = await enquirer.prompt<{ prChoice: string }>({
-        type: 'select',
-        name: 'prChoice',
+    return await promptSelect({
         message: 'Multiple PRs found. Which one would you like to open?',
-        choices: availablePrs.map((pr, index) => ({
-            name: index.toString(),
-            message: formatPrChoice(pr),
+        choices: availablePrs.map(pr => ({
+            value: pr,
+            name: formatPrChoice(pr),
         })),
     });
-
-    return availablePrs[Number.parseInt(prChoice, 10)]!;
 }
 
 /**

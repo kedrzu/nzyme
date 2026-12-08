@@ -1,9 +1,8 @@
 import chalk from 'chalk';
-import enquirer from 'enquirer';
 import type { SimpleGit } from 'simple-git';
 import { simpleGit } from 'simple-git';
 
-import { UsageError } from '@nzyme/cli-core';
+import { promptSelect, UsageError } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
 import { assertValue } from '@nzyme/utils';
 
@@ -559,18 +558,16 @@ async function promptCommitSubmodule(params: PromptCommitSubmoduleParams): Promi
         } (${chalk.yellow(statusInfo.changeDescription)})`,
     );
 
-    const { shouldCommit } = await enquirer.prompt<{ shouldCommit: 'no' | 'yes' }>({
-        type: 'select',
-        name: 'shouldCommit',
+    const shouldCommit = await promptSelect({
         message: `Commit ${statusInfo.totalChanges} change${statusInfo.totalChanges === 1 ? '' : 's'} in ${submodule.name}?`,
         choices: [
             {
-                name: 'yes',
-                message: `Yes, commit ${statusInfo.totalChanges} change${statusInfo.totalChanges === 1 ? '' : 's'}`,
+                value: 'yes',
+                name: `Yes, commit ${statusInfo.totalChanges} change${statusInfo.totalChanges === 1 ? '' : 's'}`,
             },
             {
-                name: 'no',
-                message: 'No, skip committing',
+                value: 'no',
+                name: 'No, skip committing',
             },
         ],
     });

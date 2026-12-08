@@ -26,18 +26,22 @@ const promptAnswers: string[] = [];
 /** Messages of the prompts actually asked, so a test can assert what was (not) put to the human. */
 const promptMessages: string[] = [];
 
-// A terminal is the one thing no test has, so `enquirer` is stubbed — the only system boundary here
+/** Records a prompt and hands it the next queued answer, failing on a prompt nobody queued one for. */
+function answerPrompt(params: { message: string }): Promise<string> {
+    promptMessages.push(params.message);
+    return Promise.resolve(assertValue(promptAnswers.shift(), `Unexpected prompt: ${params.message}`));
+}
+
+// A terminal is the one thing no test has, so the prompts are stubbed — the only system boundary here
 // besides Octokit. A prompt with no queued answer fails the test rather than hanging: "the question
 // was never asked" and "the question was asked" are both assertions below.
-await mock.module('enquirer', () => ({
-    default: {
-        prompt(question: { message: string; name: string }) {
-            promptMessages.push(question.message);
-            const answer = assertValue(promptAnswers.shift(), `Unexpected prompt: ${question.message}`);
-
-            return Promise.resolve({ [question.name]: answer });
-        },
-    },
+const cliCore = await import('@nzyme/cli-core');
+await mock.module('@nzyme/cli-core', () => ({
+    ...cliCore,
+    promptConfirm: async (params: { message: string }) => (await answerPrompt(params)) === 'yes',
+    promptSelect: answerPrompt,
+    promptInput: answerPrompt,
+    promptPassword: answerPrompt,
 }));
 
 const { handleSubmoduleReadyPreparation } = await import('./handleSubmoduleReadyPreparation.js');

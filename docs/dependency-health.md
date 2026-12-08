@@ -68,14 +68,6 @@ from every `package.json`.
 > reports `packages/utils/dist/assertEnv.js:12:19` before `initialize()` and `packages/utils/src/assertEnv.ts:12:19`
 > after it; `--enable-source-maps`, `process.setSourceMapsEnabled(true)` and an inline source map change nothing.
 
-### enquirer
-
-- **Signal**: last commit and release 2023-07; 207 open issues, and Ctrl+C crash PRs from 2026-01 and 2026-03 have had no maintainer response.
-- **Successor**: none adopted; `@clack/prompts` and `@inquirer/prompts` are the usual alternatives.
-- **Used in**: `@nzyme/cli`, `@nzyme/github-cli`, `@nzyme/linear`
-- **Decision**: **migrate** — decided 2026-12-08: replace it with a maintained prompt library (`@clack/prompts` or
-  `@inquirer/prompts`), keeping the refusal to prompt without a terminal.
-
 ### postal-codes-js
 
 - **Signal**: last commit 2020-10, last publish 2022-06; contributor PRs from 2023–2025 are uncommented. Its postal-code data is hand-maintained, so it goes stale rather than merely standing still.

@@ -1,7 +1,7 @@
 import type { Readable } from 'node:stream';
 import { ReadStream } from 'node:tty';
 
-import enquirer from 'enquirer';
+import { PromptCancelledError, promptPassword } from '@nzyme/cli-core';
 
 /**
  * Reads a value the user must not see echoed: a password prompt when `stdin` is a terminal,
@@ -14,19 +14,10 @@ export async function readHiddenInput(label: string, stdin: Readable): Promise<s
     if (stdin instanceof ReadStream && stdin.isTTY) {
         try {
             // The prompt renders on stderr, so stdout carries only the command's own output.
-            const answer = await enquirer.prompt<{ value: string }>({
-                type: 'password',
-                name: 'value',
-                message: label,
-                stdin,
-                stdout: process.stderr,
-            });
-
-            return answer.value;
+            return await promptPassword({ message: label, input: stdin, output: process.stderr });
         } catch (error) {
-            // Enquirer 2.x rejects a cancel (Esc, Ctrl+C) with an empty string, not an Error: report it
-            // as nothing entered, and let a real failure through.
-            if (error === '') {
+            // A cancel (Ctrl+C) reads as nothing entered; a real failure goes through.
+            if (error instanceof PromptCancelledError) {
                 return '';
             }
 

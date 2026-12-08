@@ -1,9 +1,8 @@
 import chalk from 'chalk';
-import enquirer from 'enquirer';
 import type { SimpleGit } from 'simple-git';
 import { simpleGit } from 'simple-git';
 
-import { UsageError } from '@nzyme/cli-core';
+import { promptInput, promptSelect, UsageError } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
 
 import type { GithubConfig } from '../GithubConfig.js';
@@ -198,13 +197,11 @@ interface ConfirmPullRequestTitleParams {
 async function confirmPullRequestTitle(params: ConfirmPullRequestTitleParams): Promise<string | null> {
     const { repoDisplayName, currentBranch, defaultTitle } = params;
 
-    const { shouldOpen } = await enquirer.prompt<{ shouldOpen: 'no' | 'yes' }>({
-        type: 'select',
-        name: 'shouldOpen',
+    const shouldOpen = await promptSelect({
         message: `Open a pull request for branch ${currentBranch} in ${repoDisplayName}?`,
         choices: [
-            { name: 'yes', message: 'Yes, open a draft pull request' },
-            { name: 'no', message: 'No, just leave the branch pushed' },
+            { value: 'yes', name: 'Yes, open a draft pull request' },
+            { value: 'no', name: 'No, just leave the branch pushed' },
         ],
     });
 
@@ -212,11 +209,9 @@ async function confirmPullRequestTitle(params: ConfirmPullRequestTitleParams): P
         return null;
     }
 
-    const { prTitle } = await enquirer.prompt<{ prTitle: string }>({
-        type: 'input',
-        name: 'prTitle',
+    const prTitle = await promptInput({
         message: `Enter PR title for ${repoDisplayName}:`,
-        initial: defaultTitle,
+        default: defaultTitle,
         validate: (input: string) => (input.trim() ? true : 'PR title cannot be empty'),
     });
 

@@ -51,7 +51,7 @@ test('a detached HEAD is never the target branch', () => {
 });
 
 // Without a terminal there is nobody to answer, so the same rules apply even unauthorised - the
-// alternative is enquirer waiting forever.
+// alternative is a prompt that refuses to run without a terminal.
 test('no terminal and no authorisation still resolves rather than asking', () => {
     expect(
         decideDirtyCheckout({

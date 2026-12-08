@@ -32,8 +32,8 @@ test('--yes alone is enough, even with a terminal attached', () => {
     ).toBe(true);
 });
 
-// No terminal means nobody could answer regardless of the other two flags - `enquirer` would
-// otherwise wait forever for input that will never arrive.
+// No terminal means nobody could answer regardless of the other two flags - a prompt would
+// otherwise refuse to run, failing the command instead of deciding it.
 test('no terminal is enough on its own, with nothing else set', () => {
     expect(
         decideUnattendedMode({

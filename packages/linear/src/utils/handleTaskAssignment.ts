@@ -1,8 +1,7 @@
 import type { LinearClient } from '@linear/sdk';
 import chalk from 'chalk';
-import enquirer from 'enquirer';
 
-import { UsageError } from '@nzyme/cli-core';
+import { promptSelect, UsageError } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
 
 /**
@@ -67,20 +66,16 @@ export async function handleTaskAssignment(params: HandleTaskAssignmentParams): 
             assertCanAsk(assignee.displayName);
 
             // Task is assigned to someone else - ask if reassign
-            const { assignmentAction } = await enquirer.prompt<{ assignmentAction: string }>({
-                type: 'select',
-                name: 'assignmentAction',
+            const assignmentAction = await promptSelect({
                 message: `Task is assigned to ${chalk.yellow(assignee.displayName)}. What would you like to do?`,
                 choices: [
                     {
-                        name: 'keep',
-                        message: `${chalk.yellow('Keep current assignee')} (${assignee.displayName})`,
                         value: 'keep',
+                        name: `${chalk.yellow('Keep current assignee')} (${assignee.displayName})`,
                     },
                     {
-                        name: 'reassign',
-                        message: `${chalk.green('Reassign to me')} (${currentUser.displayName})`,
                         value: 'reassign',
+                        name: `${chalk.green('Reassign to me')} (${currentUser.displayName})`,
                     },
                 ],
             });
@@ -112,8 +107,8 @@ export async function handleTaskAssignment(params: HandleTaskAssignmentParams): 
 /**
  * Fail with a diagnosis rather than hang when there is no terminal to ask in.
  *
- * Reached by an agent that is not the issue's delegate: it has no answer to give and enquirer waits
- * forever rather than defaulting, so the run would stall until somebody killed it.
+ * Reached by an agent that is not the issue's delegate: it has no answer to give, and the prompt
+ * would only refuse with a bare "no terminal" — this says whose task it is and how to proceed.
  */
 function assertCanAsk(assigneeName: string): void {
     if (process.stdin.isTTY) {

@@ -2,16 +2,12 @@ import { describe, expect, it } from 'bun:test';
 
 import { sanitizeText } from './sanitizeText.js';
 
-const NBSP = ' ';
+const NBSP = '\u00a0';
 const NB_HYPHEN = '‑';
 
 describe('sanitizeText', () => {
-    it('leaves text without spaces untouched by default', () => {
-        expect(sanitizeText('abc_def-ghi')).toBe('abc_def-ghi');
-    });
-
-    it('sanitizes text without spaces when preserveIds is off', () => {
-        expect(sanitizeText('Strużańska_2B', { preserveIds: false })).toBe(`Strużańska${NBSP}2B`);
+    it('sanitizes text without spaces', () => {
+        expect(sanitizeText('Strużańska_2B')).toBe(`Strużańska${NBSP}2B`);
     });
 
     it('replaces every underscore in a chain', () => {

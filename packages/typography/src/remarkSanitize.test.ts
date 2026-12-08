@@ -121,15 +121,14 @@ it('should not add non-breaking space after short word if followed by long word'
     }
 });
 
-it('should not sanitize text without spaces (likely IDs)', () => {
-    const ast = parseWithSanitize('abc_def_ghi');
+it('should sanitize text without spaces', () => {
+    const ast = parseWithSanitize('Strużańska_2B');
 
     const paragraph = ast.children[0];
     if (paragraph && paragraph.type === 'paragraph') {
         const text = paragraph.children[0];
         if (text && text.type === 'text') {
-            // No spaces in original, so underscores should remain
-            expect(text.value).toBe('abc_def_ghi');
+            expect(text.value).toBe('Strużańska\u00a02B');
         } else {
             throw new Error('Expected text node');
         }
@@ -315,6 +314,22 @@ it('should handle links while sanitizing surrounding text', () => {
         const textAfter = paragraph.children[2];
         if (textAfter && textAfter.type === 'text') {
             expect(textAfter.value).toContain('or\u00a0'); // non-breaking space after short word
+        }
+    } else {
+        throw new Error('Expected paragraph node');
+    }
+});
+
+it('should not sanitize the visible URL of an autolink', () => {
+    const ast = parseWithSanitize('See <https://my-site.com/a_b>');
+
+    const paragraph = ast.children[0];
+    if (paragraph && paragraph.type === 'paragraph') {
+        const link = paragraph.children[1];
+        if (link && link.type === 'link') {
+            expect(link.children[0]).toMatchObject({ type: 'text', value: 'https://my-site.com/a_b' });
+        } else {
+            throw new Error('Expected link node');
         }
     } else {
         throw new Error('Expected paragraph node');

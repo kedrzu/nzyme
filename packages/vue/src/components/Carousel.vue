@@ -10,7 +10,7 @@ import type { ClassProp } from '@nzyme/vue-utils/classProp.js';
 import { useIntersectionObserver } from '@nzyme/vue-utils/useIntersectionObserver.js';
 import { useSwipeHorizontal } from '@nzyme/vue-utils/useSwipeHorizontal.js';
 import { useVModel } from '@vueuse/core';
-import debounce from 'lodash.debounce';
+import debounce from 'lodash-es/debounce.js';
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, useCssModule, watch } from 'vue';
 import type { FunctionalComponent } from 'vue';
 

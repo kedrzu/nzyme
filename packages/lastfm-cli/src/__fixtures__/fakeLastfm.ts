@@ -27,8 +27,6 @@ export interface FakeLastfmRequest {
     /** The whole query, `api_key` and `format` included. */
     query: URLSearchParams;
     headers: Headers;
-    /** When the request arrived, from `performance.now()`. */
-    receivedAt: number;
 }
 
 /** A running {@link startFakeLastfm}. */
@@ -64,10 +62,9 @@ export function startFakeLastfm(options: FakeLastfmOptions = {}): FakeLastfm {
     }
 
     function answer(request: Request) {
-        const receivedAt = performance.now();
         const query = new URL(request.url).searchParams;
         const method = query.get('method') ?? '';
-        requests.push({ method, query, headers: request.headers, receivedAt });
+        requests.push({ method, query, headers: request.headers });
 
         const response = responses.get(method.toLowerCase());
         if (!response) {

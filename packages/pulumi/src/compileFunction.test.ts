@@ -103,6 +103,9 @@ test('the throw site in the minified bundle maps through the upstream map to the
 // A forked child inherits `process.execArgv`, which under `bun -e`/`node -e` is the eval script, so a
 // minifier that forks re-runs the whole compile in every child and fork-bombs the machine.
 test('minifying spawns no child processes', async () => {
+    // Every test file of the suite shares this process, so a long-lived child another file left behind
+    // (esbuild's service process, started by any in-process esbuild call) is already here: not ours.
+    const before = new Set(await listDescendantProcesses());
     const stop = new AbortController();
     const descendants = collectDescendantProcesses(stop.signal);
 
@@ -119,7 +122,7 @@ test('minifying spawns no child processes', async () => {
         stop.abort();
     }
 
-    expect(await descendants).toEqual([]);
+    expect((await descendants).filter(entry => !before.has(entry))).toEqual([]);
 });
 
 /**

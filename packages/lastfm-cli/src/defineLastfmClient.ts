@@ -5,6 +5,7 @@ import { defineFetchClient } from '@nzyme/fetch-utils/defineFetchClient.js';
 import type { FetchClient } from '@nzyme/fetch-utils/defineFetchClient.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
 import { defineService } from '@nzyme/ioc/Service.js';
+import { createPromise } from '@nzyme/utils/createPromise.js';
 import { waitFor } from '@nzyme/utils/waitFor.js';
 
 import { LastfmError } from './LastfmError.js';
@@ -40,8 +41,8 @@ export function defineLastfmClient(options: LastfmClientOptions) {
         setup({ apiKey }): FetchClient {
             const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
             const userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
-            // When the next request may start; shared by every caller of this client.
-            let nextStart = 0;
+            // When the previous request actually started; shared by every caller of this client.
+            let previousStart = Promise.resolve(Number.NEGATIVE_INFINITY);
 
             return defineFetchClient(run);
 
@@ -72,13 +73,20 @@ export function defineLastfmClient(options: LastfmClientOptions) {
             }
 
             async function pace() {
-                // The slot is taken synchronously, so concurrent calls queue up behind each other.
-                const now = performance.now();
-                const start = Math.max(now, nextStart);
-                nextStart = start + MIN_INTERVAL_MS;
-                if (start > now) {
-                    await waitFor(start - now);
+                // The slot is taken synchronously, so concurrent calls queue up behind each other. The gap
+                // is counted from when the previous request really started: counted from when it was
+                // scheduled, a timer that fires late would let the next one start too soon.
+                const previous = previousStart;
+                const started = createPromise<number>();
+                previousStart = started.promise;
+
+                const earliest = (await previous) + MIN_INTERVAL_MS;
+                let remaining = earliest - performance.now();
+                while (remaining > 0) {
+                    await waitFor(remaining);
+                    remaining = earliest - performance.now();
                 }
+                started.resolve(performance.now());
             }
         },
     });

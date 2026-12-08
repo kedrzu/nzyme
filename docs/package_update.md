@@ -1,6 +1,6 @@
 # Package Update Notes
 
-Last updated: 2026-11-23
+Last updated: 2026-12-07
 
 Read by every dependency update that touches this repository — a run started here, or one started in
 a project that consumes nzyme as a submodule. Entries never name a consumer: one that holds nzyme
@@ -132,6 +132,8 @@ package and leave its published range alone: pin the exact version in each works
 `bun install`, restore the manifests, `bun install` again.
 
 Compare the lockfile's keys before and after; a pinned move can leave a nested second copy behind.
+A run driven from a consumer does the same twice: once in the consumer's checkout for its lockfile,
+and once in a copy of this repository (no `node_modules`, no `.git`) with `bun install --lockfile-only` for this one's `bun.lock`.
 **Never delete entries from `bun.lock` to force a re-resolve.** Deleting the `@babel/*` 8.x entries
 re-resolved the whole file, downgrading `@aws-sdk/abort-controller` among others. Deleting only the
 nested ones left `@babel/helper-globals` with no 8.x entry, and `packages/pulumi` tests failed inside
@@ -172,6 +174,15 @@ there with `TS2428: All declarations of 'Assertion' must have identical type par
 declaration repeats the new parameter list. Keep that interface on ONE line — splitting it moves the
 `{}` out from under its `eslint-disable-next-line @typescript-eslint/no-empty-object-type` comment.
 
+### simple-git — the next major blocks configuration keys it does not list
+
+From 4.2, `simple-git` warns `SIMPLE_GIT_UNLISTED_CONFIG` for every `-c` key outside its known-safe
+list, and says the next major blocks them by default. `packages/github-cli` creates every client
+that walks branches with `config: ['submodule.recurse=false']` (`grep -rn "submodule.recurse"
+packages/github-cli/src`), and its tests set `commit.gpgsign` through `addConfig`; both warnings show
+in its test output. Before taking simple-git 5, add those keys to `allowConfig` — production first:
+a blocked `submodule.recurse=false` would let checkouts and merges recurse into submodules.
+
 ## Known Issues
 
 Version-specific failures from past attempts. Never retry a listed version; delete the entry when a
@@ -183,9 +194,9 @@ never retried from inside this repository — only a run in a consumer can show 
 - **Problem**: a consumer is held on nuxt 4.4.8 and vite 7. nuxt 4.6 requires vite 8 (`@nuxt/vite-builder@4.6.2` depends on `vite: ^8.3.4`), and vite 8's bundler drops environment-gated branches from **dynamically imported** chunks even when the gate is true. A consumer that gates lazily-loaded, non-production-only code on build-time environment constants loses that code from its non-production builds.
 - **Error**: in the consumer's tree-shaking test, the lazy chunk builds down to its unconditional marker; both guarded markers are eliminated, while the entry chunk is correct. It happens with `minify: false` too, so it is the bundler, not terser. Typecheck and app builds stay green.
 - **Status**: blocked-by-consumer
-- **Notes**: re-checked at vite 8.3.8 on 2026-11-23 and the consumer's tree-shaking test is **worse** — it now fails all three environment cases rather than two, so the production case loses a guarded branch too. Nothing has moved in our favour. Do not raise the `nuxt` or `vite` ranges or pins (`packages/nuxt-tools`, the Vue packages) past 4.4.x / 7.x, or the consumer gets a second Nuxt or Vite. nzyme's own share of the migration is known: nuxt 4.6 types the nitro hooks again, so the `@ts-expect-error nitro hooks are not typed` directive in `packages/nuxt-tools/src/outputFilesModule.ts` becomes an error (TS2578) and must go; `crossws` moves to the 0.4.x line with it (General Rules).
+- **Notes**: re-checked at vite 8.4.1 on 2026-12-07: still all three environment cases red. Re-checked at vite 8.3.8 on 2026-11-23 and the consumer's tree-shaking test is **worse** — it now fails all three environment cases rather than two, so the production case loses a guarded branch too. Nothing has moved in our favour. Do not raise the `nuxt` or `vite` ranges or pins (`packages/nuxt-tools`, the Vue packages) past 4.4.x / 7.x, or the consumer gets a second Nuxt or Vite. nzyme's own share of the migration is known: nuxt 4.6 types the nitro hooks again, so the `@ts-expect-error nitro hooks are not typed` directive in `packages/nuxt-tools/src/outputFilesModule.ts` becomes an error (TS2578) and must go; `crossws` moves to the 0.4.x line with it (General Rules).
 
-### rollup 4.62.3 through 4.68.1 (re-checked 2026-11-09)
+### rollup 4.62.3 through 4.70.0 (re-checked 2026-12-07)
 
 - **Problem**: `packages/pulumi/src/compileFunction.worker.ts` stops compiling — the
   `bundleStats()` plugin no longer satisfies `InputPluginOption`.
@@ -197,8 +208,8 @@ never retried from inside this repository — only a run in a consumer can show 
   `rollup-plugin-bundle-stats` hard-pins `rollup-plugin-stats@2.1.3`, whose `dist/types.d.mts` still
   declares `file: string`, in 4.23.1 (published 2026-11-02) as in 4.22.3. Moving to the newest
   `rollup-plugin-stats` would not help: 3.0.2 declares `file: string` too. Nothing from 4.67.5 to
-  4.68.8 was attempted either, for the same reason — re-checked 2026-11-23, the vendored type is
-  unchanged. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
+  4.70.0 was attempted either, for the same reason — re-checked 2026-12-07, `rollup-plugin-bundle-stats`
+  4.23.1 is still its latest and the vendored type is unchanged. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
   `grep -n 'file' node_modules/.bun/rollup-plugin-stats@*/node_modules/rollup-plugin-stats/dist/types.d.*`.
 
 ### rollup-plugin-bundle-stats 4.23.1 (not attempted, 2026-11-02)
@@ -210,32 +221,7 @@ never retried from inside this repository — only a run in a consumer can show 
 - **Notes**: stay on 4.22.3 until rollup and vite can both meet the peers. `^4.22.3` lets a consumer's
   lockfile take 4.23.1 on its own; the peers are optional, so that only warns.
 
-### @babel/core 8.1.0 (attempted 2026-11-02, reverted)
-
-- **Problem**: `@babel/preset-env` has no 8.1.0 (`latest` is 8.0.7), so moving `@babel/core` alone
-  installs a second Babel 8 tree: `@babel/types` 8.0.6 beside 8.1.0, nested `@babel/*` lockfile keys
-  149 → 200. Tests stay green with that tree.
-- **Status**: **retry condition met** — `@babel/preset-env` published 8.1.4 (checked 2026-11-30), so the second Babel 8 tree this entry describes should no longer appear. Not attempted from a consumer, where both are ranges this repository alone declares and an install never re-resolves them (General Rules → moving a locked version); a run started here is what can take it. Move `@babel/core` and `@babel/preset-env` to 8.1.4 together and compare the nested `@babel/*` lockfile key count before and after.
-- **Notes**: do not collapse the tree by deleting lockfile entries (General Rules → moving a locked
-  version).
-
-### vue-tsc 3.3.14 and unist-util-visit 5.2.0 (attempted 2026-11-03, reverted)
-
-- **Problem**: both patches stay green but install a second copy of a transitive dependency.
-  `vue-tsc` moves `@volar/*` to 2.4.30 and leaves `unplugin-dts` on a nested 2.4.28.
-  `unist-util-visit` moves `unist-util-visit-parents` to 6.1.0 and leaves `mdast-util-directive` and
-  `mdast-util-find-and-replace` on a nested 6.0.2.
-- **Status**: skip — nothing here needs either patch. `vue-tsc` is additionally
-  **blocked-by-consumer**.
-- **Notes**: retry `unist-util-visit` when a later install no longer nests. Do **not** raise the
-  `vue-tsc` range past 3.3.13: 3.3.14's checker inserts a ref unwrap on a plain namespace import
-  used in a template expression, so a consumer whose `.vue` files import a generated module as
-  `import * as l from './X.loc.js'` and read it in a template fails its typecheck with TS2339
-  "Property `value` does not exist". Deterministic, with no source fix — the inputs compile
-  correctly on 3.3.13. 3.3.14 was still the latest on 2026-11-23. Check with the lockfile key count
-  before and after.
-
-### typescript 7.x — the target is 7.1, not 7.0 (upstream checked 2026-11-23)
+### typescript 7.x — the target is 7.1, not 7.0 (upstream checked 2026-12-07)
 
 **7.0 was never going to unblock this, by design.** It ships no programmatic API. From
 [Announcing TypeScript 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0):
@@ -270,8 +256,8 @@ classic API. typescript-eslint states it honestly: `typescript-estree@8.72.0` pe
 
 **Re-check — three conditions, all required:**
 
-1. `npm view typescript dist-tags` → `latest` on a 7.1.x. Checked 2026-11-23: still `7.0.2`, with
-   7.1 only on `beta` (`7.1.0-beta`).
+1. `npm view typescript dist-tags` → `latest` on a 7.1.x. Checked 2026-12-07: still `7.0.2`, with
+   7.1 on `rc` (`7.1.1-rc`) and `beta`.
 2. typescript-eslint PR #12803 merged **and** released.
 3. Volar PR #6170 out of draft **and** released in a `vue-tsc` that drops the classic-API requirement.
 
@@ -339,7 +325,9 @@ superseded on schedule by this path.
 - **Status**: not a failure — a standing coupling.
 - **Notes**: a consumer-driven run moves them on its own schedule. On 2026-11-09: `@linear/sdk`
   101.0.0 -> 101.1.0 and `graphql` 17.0.2 -> 17.1.0. On 2026-11-23: `@linear/sdk` 101.1.0 ->
-  **103.0.0** (two majors, nothing we call changed, `graphql` stays on 17.1.0). An exact pin is
+  **103.0.0** (two majors, nothing we call changed, `graphql` stays on 17.1.0). On 2026-12-07:
+  `@linear/sdk` 104.0.0 -> 104.1.0 (`graphql` still 17.1.0); the private `github-cli`'s exact
+  `simple-git` pin moved with it, 4.1.0 -> 4.2.1. An exact pin is
   legitimate in a private package (the publishing lint does not require ranges there), but it means
   these two move on the consumer's schedule, not this repository's. Check them with
   `grep -n '"@linear/sdk"\|"graphql"' packages/*/package.json` at the start of any run here, and

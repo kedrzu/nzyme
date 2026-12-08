@@ -105,11 +105,12 @@ test('a refused connection throws a LastfmError with no cause and no API key', a
 test('requests through one client start at least 200 ms apart', async () => {
     const fake = startFake({ 'artist.getInfo': { json: { artist: {} } } });
     const { lastfm } = createClient(fake.baseUrl);
-    // Timed where the client starts each request: arrival at the server adds connection and load jitter.
-    const starts: number[] = [];
+    // Timed where the request starts, on the client: the fake's receive times also carry the socket
+    // latency of each request, which under load varies by more than any tolerance worth asserting.
     const realFetch = globalThis.fetch;
+    const startedAt: number[] = [];
     const timedFetch = (...args: Parameters<typeof fetch>) => {
-        starts.push(performance.now());
+        startedAt.push(performance.now());
         return realFetch(...args);
     };
     const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
@@ -123,11 +124,10 @@ test('requests through one client start at least 200 ms apart', async () => {
     }
 
     expect(fake.requests).toHaveLength(4);
-    // The n-th request gets the slot n × 200 ms after the first. A stalled event loop starts a request
-    // late, never early, so each start is checked against its slot rather than against its predecessor.
-    // A few ms below the slot is timer jitter, not a request let through early.
-    const offsets = starts.map(start => start - starts[0]!);
-    offsets.forEach((offset, n) => expect(offset).toBeGreaterThanOrEqual(n * 200 - 10));
+    expect(startedAt).toHaveLength(4);
+    const gaps = startedAt.slice(1).map((start, index) => start - startedAt[index]!);
+    // The spy reads the clock a moment after the limiter does, hence the 1 ms.
+    expect(gaps.every(gap => gap >= 199)).toBe(true);
 });
 
 function startFake(responses: Record<string, FakeLastfmResponse>) {

@@ -2,8 +2,8 @@
 
 Last full review: 2026-11-30
 
-Weekly registry-flag check: 2026-11-30, from a consumer — every direct dependency queried, no
-`deprecated` flag set. The full review due from 2026-11-26 was done in the same run and produced one
+Weekly registry-flag check: 2026-12-07, from a consumer — every direct dependency queried, the root's
+toolchain included, no `deprecated` flag set. The full review due from 2026-11-26 was done in the same run and produced one
 new finding here, `rollup-plugin-sourcemaps`.
 
 Direct dependencies of nzyme's packages that were deprecated, renamed or abandoned, found by the
@@ -59,22 +59,17 @@ from every `package.json`.
 
 - **Signal**: README: "This package is no longer required as Node 12.12.0 introduced the `--enable-source-maps` flag". Last commit 2022-11, last publish 2023-06; issues and a security PR from 2025–2026 are unanswered.
 - **Successor**: Node's `--enable-source-maps`; Bun maps source maps itself.
-- **Used in**: `@nzyme/cli`, `@nzyme/rollup-utils` (plus `@types/source-map-support`)
-- **Decision**: pending
-
-### lodash.debounce / lodash.merge
-
-- **Signal**: lodash's own guidance on per-method packages — "use of these packages is discouraged and they will be removed in v5" (https://lodash.com/per-method-packages). Last publishes 2022-06 and 2023-06; the per-method CVE issue (lodash/lodash#6106) is still open. Core `lodash` and `lodash-es` remain active.
-- **Successor**: `lodash-es`.
-- **Used in**: `lodash.debounce` — `@nzyme/dom-utils`, `@nzyme/vue`, `@nzyme/vue-utils`; `lodash.merge` — `@nzyme/cli` (plus both `@types/*`)
-- **Decision**: pending
+- **Used in**: `@nzyme/cli-core`, `@nzyme/rollup-utils` (plus `@types/source-map-support`)
+- **Decision**: **migrate** — decided 2026-12-08: remove it once each call site is shown to get source-mapped
+  stack traces without it (`packages/cli-core/src/initialize.ts` here).
 
 ### enquirer
 
 - **Signal**: last commit and release 2023-07; 207 open issues, and Ctrl+C crash PRs from 2026-01 and 2026-03 have had no maintainer response.
 - **Successor**: none adopted; `@clack/prompts` and `@inquirer/prompts` are the usual alternatives.
 - **Used in**: `@nzyme/cli`, `@nzyme/github-cli`, `@nzyme/linear`
-- **Decision**: pending — warning signs only, still functioning.
+- **Decision**: **migrate** — decided 2026-12-08: replace it with a maintained prompt library (`@clack/prompts` or
+  `@inquirer/prompts`), keeping the refusal to prompt without a terminal.
 
 ### postal-codes-js
 

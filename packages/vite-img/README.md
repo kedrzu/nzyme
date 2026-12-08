@@ -28,10 +28,30 @@ hero.fallback; // { type: 'image/jpeg', src, srcset }: PNG instead when the sour
 hero.thumbnail; // data:image/webp;base64,… about 16 px wide
 ```
 
+`quality` sets the encode quality per format over the defaults (AVIF 50, WebP 75, JPEG 80):
+`imgPlugin({ quality: { avif: 45, webp: 70 } })`. PNG is always lossless. A changed quality re-encodes, as the
+settings are part of every cache key.
+
 Every variant is a hashed Vite asset, never inlined; only the thumbnail is. Encoded variants are cached in
 `cacheDir` (default `node_modules/.cache/nzyme-img`, relative to the Vite root), which the plugin adds to
 `server.fs.allow`. Keep it out of `.git/`: Vite's default `server.fs.deny` refuses to serve anything under it.
 Entries unused for 30 days are deleted at build or dev start, at most once a day.
+
+## Nuxt
+
+```ts
+// nuxt.config.ts
+export default defineNuxtConfig({
+    modules: ['@nzyme/vite-img/nuxt'],
+    nzymeImg: { quality: { webp: 70, jpeg: 70 } },
+});
+```
+
+The module registers `imgPlugin` with its options (`quality`, `cacheDir`) and adds `@nzyme/vite-img/client` to the
+generated TypeScript config. By default it caches in `.cache/nzyme-img` of the main checkout of the git clone, so
+every worktree shares one cache; outside git the plugin's default applies. It also removes raster images from
+the assets of Nuxt's client manifest: Nuxt would otherwise render a `<link rel="prefetch">` for every width and
+format of each image a page imports, while the browser must pick one variant from the `srcset` itself.
 
 ## Query
 

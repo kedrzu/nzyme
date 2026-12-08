@@ -58,10 +58,15 @@ from every `package.json`.
 ### source-map-support
 
 - **Signal**: README: "This package is no longer required as Node 12.12.0 introduced the `--enable-source-maps` flag". Last commit 2022-11, last publish 2023-06; issues and a security PR from 2025–2026 are unanswered.
-- **Successor**: Node's `--enable-source-maps`; Bun maps source maps itself.
+- **Successor**: Node's `--enable-source-maps`. Bun has none for this case: it maps only the TypeScript it transpiles itself.
 - **Used in**: `@nzyme/cli-core`, `@nzyme/rollup-utils` (plus `@types/source-map-support`)
-- **Decision**: **migrate** — decided 2026-12-08: remove it once each call site is shown to get source-mapped
-  stack traces without it (`packages/cli-core/src/initialize.ts` here).
+- **Decision**: **keep** (2026-12-08) — Bun does not apply the source maps of the compiled `dist/*.js` that workspace
+  packages are loaded from, so `install()` in `initialize()` (every CLI) and in `devServerStart()` is what rewrites
+  `error.stack` to `.ts` files and lines. It can go once those processes run the TypeScript sources directly.
+
+> **Checked 2026-12-08, Bun 1.4.5:** `assertEnv` from `@nzyme/utils`, thrown and caught next to `@nzyme/cli-core`,
+> reports `packages/utils/dist/assertEnv.js:12:19` before `initialize()` and `packages/utils/src/assertEnv.ts:12:19`
+> after it; `--enable-source-maps`, `process.setSourceMapsEnabled(true)` and an inline source map change nothing.
 
 ### enquirer
 

@@ -150,7 +150,9 @@ describe('useYearInput', () => {
             await renderYear({ picker, min: 2020, max: 2023 });
             const control = page.getByRole(picker === 'select' ? 'combobox' : 'textbox', { name: 'Year' });
 
-            await userEvent.click(control);
+            // Tab in rather than click: on Linux a click opens the select's popup, which keeps the focus on Tab.
+            await userEvent.tab();
+            await expect.element(control).toHaveFocus();
             await expect.element(page.getByTestId('focused')).toHaveTextContent('true');
 
             await userEvent.tab();

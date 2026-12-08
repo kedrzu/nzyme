@@ -1,8 +1,7 @@
 import type { LinearClient } from '@linear/sdk';
 import chalk from 'chalk';
-import enquirer from 'enquirer';
 
-import { UsageError } from '@nzyme/cli-core';
+import { promptSelect, UsageError } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
 
 import { findInProgressState } from './findInProgressState.js';
@@ -55,20 +54,16 @@ export async function handleTerminalState(params: HandleTerminalStateParams): Pr
         assertStartable(issueData.identifier, currentState.name, unattended);
 
         // Ask user what to do
-        const { action } = await enquirer.prompt<{ action: string }>({
-            type: 'select',
-            name: 'action',
+        const action = await promptSelect({
             message: `Task ${chalk.bold(issueData.identifier)} is in terminal state "${chalk.yellow(currentState.name)}". What would you like to do?`,
             choices: [
                 {
-                    name: 'proceed',
-                    message: chalk.green('Change status to "In Progress" and proceed'),
                     value: 'proceed',
+                    name: chalk.green('Change status to "In Progress" and proceed'),
                 },
                 {
-                    name: 'cancel',
-                    message: chalk.red('Cancel and do not switch to this task'),
                     value: 'cancel',
+                    name: chalk.red('Cancel and do not switch to this task'),
                 },
             ],
         });

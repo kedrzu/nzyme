@@ -1,8 +1,7 @@
 import chalk from 'chalk';
-import enquirer from 'enquirer';
 import { simpleGit } from 'simple-git';
 
-import { UsageError } from '@nzyme/cli-core';
+import { promptConfirm, UsageError } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
 import { waitFor } from '@nzyme/utils/waitFor.js';
 import { withTimeout } from '@nzyme/utils/withTimeout.js';
@@ -1004,7 +1003,7 @@ async function confirmMerge(params: ConfirmMergeParams): Promise<void> {
     }
 
     // A prompt is a gate only where someone can answer it. Driven by an agent there is no terminal,
-    // and enquirer waits forever rather than taking the default — so this says so instead of hanging.
+    // and the prompt would only refuse with a bare "no terminal" — so this explains what to do instead.
     // `--yes` is how the human's answer travels into an unattended run; it is not a way for a caller
     // to decide on their behalf that nothing needed looking at.
     if (!process.stdin.isTTY) {
@@ -1016,9 +1015,7 @@ async function confirmMerge(params: ConfirmMergeParams): Promise<void> {
     }
 
     logger.info('');
-    const { proceed } = await enquirer.prompt<{ proceed: boolean }>({
-        type: 'confirm',
-        name: 'proceed',
+    const proceed = await promptConfirm({
         message:
             `Squash-merge ${prCount === 1 ? 'this pull request' : `all ${prCount} pull requests`}` +
             `${notes.length > 0 ? ` (${notes.join(', ')})` : ''}?`,
@@ -1076,12 +1073,9 @@ async function ensureNotDraft(params: EnsureNotDraftParams): Promise<void> {
 
     let convert = autoYes;
     if (!autoYes) {
-        const { confirmed } = await enquirer.prompt<{ confirmed: boolean }>({
-            type: 'confirm',
-            name: 'confirmed',
+        convert = await promptConfirm({
             message: `${label} PR #${prNumber} is a draft. Convert it to ready for review and merge?`,
         });
-        convert = confirmed;
     }
 
     if (!convert) {

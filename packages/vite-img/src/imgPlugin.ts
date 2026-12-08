@@ -8,8 +8,8 @@ import { assert } from '@nzyme/utils/assert.js';
 import { immutable } from '@nzyme/utils/immutable.js';
 
 import { EncodeCache } from './EncodeCache.js';
-import { encodeVariants } from './encodeVariants.js';
-import type { EncodedImage, FixedSize, VariantFormat } from './encodeVariants.js';
+import { encodeVariants, resolveEncodings } from './encodeVariants.js';
+import type { EncodedImage, FixedSize, ImgQuality, VariantFormat } from './encodeVariants.js';
 
 /** Options of {@link imgPlugin}. */
 export interface ImgPluginOptions {
@@ -18,6 +18,8 @@ export interface ImgPluginOptions {
      * default. Never under `.git/`: Vite's default `server.fs.deny` would refuse to serve it in dev.
      */
     cacheDir?: string;
+    /** The encode quality per format, over the defaults (AVIF 50, WebP 75, JPEG 80). */
+    quality?: ImgQuality;
 }
 
 /** The import query this plugin claims: `img` is always its last parameter. */
@@ -48,6 +50,7 @@ interface ImgQuery {
  */
 export function imgPlugin(options: ImgPluginOptions = {}): Plugin {
     let cache: EncodeCache | undefined;
+    const encodings = resolveEncodings(options.quality);
 
     return {
         name: 'nzyme:img',
@@ -106,6 +109,7 @@ export function imgPlugin(options: ImgPluginOptions = {}): Plugin {
                     name: basename(path, extname(path)).toLowerCase(),
                     sizes,
                     size,
+                    encodings,
                     cache: getCache(),
                 });
                 return generateModule(image, sizes ?? DEFAULT_SIZES);

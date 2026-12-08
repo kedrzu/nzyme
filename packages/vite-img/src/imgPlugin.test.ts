@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import sharp from 'sharp';
 import { build, createServer, resolveConfig, searchForWorkspaceRoot } from 'vite';
 
+import type { ImgQuality } from './encodeVariants.js';
 import type { ImageAsset } from './ImageAsset.js';
 import { imgPlugin } from './imgPlugin.js';
 import { planWidths } from './planWidths.js';
@@ -148,6 +149,24 @@ describe('imgPlugin build', () => {
         BUILD_TIMEOUT,
     );
 
+    test(
+        'a quality option re-encodes only the formats it names',
+        async () => {
+            const rebuilt = await buildProject({ cacheDir, outDir: 'quality', quality: { avif: 30 } });
+
+            const [avif, webp] = rebuilt.photo.sources;
+            expect(avif?.srcset).not.toBe(client.photo.sources[0]?.srcset);
+            expect(webp?.srcset).toBe(client.photo.sources[1]?.srcset);
+            expect(rebuilt.photo.fallback).toEqual(client.photo.fallback);
+            const smaller = await readFile(join(root, 'dist/quality', parseSrcset(avif?.srcset ?? '')[0]?.url ?? ''));
+            const original = await readFile(
+                join(root, 'dist/client', parseSrcset(client.photo.sources[0]?.srcset ?? '')[0]?.url ?? ''),
+            );
+            expect(smaller.length).toBeLessThan(original.length);
+        },
+        BUILD_TIMEOUT,
+    );
+
     test.each([
         ['photo.jpg?width=100&img', 'Unknown query parameter "width"'],
         ['photo.jpg?size=100&img', 'Invalid "size=100"'],
@@ -285,16 +304,22 @@ interface BuildProjectParams {
     cacheDir: string;
     outDir: string;
     ssr?: boolean;
+    quality?: ImgQuality;
 }
 
 /** Builds `main.js` and imports the result; each build needs its own `outDir`, as imports are cached by path. */
-async function buildProject({ cacheDir: projectCacheDir, outDir, ssr = false }: BuildProjectParams): Promise<Images> {
+async function buildProject({
+    cacheDir: projectCacheDir,
+    outDir,
+    ssr = false,
+    quality,
+}: BuildProjectParams): Promise<Images> {
     const out = join(root, 'dist', outDir);
     await build({
         root,
         configFile: false,
         logLevel: 'silent',
-        plugins: [imgPlugin({ cacheDir: projectCacheDir })],
+        plugins: [imgPlugin({ cacheDir: projectCacheDir, quality })],
         build: {
             outDir: out,
             emptyOutDir: true,

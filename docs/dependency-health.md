@@ -63,14 +63,6 @@ from every `package.json`.
 - **Decision**: **migrate** — decided 2026-12-08: remove it once each call site is shown to get source-mapped
   stack traces without it (`packages/cli-core/src/initialize.ts` here).
 
-### enquirer
-
-- **Signal**: last commit and release 2023-07; 207 open issues, and Ctrl+C crash PRs from 2026-01 and 2026-03 have had no maintainer response.
-- **Successor**: none adopted; `@clack/prompts` and `@inquirer/prompts` are the usual alternatives.
-- **Used in**: `@nzyme/cli`, `@nzyme/github-cli`, `@nzyme/linear`
-- **Decision**: **migrate** — decided 2026-12-08: replace it with a maintained prompt library (`@clack/prompts` or
-  `@inquirer/prompts`), keeping the refusal to prompt without a terminal.
-
 ### postal-codes-js
 
 - **Signal**: last commit 2020-10, last publish 2022-06; contributor PRs from 2023–2025 are uncommented. Its postal-code data is hand-maintained, so it goes stale rather than merely standing still.

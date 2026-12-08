@@ -1,8 +1,7 @@
 import chalk from 'chalk';
-import enquirer from 'enquirer';
 import open from 'open';
 
-import { Option, UsageError } from '@nzyme/cli-core';
+import { Option, promptInput, promptSelect, UsageError } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import type { GithubConfig } from '@nzyme/github-cli/GithubConfig.js';
@@ -366,24 +365,18 @@ function defineTaskNewCommand(options: LinearCommandsOptions) {
                         throw new UsageError('No active projects found in your Linear workspace');
                     }
 
-                    const { projectChoice } = await enquirer.prompt<{ projectChoice: string }>({
-                        type: 'select',
-                        name: 'projectChoice',
+                    selectedProjectId = await promptSelect({
                         message: 'Select a project for the new task:',
                         choices: projects.map(project => ({
-                            name: project.id,
-                            message: `${chalk.bold(project.name)} ${formatProjectStatus(project.state)}`,
+                            value: project.id,
+                            name: `${chalk.bold(project.name)} ${formatProjectStatus(project.state)}`,
                         })),
                     });
-
-                    selectedProjectId = projectChoice;
                 }
 
                 // If no title provided, prompt user to enter one
                 if (!taskTitle) {
-                    const { titleInput } = await enquirer.prompt<{ titleInput: string }>({
-                        type: 'input',
-                        name: 'titleInput',
+                    const titleInput = await promptInput({
                         message: 'Enter the task title:',
                         validate: (input: string) => {
                             if (!input.trim()) {
@@ -1066,7 +1059,7 @@ function defineTaskListCommand(options: LinearCommandsOptions) {
                 const maxPrWidth = Math.max(...taskData.map(t => t.prText.length));
                 const maxAssigneeWidth = Math.max(...taskData.map(t => t.assigneeName.length));
 
-                // Format choices for enquirer
+                // Format the choices as table rows
                 const choices = taskData.map(
                     ({
                         issue,
@@ -1102,16 +1095,14 @@ function defineTaskListCommand(options: LinearCommandsOptions) {
                         const message = `${currentIndicator}${taskId} ${chalk.gray('│')} ${projectDisplay} ${chalk.gray('│')} ${taskTitle} ${chalk.gray('│')} ${priorityDisplay} ${chalk.gray('│')} ${statusDisplay} ${chalk.gray('│')} ${assigneeDisplay} ${chalk.gray('│')} ${prInfo}`;
 
                         return {
-                            name: issue.identifier,
-                            message,
+                            value: issue.identifier,
+                            name: message,
                         };
                     },
                 );
 
                 // Show selection prompt
-                const { selectedTaskId } = await enquirer.prompt<{ selectedTaskId: string }>({
-                    type: 'select',
-                    name: 'selectedTaskId',
+                const selectedTaskId = await promptSelect({
                     message: 'Select a task to switch to:',
                     choices,
                 });

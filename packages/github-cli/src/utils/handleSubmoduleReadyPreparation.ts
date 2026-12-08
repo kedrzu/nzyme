@@ -1,9 +1,8 @@
 import chalk from 'chalk';
-import enquirer from 'enquirer';
 import type { SimpleGit } from 'simple-git';
 import { simpleGit } from 'simple-git';
 
-import { UsageError } from '@nzyme/cli-core';
+import { promptInput, promptSelect, UsageError } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
 import { assertValue } from '@nzyme/utils';
 
@@ -323,13 +322,11 @@ async function confirmSubmoduleCommit(params: ConfirmSubmoduleCommitParams): Pro
         `   ${displayName}: ${chalk.yellow(statusInfo.totalChanges.toString())} uncommitted change${plural} (${chalk.yellow(statusInfo.changeDescription)})`,
     );
 
-    const { shouldCommit } = await enquirer.prompt<{ shouldCommit: 'no' | 'yes' }>({
-        type: 'select',
-        name: 'shouldCommit',
+    const shouldCommit = await promptSelect({
         message: `Commit ${statusInfo.totalChanges} change${plural} in ${submodule.name}?`,
         choices: [
-            { name: 'yes', message: `Yes, commit ${statusInfo.totalChanges} change${plural}` },
-            { name: 'no', message: 'No, skip committing' },
+            { value: 'yes', name: `Yes, commit ${statusInfo.totalChanges} change${plural}` },
+            { value: 'no', name: 'No, skip committing' },
         ],
     });
 
@@ -379,13 +376,11 @@ interface CreateBranchForPullRequestParams {
 async function createBranchForPullRequest(params: CreateBranchForPullRequestParams): Promise<string | null> {
     const { git, repoDisplayName, logger } = params;
 
-    const { shouldOpen } = await enquirer.prompt<{ shouldOpen: 'no' | 'yes' }>({
-        type: 'select',
-        name: 'shouldOpen',
+    const shouldOpen = await promptSelect({
         message: `Open a pull request for this work in ${repoDisplayName}?`,
         choices: [
-            { name: 'yes', message: 'Yes, put it on a branch and open a pull request' },
-            { name: 'no', message: 'No, leave it where it is' },
+            { value: 'yes', name: 'Yes, put it on a branch and open a pull request' },
+            { value: 'no', name: 'No, leave it where it is' },
         ],
     });
 
@@ -393,18 +388,14 @@ async function createBranchForPullRequest(params: CreateBranchForPullRequestPara
         return null;
     }
 
-    const { prTitle } = await enquirer.prompt<{ prTitle: string }>({
-        type: 'input',
-        name: 'prTitle',
+    const prTitle = await promptInput({
         message: `Enter PR title for ${repoDisplayName}:`,
         validate: (input: string) => (input.trim() ? true : 'PR title cannot be empty'),
     });
 
-    const { branchName } = await enquirer.prompt<{ branchName: string }>({
-        type: 'input',
-        name: 'branchName',
+    const branchName = await promptInput({
         message: `Enter branch name for ${repoDisplayName}:`,
-        initial: submoduleBranchFromPrTitle(prTitle.trim()),
+        default: submoduleBranchFromPrTitle(prTitle.trim()),
         validate: (input: string) => (input.trim() ? true : 'Branch name cannot be empty'),
     });
 

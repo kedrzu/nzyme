@@ -1,8 +1,7 @@
 import chalk from 'chalk';
-import enquirer from 'enquirer';
 import { simpleGit } from 'simple-git';
 
-import { UsageError } from '@nzyme/cli-core';
+import { promptSelect, UsageError } from '@nzyme/cli-core';
 import type { Logger } from '@nzyme/logging/Logger.js';
 
 import { checkoutBranch } from './checkoutBranch.js';
@@ -101,25 +100,20 @@ export async function checkoutExistingBranch(params: CheckoutExistingBranchParam
         }
 
         // Ask user what to do with uncommitted changes
-        const { action } = await enquirer.prompt<{ action: string }>({
-            type: 'select',
-            name: 'action',
+        const action = await promptSelect({
             message: `How do you want to handle uncommitted changes when switching to ${chalk.cyan(branchName)}?`,
             choices: [
                 {
-                    name: 'stash',
-                    message: `${chalk.green('Stash changes')} and reapply them after checkout`,
                     value: 'stash',
+                    name: `${chalk.green('Stash changes')} and reapply them after checkout`,
                 },
                 {
-                    name: 'checkout',
-                    message: `${chalk.yellow('Try to checkout as is')} (may fail if there are conflicts)`,
                     value: 'checkout',
+                    name: `${chalk.yellow('Try to checkout as is')} (may fail if there are conflicts)`,
                 },
                 {
-                    name: 'cancel',
-                    message: `${chalk.red('Cancel')} - I'll handle the changes manually`,
                     value: 'cancel',
+                    name: `${chalk.red('Cancel')} - I'll handle the changes manually`,
                 },
             ],
         });

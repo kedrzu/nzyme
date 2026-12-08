@@ -6,7 +6,7 @@ import chalk from 'chalk';
 import { watch } from 'chokidar';
 import * as json from 'comment-json';
 import { pathExists } from 'fs-extra/esm';
-import merge from 'lodash.merge';
+import merge from 'lodash-es/merge.js';
 import type { TsConfigJson } from 'type-fest';
 
 import { Option } from '@nzyme/cli-core';

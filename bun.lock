@@ -120,13 +120,13 @@
         "chokidar": "^6.0.0",
         "comment-json": "^5.0.0",
         "fs-extra": "^11.4.1",
-        "lodash.merge": "^4.6.2",
+        "lodash-es": "^4.18.1",
         "type-fest": "^5.10.0",
         "typescript": "^6.0.3",
       },
       "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",
-        "@types/lodash.merge": "4.6.9",
+        "@types/lodash-es": "4.17.12",
         "@types/node": "^26.6.6",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "oxfmt": "0.82.0",
@@ -208,12 +208,12 @@
         "@nzyme/crypto": "workspace:*",
         "@nzyme/types": "workspace:*",
         "@nzyme/utils": "workspace:*",
-        "lodash.debounce": "^4.0.8",
+        "lodash-es": "^4.18.1",
       },
       "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",
         "@types/bun": "^1.4.5",
-        "@types/lodash.debounce": "4.0.9",
+        "@types/lodash-es": "4.17.12",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "oxfmt": "0.82.0",
       },
@@ -1052,13 +1052,13 @@
         "@nzyme/vue-utils": "workspace:*",
         "@types/mdast": "^4.0.4",
         "@vueuse/core": "^15.0.0",
-        "lodash.debounce": "^4.0.8",
+        "lodash-es": "^4.18.1",
         "type-fest": "^5.10.0",
       },
       "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",
         "@types/bun": "^1.4.5",
-        "@types/lodash.debounce": "4.0.9",
+        "@types/lodash-es": "4.17.12",
         "@types/node": "^26.6.6",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "@vitejs/plugin-vue": "^6.0.10",
@@ -1179,12 +1179,12 @@
         "@nzyme/types": "workspace:*",
         "@nzyme/utils": "workspace:*",
         "@standard-schema/spec": "^1.1.0",
-        "lodash.debounce": "^4.0.8",
+        "lodash-es": "^4.18.1",
       },
       "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",
         "@types/bun": "^1.4.5",
-        "@types/lodash.debounce": "4.0.9",
+        "@types/lodash-es": "4.17.12",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "oxfmt": "0.82.0",
         "vue": "^3.5.44",
@@ -2457,9 +2457,7 @@
 
     "@types/lodash": ["@types/lodash@4.17.25", "", {}, "sha512-+K1NIO8I+F9/wNulfVvu23QYd0Pe9/OCqRrim4NoYIf1VoEDL90Ve4ClzpyqBLc7NpGGWRvYNCKZ1BE/Jpf8dQ=="],
 
-    "@types/lodash.debounce": ["@types/lodash.debounce@4.0.9", "", { "dependencies": { "@types/lodash": "*" } }, "sha512-Ma5JcgTREwpLRwMM+XwBR7DaWe96nC38uCBDFKZWbNKD+osjVzdpnUSwBcqCptrp16sSOLBAUb50Car5I0TCsQ=="],
-
-    "@types/lodash.merge": ["@types/lodash.merge@4.6.9", "", { "dependencies": { "@types/lodash": "*" } }, "sha512-23sHDPmzd59kUgWyKGiOMO2Qb9YtqRO/x4IhkgNUiPQ1+5MUVqi6bCZeq9nBJ17msjIMbEIO5u+XW4Kz6aGUhQ=="],
+    "@types/lodash-es": ["@types/lodash-es@4.17.12", "", { "dependencies": { "@types/lodash": "*" } }, "sha512-0NgftHUcV4v34VhXm8QBSftKVXtbkBG3ViCjs6+eJ5a6y6Mi/jiFGPc1sC7QK+9BFhWrURE3EOggmWaSxL9OzQ=="],
 
     "@types/mdast": ["@types/mdast@4.0.4", "", { "dependencies": { "@types/unist": "*" } }, "sha512-kGaNbPh1k7AFzgpud/gMdvIm5xuECykRR+JnWKQno9TAXVa6WIVCGTPvYGekIDL4uwCZQSYbUxNBSb1aUo79oA=="],
 
@@ -3368,6 +3366,8 @@
     "locate-path": ["locate-path@6.0.0", "", { "dependencies": { "p-locate": "^5.0.0" } }, "sha512-iPZK6eYjbxRu3uB4/WZ3EsEIMJFMqAoopl3R+zuq0UjcAm/MO6KCweDgPfP3elTztoKP3KtnVHxTn2NHBSDVUw=="],
 
     "lodash": ["lodash@4.18.1", "", {}, "sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q=="],
+
+    "lodash-es": ["lodash-es@4.18.1", "", {}, "sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A=="],
 
     "lodash.camelcase": ["lodash.camelcase@4.3.0", "", {}, "sha512-TwuEnCnxbc3rAvhf/LbG7tJUDzhqXyFnv3dtzLOPgCG/hODL7WFnsbwktkD7yUV0RrreP/l1PALq/YSg6VvjlA=="],
 

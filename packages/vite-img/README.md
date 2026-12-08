@@ -52,3 +52,31 @@ from the media conditions in `sizes`; there is no configuration.
   smallest to its largest needed width, step ×1.25.
 - `calc()` of `vw` and `px` with `+` and `-`, and `min()`/`max()` of such terms, are supported; anything else throws.
 - Every width is capped at the source width, which becomes the last entry when the slot needs it.
+
+## `Picture`
+
+```vue
+<script setup lang="ts">
+import Picture from '@nzyme/vite-img/Picture.vue';
+import hero from './hero.jpg?sizes=(min-width: 1024px) 50vw, 100vw&img';
+</script>
+
+<template>
+    <Picture :image="hero" alt="Hero" class="hero" />
+</template>
+```
+
+Renders the inline thumbnail blurred, with a `<picture>` over it that fades in over 200 ms when it was not
+yet loaded at mount (server-rendered HTML always shows the image). The caller's class sets the box; the image
+covers it.
+
+|Prop|Default|Meaning|
+|-|-|-|
+|`image`||The `ImageAsset` of a `?img` import|
+|`alt`|`''`|Text alternative; empty for a decorative image|
+|`sizes`||Overrides the `sizes` the image was imported with|
+|`loading`|`lazy`|`lazy` or `eager`|
+|`fetchpriority`||`high`, `low` or `auto`|
+|`objectPosition`||CSS `object-position` of the image and its thumbnail|
+
+It emits `load` and `error`.

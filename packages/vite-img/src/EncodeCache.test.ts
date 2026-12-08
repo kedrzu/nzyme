@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtemp, readdir, readFile, rm, stat, utimes } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,7 +27,7 @@ async function setMtime(path: string, ms: number): Promise<void> {
 }
 
 describe('EncodeCache.getOrCreate', () => {
-    test('writes the encoded bytes under <dir>/v1/<key[0:2]>/<name>.<key prefix>.<extension> and encodes once for a hit', async () => {
+    test('writes the encoded bytes under <dir>/v1/<name>.<key prefix>.<extension> and encodes once for a hit', async () => {
         const cache = new EncodeCache({ dir });
         let encodes = 0;
         const encode = () => {
@@ -38,13 +38,13 @@ describe('EncodeCache.getOrCreate', () => {
         const first = await cache.getOrCreate('abcdef', { name: 'photo-320', extension: 'webp' }, encode);
         const second = await cache.getOrCreate('abcdef', { name: 'photo-320', extension: 'webp' }, encode);
 
-        expect(first).toBe(join(dir, 'v1', 'ab', 'photo-320.abcdef.webp'));
+        expect(first).toBe(join(dir, 'v1', 'photo-320.abcdef.webp'));
         expect(second).toBe(first);
         expect(await readFile(first, 'utf8')).toBe('bytes');
         expect(encodes).toBe(1);
     });
 
-    test('entries sharing a name and a shard but not a key are separate files', async () => {
+    test('entries sharing a name but not a key are separate files', async () => {
         const cache = new EncodeCache({ dir });
 
         const before = await cache.getOrCreate('ab00', { name: 'hero-thumbnail', extension: 'webp' }, () =>
@@ -60,7 +60,7 @@ describe('EncodeCache.getOrCreate', () => {
 
     test('a reader never sees a partial file: the entry appears only once complete, and no temp file is left', async () => {
         const cache = new EncodeCache({ dir });
-        const target = join(dir, 'v1', 'ab', 'x.abcdef.webp');
+        const target = join(dir, 'v1', 'x.abcdef.webp');
         let release: () => void = () => {};
         const gate = new Promise<void>(resolve => {
             release = resolve;
@@ -76,7 +76,7 @@ describe('EncodeCache.getOrCreate', () => {
         release();
         await pending;
         expect((await readFile(target)).length).toBe(1024 * 1024);
-        expect(await readdir(join(dir, 'v1', 'ab'))).toEqual(['x.abcdef.webp']);
+        expect(await readdir(join(dir, 'v1'))).toEqual(['x.abcdef.webp']);
     });
 
     test('a failed encode leaves no entry and the next call encodes again', async () => {
@@ -147,7 +147,7 @@ describe('EncodeCache.sweep', () => {
         return path;
     }
 
-    test('deletes only entries unused for more than 30 days, and the empty shard directories', async () => {
+    test('deletes only entries unused for more than 30 days', async () => {
         const cache = new EncodeCache({ dir, now: () => NOW });
         const stale = await seed(cache, 'aa0000', 'stale', 31);
         const fresh = await seed(cache, 'bb0000', 'fresh', 29);
@@ -156,7 +156,17 @@ describe('EncodeCache.sweep', () => {
 
         expect(await Bun.file(stale).exists()).toBe(false);
         expect(await Bun.file(fresh).exists()).toBe(true);
-        expect(await readdir(join(dir, 'v1'))).not.toContain('aa');
+    });
+
+    test('ignores directories left in the cache root', async () => {
+        const cache = new EncodeCache({ dir, now: () => NOW });
+        const leftover = join(dir, 'v1', 'aa');
+        await mkdir(leftover, { recursive: true });
+        await setMtime(leftover, NOW - 40 * DAY);
+
+        await cache.sweep(NOW);
+
+        expect(await readdir(join(dir, 'v1'))).toContain('aa');
     });
 
     test('runs at most once per 24 hours', async () => {

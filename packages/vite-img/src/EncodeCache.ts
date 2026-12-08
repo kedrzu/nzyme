@@ -1,12 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readdir, rename, rmdir, stat, unlink, utimes, writeFile } from 'node:fs/promises';
+import type { Stats } from 'node:fs';
+import { mkdir, readdir, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 
 /** Bumped when the cache layout or the key derivation changes; part of the directory name and of every key. */
 const FORMAT_VERSION = 1;
-/** Hex characters of the key in a file name: 64 bits, so names sharing a shard and a readable name never collide. */
+/** Hex characters of the key in a file name: 64 bits, so names sharing a readable name never collide. */
 const FILE_KEY_LENGTH = 16;
 const SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const MAX_UNUSED_MS = 30 * 24 * 60 * 60 * 1000;
@@ -36,7 +37,7 @@ export function createCacheKey({ source, options, sharpVersion }: CacheKeyParts)
 }
 
 export interface EncodeCacheOptions {
-    /** The cache root; entries live under `<dir>/v1/<key[0:2]>/`. */
+    /** The cache root; entries live flat under `<dir>/v1/`. */
     dir: string;
     /** The clock in ms, injectable for tests. */
     now?: () => number;
@@ -66,7 +67,7 @@ export class EncodeCache {
      * name (an edited source, two `hero.png` in different folders) apart, while the name keeps the files, and the
      * assets built from them, readable.
      *
-     * @param key - The `createCacheKey` of the variant; its first two characters pick the shard directory.
+     * @param key - The `createCacheKey` of the variant.
      * @param file - The readable part of the entry's file name, and its extension (without the dot).
      * @param encode - Produces the file's bytes.
      * @returns The absolute path of the file.
@@ -76,11 +77,7 @@ export class EncodeCache {
         file: { name: string; extension: string },
         encode: () => Promise<Uint8Array>,
     ): Promise<string> {
-        const path = join(
-            this.root,
-            key.slice(0, 2),
-            `${file.name}.${key.slice(0, FILE_KEY_LENGTH)}.${file.extension}`,
-        );
+        const path = join(this.root, `${file.name}.${key.slice(0, FILE_KEY_LENGTH)}.${file.extension}`);
         let pending = this.inFlight.get(path);
         if (!pending) {
             pending = this.load(path, encode).finally(() => this.inFlight.delete(path));
@@ -101,19 +98,15 @@ export class EncodeCache {
             return;
         }
 
-        for (const shard of await readDirOrEmpty(this.root)) {
-            if (shard === SWEPT_MARKER) {
+        for (const name of await readDirOrEmpty(this.root)) {
+            if (name === SWEPT_MARKER) {
                 continue;
             }
-            const shardDir = join(this.root, shard);
-            for (const file of await readDirOrEmpty(shardDir)) {
-                const path = join(shardDir, file);
-                const info = await statOrNull(path);
-                if (info && now - info.mtimeMs > MAX_UNUSED_MS) {
-                    await unlinkIfExists(path);
-                }
+            const path = join(this.root, name);
+            const info = await statOrNull(path);
+            if (info?.isFile() && now - info.mtimeMs > MAX_UNUSED_MS) {
+                await unlinkIfExists(path);
             }
-            await removeIfEmpty(shardDir);
         }
 
         await mkdir(this.root, { recursive: true });
@@ -155,7 +148,7 @@ export class EncodeCache {
     }
 }
 
-async function statOrNull(path: string): Promise<{ mtimeMs: number } | null> {
+async function statOrNull(path: string): Promise<Stats | null> {
     try {
         return await stat(path);
     } catch (error) {
@@ -182,17 +175,6 @@ async function unlinkIfExists(path: string): Promise<void> {
         await unlink(path);
     } catch (error) {
         if (!isErrorCode(error, 'ENOENT')) {
-            throw error;
-        }
-    }
-}
-
-/** Removes a directory unless something was written into it meanwhile. */
-async function removeIfEmpty(path: string): Promise<void> {
-    try {
-        await rmdir(path);
-    } catch (error) {
-        if (!isErrorCode(error, 'ENOTEMPTY') && !isErrorCode(error, 'ENOENT')) {
             throw error;
         }
     }

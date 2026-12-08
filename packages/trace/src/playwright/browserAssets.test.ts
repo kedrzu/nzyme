@@ -24,11 +24,11 @@ afterAll(async () => {
     await rm(root, { recursive: true, force: true });
 });
 
-test('a fetched file of an app public directory is an asset, also behind an image-service prefix', () => {
+test('a fetched file of an app public directory is an asset, also behind a base-URL prefix', () => {
     const assets = mapBrowserAssets({
         urls: [
             'http://localhost:3300/favicon.svg',
-            'http://localhost:3300/_ipx/w_390&f_avif/img/hero.png?v=1',
+            'http://localhost:3300/us/img/hero.png?v=1',
             'http://localhost:3300/assets/entry.js',
             'http://localhost:3300/us',
             'http://localhost:4400/favicon.svg',

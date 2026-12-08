@@ -15,8 +15,8 @@ export interface ResolveAppFileParams {
 
 /**
  * The file under the app's `dir` that a URL of the app's origin names: the longest suffix of the URL
- * path naming an existing file there, so a path a server prefixes (Nuxt Image's
- * `/_ipx/w_390&f_avif/img/hero.jpg`) still finds `img/hero.jpg`. `undefined` for another origin or
+ * path naming an existing file there, so a path behind a prefix (an app base URL's
+ * `/us/_nuxt/hero.abc123.avif`) still finds `_nuxt/hero.abc123.avif`. `undefined` for another origin or
  * when no suffix names a file.
  */
 export function resolveAppFile(params: ResolveAppFileParams): string | undefined {

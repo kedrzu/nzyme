@@ -60,6 +60,9 @@ function planSizes(sizes: string): number[] {
             }
             const smallest = Math.min(...widths);
             const largest = Math.max(...widths);
+            if (smallest <= 0) {
+                throw new Error(`the slot is ${smallest}px wide at some viewport, it must stay above 0`);
+            }
             if (smallest === largest) {
                 needed.push(...DEVICE_PIXEL_RATIOS.map(ratio => Math.round(smallest * ratio)));
             } else {

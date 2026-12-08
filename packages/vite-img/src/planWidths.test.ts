@@ -92,6 +92,9 @@ describe('planWidths', () => {
         ['(orientation: portrait) 100vw, 50vw', '(orientation: portrait) 100vw'],
         ['100vw * 2vw', '100vw * 2vw'],
         ['calc(100vw +)', 'calc(100vw +)'],
+        ['calc(100vw - 400px)', 'calc(100vw - 400px)'],
+        ['min(100vw - 400px, 600px)', 'min(100vw - 400px, 600px)'],
+        ['0', '0'],
     ])('unparseable sizes %s throws naming the entry', (sizes, entry) => {
         expect(() => planWidths(sizes, 1000)).toThrow(`Invalid sizes entry "${entry}"`);
     });

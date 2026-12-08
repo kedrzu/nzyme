@@ -1,4 +1,3 @@
-import { availableParallelism } from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
 
@@ -6,7 +5,6 @@ import { normalizePath, searchForWorkspaceRoot } from 'vite';
 import type { Plugin } from 'vite';
 
 import { assert } from '@nzyme/utils/assert.js';
-import { createSemaphore } from '@nzyme/utils/createSemaphore.js';
 import { immutable } from '@nzyme/utils/immutable.js';
 
 import { EncodeCache } from './EncodeCache.js';
@@ -49,9 +47,6 @@ interface ImgQuery {
  * @__NO_SIDE_EFFECTS__
  */
 export function imgPlugin(options: ImgPluginOptions = {}): Plugin {
-    // Each encode is multithreaded in libvips already; the limit only keeps a cold build from queueing
-    // hundreds of encodes (and their buffers) at once.
-    const semaphore = createSemaphore(availableParallelism());
     let cache: EncodeCache | undefined;
 
     return {
@@ -112,7 +107,6 @@ export function imgPlugin(options: ImgPluginOptions = {}): Plugin {
                     sizes,
                     size,
                     cache: getCache(),
-                    semaphore,
                 });
                 return generateModule(image, sizes ?? DEFAULT_SIZES);
             } catch (error) {

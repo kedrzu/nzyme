@@ -4,7 +4,6 @@ import sharp from 'sharp';
 import type { ResizeOptions, Sharp } from 'sharp';
 
 import { assertNever } from '@nzyme/utils/assertNever.js';
-import type { Semaphore } from '@nzyme/utils/createSemaphore.js';
 import { immutable } from '@nzyme/utils/immutable.js';
 
 import { createCacheKey } from './EncodeCache.js';
@@ -41,8 +40,6 @@ export interface EncodeVariantsParams {
     /** One variant of exactly this size instead of a ladder of widths. */
     size: FixedSize | undefined;
     cache: EncodeCache;
-    /** Bounds how many encodes run at once; cache hits do not take a permit. */
-    semaphore: Semaphore;
 }
 
 /** One encoded variant file. */
@@ -73,7 +70,7 @@ export interface EncodedImage {
  * @throws Error when a fixed size is larger than the source in either dimension.
  */
 export async function encodeVariants(params: EncodeVariantsParams): Promise<EncodedImage> {
-    const { source, name, sizes, size, cache, semaphore } = params;
+    const { source, name, sizes, size, cache } = params;
     const metadata = await sharp(source).metadata();
     const { width: sourceWidth, height: sourceHeight } = metadata.autoOrient;
     const fallbackFormat = metadata.hasAlpha && !(await sharp(source).stats()).isOpaque ? 'png' : 'jpeg';
@@ -102,7 +99,7 @@ export async function encodeVariants(params: EncodeVariantsParams): Promise<Enco
     const thumbnailPath = await cache.getOrCreate(
         createCacheKey({ source, options: thumbnailOptions, sharpVersion }),
         { name: `${name}-thumbnail`, extension: 'webp' },
-        () => semaphore.run(() => sharp(source).rotate().resize(thumbnailResize).webp(THUMBNAIL_ENCODING).toBuffer()),
+        () => sharp(source).rotate().resize(thumbnailResize).webp(THUMBNAIL_ENCODING).toBuffer(),
     );
     const thumbnail = `data:image/webp;base64,${(await readFile(thumbnailPath)).toString('base64')}`;
 
@@ -117,7 +114,7 @@ export async function encodeVariants(params: EncodeVariantsParams): Promise<Enco
         const path = await cache.getOrCreate(
             key,
             { name: `${name}-${variantWidth}`, extension: extension(format) },
-            () => semaphore.run(() => encode(sharp(source).rotate().resize(resize), format)),
+            () => encode(sharp(source).rotate().resize(resize), format),
         );
         return { format, width: variantWidth, path };
     }

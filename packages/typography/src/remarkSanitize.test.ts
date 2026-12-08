@@ -336,6 +336,38 @@ it('should not sanitize the visible URL of an autolink', () => {
     }
 });
 
+it('should not sanitize link text that is a written-out address', () => {
+    const ast = parseWithSanitize('Opt out at [healed.care/privacy-choices](route:privacyChoices) any time');
+
+    const paragraph = ast.children[0];
+    if (paragraph && paragraph.type === 'paragraph') {
+        const link = paragraph.children[1];
+        if (link && link.type === 'link') {
+            expect(link.children[0]).toMatchObject({ type: 'text', value: 'healed.care/privacy-choices' });
+        } else {
+            throw new Error('Expected link node');
+        }
+    } else {
+        throw new Error('Expected paragraph node');
+    }
+});
+
+it('should sanitize link text that is prose', () => {
+    const ast = parseWithSanitize('[a well-known page](https://example.com)');
+
+    const paragraph = ast.children[0];
+    if (paragraph && paragraph.type === 'paragraph') {
+        const link = paragraph.children[0];
+        if (link && link.type === 'link') {
+            expect(link.children[0]).toMatchObject({ type: 'text', value: 'a\u00a0well‑known page' });
+        } else {
+            throw new Error('Expected link node');
+        }
+    } else {
+        throw new Error('Expected paragraph node');
+    }
+});
+
 it('should handle code blocks without sanitizing their content', () => {
     const ast = parseWithSanitize('Some text here\n\n```\ncode with    spaces\n```');
 

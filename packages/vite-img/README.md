@@ -16,7 +16,7 @@ Add `@nzyme/vite-img/client` to `types` for the type of `?img` imports (an `Imag
 import { imgPlugin } from '@nzyme/vite-img';
 
 export default defineConfig({
-    plugins: [imgPlugin({ cacheDir: '.cache/nzyme-img' })],
+    plugins: [imgPlugin()],
 });
 ```
 
@@ -33,9 +33,11 @@ hero.thumbnail; // data:image/webp;base64,… about 16 px wide
 settings are part of every cache key.
 
 Every variant is a hashed Vite asset, never inlined; only the thumbnail is. Encoded variants are cached in
-`cacheDir` (default `node_modules/.cache/nzyme-img`, relative to the Vite root), which the plugin adds to
-`server.fs.allow`. Keep it out of `.git/`: Vite's default `server.fs.deny` refuses to serve anything under it.
-Entries unused for 30 days are deleted at build or dev start, at most once a day.
+`cacheDir`, which the plugin adds to `server.fs.allow`. By default that is `.cache/nzyme-img` in the main checkout
+of the Vite root's git clone, so every worktree shares one cache and an image is encoded once per machine
+(gitignore `.cache`); outside git it is `node_modules/.cache/nzyme-img` of the root. A relative `cacheDir` is
+resolved against the Vite root. Keep it out of `.git/`: Vite's default `server.fs.deny` refuses to serve anything
+under it. Entries unused for 30 days are deleted at build or dev start, at most once a day.
 
 ## Nuxt
 
@@ -47,9 +49,8 @@ export default defineNuxtConfig({
 });
 ```
 
-The module registers `imgPlugin` with its options (`quality`, `cacheDir`) and adds `@nzyme/vite-img/client` to the
-generated TypeScript config. By default it caches in `.cache/nzyme-img` of the main checkout of the git clone, so
-every worktree shares one cache; outside git the plugin's default applies. It also removes raster images from
+The module registers `imgPlugin` with its options (`quality`, `cacheDir`, the plugin's defaults otherwise) and adds
+`@nzyme/vite-img/client` to the generated TypeScript config. It also removes raster images from
 the assets of Nuxt's client manifest: Nuxt would otherwise render a `<link rel="prefetch">` for every width and
 format of each image a page imports, while the browser must pick one variant from the `srcset` itself.
 

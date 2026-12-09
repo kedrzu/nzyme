@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -229,7 +230,35 @@ describe('imgPlugin config', () => {
         expect(config.server.fs.allow).not.toContain(searchForWorkspaceRoot(root));
     });
 
-    test('caches under node_modules/.cache/nzyme-img of the root by default', async () => {
+    test('caches in the main checkout of the git clone by default, from a worktree too', async () => {
+        const repos = await realpath(await mkdtemp(join(tmpdir(), 'nzyme-img-git-')));
+        try {
+            const main = join(repos, 'main');
+            const worktree = join(repos, 'worktree');
+            git(repos, 'init', '--quiet', main);
+            git(
+                main,
+                '-c',
+                'user.name=test',
+                '-c',
+                'user.email=test@test',
+                'commit',
+                '--quiet',
+                '--allow-empty',
+                '-m',
+                'init',
+            );
+            git(main, 'worktree', 'add', '--quiet', '--detach', worktree);
+
+            const config = await resolveConfig({ root: worktree, configFile: false, plugins: [imgPlugin()] }, 'serve');
+
+            expect(config.server.fs.allow).toContain(join(main, '.cache/nzyme-img'));
+        } finally {
+            await rm(repos, { recursive: true, force: true });
+        }
+    });
+
+    test('caches under node_modules/.cache/nzyme-img of the root outside git', async () => {
         const config = await resolveConfig({ root, configFile: false, plugins: [imgPlugin()] }, 'serve');
 
         expect(config.server.fs.allow).toContain(join(root, 'node_modules/.cache/nzyme-img'));
@@ -376,4 +405,8 @@ async function listCache(dir: string): Promise<string[]> {
         }
     }
     return entries.toSorted();
+}
+
+function git(cwd: string, ...args: string[]) {
+    execFileSync('git', args, { cwd, stdio: 'ignore' });
 }

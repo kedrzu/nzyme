@@ -10,12 +10,15 @@ import { immutable } from '@nzyme/utils/immutable.js';
 import { EncodeCache } from './EncodeCache.js';
 import { encodeVariants, resolveEncodings } from './encodeVariants.js';
 import type { Aspect, EncodedImage, FixedSize, ImgQuality, VariantFormat } from './encodeVariants.js';
+import { getSharedCacheDir } from './getSharedCacheDir.js';
 
 /** Options of {@link imgPlugin}. */
 export interface ImgPluginOptions {
     /**
-     * Where encoded variants are cached, resolved against the Vite root; `node_modules/.cache/nzyme-img` by
-     * default. Never under `.git/`: Vite's default `server.fs.deny` would refuse to serve it in dev.
+     * Where encoded variants are cached, resolved against the Vite root. By default `.cache/nzyme-img` in the main
+     * checkout of the root's git clone, shared by every worktree (`getSharedCacheDir`), and
+     * `node_modules/.cache/nzyme-img` of the root outside git. Never under `.git/`: Vite's default `server.fs.deny`
+     * would refuse to serve it in dev.
      */
     cacheDir?: string;
     /** The encode quality per format, over the defaults (AVIF 50, WebP 75, JPEG 80). */
@@ -130,7 +133,10 @@ export function imgPlugin(options: ImgPluginOptions = {}): Plugin {
     };
 
     function resolveCacheDir(root: string): string {
-        return resolve(root, options.cacheDir ?? 'node_modules/.cache/nzyme-img');
+        if (options.cacheDir) {
+            return resolve(root, options.cacheDir);
+        }
+        return getSharedCacheDir(root) ?? resolve(root, 'node_modules/.cache/nzyme-img');
     }
 
     function getCache(): EncodeCache {

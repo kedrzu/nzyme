@@ -28,6 +28,14 @@ test('a worktree and a subdirectory of the main checkout share the main checkout
     expect(getSharedCacheDir(join(dir, 'main'))).toBe(expected);
 });
 
+test('a submodule shares its superproject cache, not one under the superproject .git directory', () => {
+    const superproject = join(dir, 'super');
+    git(dir, 'init', '--quiet', superproject);
+    git(superproject, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', join(dir, 'main'), 'sub');
+
+    expect(getSharedCacheDir(join(superproject, 'sub'))).toBe(join(superproject, '.cache', 'nzyme-img'));
+});
+
 test('outside a git repository there is no shared cache', () => {
     expect(getSharedCacheDir(dir)).toBeUndefined();
 });

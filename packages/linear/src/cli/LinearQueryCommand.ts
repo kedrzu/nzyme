@@ -1,11 +1,12 @@
 import { Option } from '@nzyme/cli-core';
 import { Command } from '@nzyme/cli-core/Command.js';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
+import { PASEO_AGENT_ID, PASEO_CLI } from '@nzyme/cli-core/env.js';
 import { readAgentSignature } from '@nzyme/node-utils/readAgentSignature.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 
 import { LinearSignInRequiredError } from '../auth/LinearSignInRequiredError.js';
-import { CLAUDECODE, PASEO_AGENT_ID, PASEO_CLI } from '../env.js';
+import { CLAUDECODE } from '../env.js';
 import { appendAgentMarker } from '../utils/appendAgentMarker.js';
 import type { AppendAgentMarkerResult } from '../utils/appendAgentMarker.js';
 import { getCommandPaths } from '../utils/getCommandPaths.js';

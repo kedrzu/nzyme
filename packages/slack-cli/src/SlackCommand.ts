@@ -1,12 +1,12 @@
 import type { WebClient } from '@slack/web-api';
 
 import { Command } from '@nzyme/cli-core/Command.js';
+import { PASEO_AGENT_ID, PASEO_CLI } from '@nzyme/cli-core/env.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
 import { readAgentSignature } from '@nzyme/node-utils/readAgentSignature.js';
 
 import { createSlackClient } from './createSlackClient.js';
 import type { SlackAuthShape } from './defineSlackAuth.js';
-import { PASEO_AGENT_ID, PASEO_CLI } from './env.js';
 import { resolveSlackFailure } from './slackExitCodes.js';
 import type { SlackExitCode } from './slackExitCodes.js';
 

@@ -22,8 +22,8 @@ export interface PostSlackMessageParams {
      *  its own channel, so a second, possibly contradicting destination is not accepted. */
     target: string | undefined;
     body: string;
-    /** The agent's signature (`readAgentSignature`). */
-    signature: string;
+    /** The agent's signature (`readAgentSignature`); none when the message is not signed. */
+    signature: string | undefined;
     /** A permalink into an existing thread, from `--thread`. Posting becomes a reply there instead
      *  of a new top-level message. */
     thread: string | undefined;

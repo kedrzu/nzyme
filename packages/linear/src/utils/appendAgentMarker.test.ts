@@ -157,6 +157,59 @@ test('an issue created without a description gets the signature alone, with no r
     expect(boundVariable.variables).toEqual({ d: marker });
 });
 
+test('a project is signed in its content, never in its short description; created without content, it gets the line alone', async () => {
+    const created = await mark('mutation($p: ProjectCreateInput!) { projectCreate(input: $p) { success } }', {
+        p: { name: 'P', description: 'Short', content: 'Plan.' },
+    });
+    const createdBare = await mark(
+        'mutation { projectCreate(input: { name: "P", description: "Short" }) { success } }',
+    );
+    const updated = await mark('mutation { projectUpdate(id: "p", input: { content: "New plan." }) { success } }');
+
+    expect(created.variables).toEqual({ p: { name: 'P', description: 'Short', content: `Plan.${LINE}` } });
+    expect(createdBare.query).toBe(
+        print(
+            parse(
+                `mutation { projectCreate(input: { name: "P", description: "Short", content: ${JSON.stringify(SIGNATURE)} }) { success } }`,
+            ),
+        ),
+    );
+    expect(updated.query).toBe(
+        print(
+            parse(
+                `mutation { projectUpdate(id: "p", input: { content: ${JSON.stringify(`New plan.${LINE}`)} }) { success } }`,
+            ),
+        ),
+    );
+});
+
+test('a project update without content is left alone, with no lookup', async () => {
+    const query = 'mutation { projectUpdate(id: "p", input: { description: "Short", state: "started" }) { success } }';
+    const resolveSignature = mock(() => Promise.resolve(SIGNATURE));
+
+    const result = await appendAgentMarker({ query, variables: undefined, resolveSignature });
+
+    expect(result).toEqual({ query, variables: undefined });
+    expect(resolveSignature).not.toHaveBeenCalled();
+});
+
+test('a provider that signs nothing leaves the request as it was', async () => {
+    const query = 'mutation($b: String!) { commentCreate(input: { issueId: "X-1", body: $b }) { success } }';
+    const issue = 'mutation { issueCreate(input: { teamId: "t", title: "T" }) { success } }';
+
+    for (const [document, variables] of [
+        [query, { b: 'Hi' }],
+        [issue, undefined],
+    ] as const) {
+        const result = await appendAgentMarker({
+            query: document,
+            variables,
+            resolveSignature: () => Promise.resolve(undefined),
+        });
+        expect(result).toEqual({ query: document, variables });
+    }
+});
+
 function mark(query: string, variables?: Record<string, unknown>) {
     return appendAgentMarker({ query, variables, resolveSignature: () => Promise.resolve(SIGNATURE) });
 }

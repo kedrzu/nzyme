@@ -1,9 +1,8 @@
 import type { WebClient } from '@slack/web-api';
 
 import { Command } from '@nzyme/cli-core/Command.js';
-import { PASEO_AGENT_ID, PASEO_CLI } from '@nzyme/cli-core/env.js';
+import type { ReadAgentSignatureCommandShape } from '@nzyme/cli-core/ReadAgentSignatureCommand.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
-import { readAgentSignature } from '@nzyme/node-utils/readAgentSignature.js';
 
 import { createSlackClient } from './createSlackClient.js';
 import type { SlackAuthShape } from './defineSlackAuth.js';
@@ -47,12 +46,12 @@ export abstract class SlackCommand extends Command {
         return createSlackClient(this.container.resolve(this.slackAuth));
     }
 
-    /** The signature every message the agent writes carries, naming its model when Paseo knows it. */
-    protected readAgentSignature(): Promise<string> {
-        return readAgentSignature({
-            agentId: this.container.resolve(PASEO_AGENT_ID),
-            paseoCli: this.container.resolve(PASEO_CLI),
-        });
+    /** The product's signature provider, for the commands that write; unset, nothing is signed. */
+    protected readonly signature: Injectable<ReadAgentSignatureCommandShape> | undefined = undefined;
+
+    /** The signature the message being written carries, or `undefined` when it is not signed. */
+    protected async readSignature(): Promise<string | undefined> {
+        return this.signature ? await this.container.resolve(this.signature)() : undefined;
     }
 
     /**

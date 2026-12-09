@@ -1,6 +1,7 @@
 import { WebAPIPlatformError } from '@slack/web-api';
 import { beforeEach, expect, test } from 'bun:test';
 
+import { defineCommand } from '@nzyme/ioc/Command.js';
 import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 
 import type { RunSlackCommandOptions } from './__fixtures__/slackTestCli.js';
@@ -11,8 +12,14 @@ const SESSION = defineSecret('OPENSPACE_SLACK_SESSION');
 const SIGN_IN_COMMAND = 'openspace chat auth';
 const CHANNEL_ID = 'C0ANMLVNB4P';
 const TASK = { id: 'OPS-12', url: 'https://tracker.example.com/OPS-12' };
-// The test container sets no PASEO_AGENT_ID, so the model is unknown.
-const SIGNATURE = '🤖 Written by an AI agent';
+const SIGNATURE = '🤖 Written by Claude Opus 5.5';
+/** The product's signature provider: an agent runs the CLI. */
+const AgentSignature = defineCommand({ name: 'AgentSignature', setup: () => () => Promise.resolve(SIGNATURE) });
+/** The product's signature provider: a person runs the CLI. */
+const PersonSignature = defineCommand({
+    name: 'PersonSignature',
+    setup: () => () => Promise.resolve<string | undefined>(undefined),
+});
 
 beforeEach(resetFakeSlack);
 
@@ -75,6 +82,7 @@ test('send marks the message as the agent’s in its text and its footer, and li
         args: ['chat', 'send', CHANNEL_ID],
         stdin: 'Is the release ready?',
         taskLink: () => Promise.resolve(TASK),
+        signature: AgentSignature,
     });
 
     expect(result.exitCode).toBe(SLACK_EXIT_CODE.SUCCESS);
@@ -94,13 +102,31 @@ test.each([
     ['no task callback is configured', undefined],
     ['the callback finds no task', () => Promise.resolve(undefined)],
 ])('send links no task when %s', async (_case, taskLink: RunSlackCommandOptions['taskLink']) => {
-    const result = await openspace({ args: ['chat', 'send', CHANNEL_ID], stdin: 'Is the release ready?', taskLink });
+    const result = await openspace({
+        args: ['chat', 'send', CHANNEL_ID],
+        stdin: 'Is the release ready?',
+        taskLink,
+        signature: AgentSignature,
+    });
 
     expect(result.exitCode).toBe(SLACK_EXIT_CODE.SUCCESS);
     expect(fakeSlack.posted).toHaveLength(1);
     expect(fakeSlack.posted[0]?.blocks?.at(-1)).toEqual(
         footer(`${SIGNATURE} · Reply in this thread, that is the only place the agent reads.`),
     );
+});
+
+test.each([
+    ['no signature provider is configured', undefined],
+    ['the provider signs nothing', PersonSignature],
+])('send signs nothing when %s', async (_case, signature: RunSlackCommandOptions['signature']) => {
+    const result = await openspace({ args: ['chat', 'send', CHANNEL_ID], stdin: 'Is the release ready?', signature });
+
+    expect(result.exitCode).toBe(SLACK_EXIT_CODE.SUCCESS);
+    expect(fakeSlack.posted).toHaveLength(1);
+    const [posted] = fakeSlack.posted;
+    expect(posted?.text).toBe('Is the release ready?');
+    expect(posted?.blocks?.at(-1)).toEqual(footer('Reply in this thread, that is the only place the agent reads.'));
 });
 
 test.each(['@channel', '@here', '@everyone'])('send refuses a body mentioning %s and posts nothing', async mention => {

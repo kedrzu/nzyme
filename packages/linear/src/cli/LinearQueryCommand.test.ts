@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 
 import type { CommandContext } from '@nzyme/cli-core/Command.js';
+import { ReadAgentSignatureCommand } from '@nzyme/cli-core/ReadAgentSignatureCommand.js';
 import { createContainer } from '@nzyme/ioc/Container.js';
 import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
 import { defineService } from '@nzyme/ioc/Service.js';
@@ -229,18 +230,38 @@ test('with auth and no sign-in stored it exits 1 with the one sign-in line on st
     expect(requests).toHaveLength(0);
 });
 
-/** The environment of a Paseo-run Claude Code agent. */
+/** The environment of an agent Paseo runs. */
 function agentEnv(): Record<string, string> {
-    return { CLAUDECODE: '1', PASEO_AGENT_ID: 'agent-1', PASEO_CLI: fakePaseo };
+    return { PASEO_AGENT_ID: 'agent-1', PASEO_CLI: fakePaseo };
 }
+
+/** A product that signs its agents' writes. */
+const SIGNED: LinearApiCommandsOptions = {
+    prefix: 'linear',
+    linear: { apiToken: FAKE_TOKEN },
+    signature: ReadAgentSignatureCommand,
+};
 
 const COMMENT_MUTATION = 'mutation($b: String!) { commentCreate(input: { issueId: "X-1", body: $b }) { success } }';
 
 test('run by a person, a mutation is sent exactly as given', async () => {
     const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
 
-    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', undefined, {
+    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', SIGNED, {
         PASEO_CLI: fakePaseo,
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toEqual({ query: COMMENT_MUTATION, variables: { b: 'Hi' } });
+});
+
+test('without a signature provider, even an agent’s mutation is sent exactly as given', async () => {
+    const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
+
+    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', undefined, {
+        ...agentEnv(),
+        CLAUDECODE: '1',
     });
 
     expect(result.exitCode).toBe(0);
@@ -252,7 +273,7 @@ test('run by an agent, a query is sent unchanged with no extra request', async (
     const requests = stubFetch(Response.json({ data: { issue: { description: 'D' } } }));
     const query = 'query($id: String!) { issue(id: $id) { description } }';
 
-    const result = await runQuery([query, '--vars', '{"id":"X-1"}'], '', undefined, agentEnv());
+    const result = await runQuery([query, '--vars', '{"id":"X-1"}'], '', SIGNED, agentEnv());
 
     expect(result.exitCode).toBe(0);
     expect(requests).toHaveLength(1);
@@ -262,7 +283,7 @@ test('run by an agent, a query is sent unchanged with no extra request', async (
 test('run by an agent, a comment ends with a rule and the model signature, with no extra request', async () => {
     const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
 
-    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', undefined, agentEnv());
+    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', SIGNED, agentEnv());
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toBe(`${JSON.stringify({ commentCreate: { success: true } })}\n`);
@@ -274,11 +295,11 @@ test('run by an agent, a comment ends with a rule and the model signature, with 
     });
 });
 
-test('a Paseo agent that is not Claude Code (Codex) is an agent too', async () => {
+test('an issue an agent creates without a description is signed too', async () => {
     const requests = stubFetch(Response.json({ data: { issueCreate: { success: true } } }));
     const query = 'mutation { issueCreate(input: { teamId: "t", title: "T" }) { success } }';
 
-    const result = await runQuery([query], '', undefined, { PASEO_AGENT_ID: 'agent-1', PASEO_CLI: fakePaseo });
+    const result = await runQuery([query], '', SIGNED, agentEnv());
 
     expect(result.exitCode).toBe(0);
     expect(requests[0]?.body).toEqual({
@@ -299,7 +320,7 @@ test('run by an agent with no Paseo or a failing one, the write still goes out, 
     for (const env of envs) {
         const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
 
-        const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', undefined, env);
+        const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', SIGNED, env);
 
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toBe(`${JSON.stringify({ commentCreate: { success: true } })}\n`);

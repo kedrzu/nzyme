@@ -516,6 +516,9 @@
     "packages/node-utils": {
       "name": "@nzyme/node-utils",
       "version": "0.20.0",
+      "dependencies": {
+        "@nzyme/utils": "workspace:*",
+      },
       "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",
         "@types/bun": "^1.4.5",

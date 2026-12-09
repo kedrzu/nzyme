@@ -29,7 +29,7 @@ describe('buildSlackFooter', () => {
     test('an opening message with no task omits the task segment, not a blank one', () => {
         const block = buildSlackFooter({ signature: SIGNATURE, isReply: false, taskLink: undefined });
 
-        expect(block.elements).toEqual([
+        expect(block?.elements).toEqual([
             {
                 type: 'mrkdwn',
                 text: `${SIGNATURE} · Reply in this thread, that is the only place the agent reads.`,
@@ -46,6 +46,16 @@ describe('buildSlackFooter', () => {
             taskLink: { id: 'SIG-519', url: 'https://linear.app/healed/issue/SIG-519' },
         });
 
-        expect(block.elements).toEqual([{ type: 'mrkdwn', text: SIGNATURE }]);
+        expect(block?.elements).toEqual([{ type: 'mrkdwn', text: SIGNATURE }]);
+    });
+
+    test('an unsigned opening message keeps the reply instruction, and an unsigned reply has no footer', () => {
+        const opening = buildSlackFooter({ signature: undefined, isReply: false, taskLink: undefined });
+        const reply = buildSlackFooter({ signature: undefined, isReply: true, taskLink: undefined });
+
+        expect(opening?.elements).toEqual([
+            { type: 'mrkdwn', text: 'Reply in this thread, that is the only place the agent reads.' },
+        ]);
+        expect(reply).toBeUndefined();
     });
 });

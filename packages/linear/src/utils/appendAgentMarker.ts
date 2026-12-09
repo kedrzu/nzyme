@@ -17,10 +17,10 @@ export interface AppendAgentMarkerParams {
     query: string;
     variables: Record<string, unknown> | undefined;
     /**
-     * Builds the signature line (`readAgentSignature`). Called only when some text needs marking, so a
-     * query or a mutation with no text costs no lookup.
+     * Builds the signature line (`readAgentSignature`), or `undefined` to leave the text alone. Called
+     * only when some text needs marking, so a query or a mutation with no text costs no lookup.
      */
-    resolveSignature: () => Promise<string>;
+    resolveSignature: () => Promise<string | undefined>;
 }
 
 /** The request to send: the inputs themselves when nothing was marked. */
@@ -51,10 +51,11 @@ interface TextField {
 /**
  * Appends the agent's signature line, after a Markdown horizontal rule, to every text a mutation
  * writes to Linear — `body` of `commentCreate`/`commentUpdate`, `description` of
- * `issueCreate`/`issueUpdate` (aliased or not) — whether the text is a literal in the document or
- * comes from the variables. An `issueCreate` with no description gets the signature line alone as its
- * description, so an issue an agent created always says so; an `issueUpdate` without one writes no
- * text and is left alone. Text that already ends with a signature (its last non-empty line starts
+ * `issueCreate`/`issueUpdate`, `content` of `projectCreate`/`projectUpdate` (aliased or not) — whether
+ * the text is a literal in the document or comes from the variables. An `issueCreate` or
+ * `projectCreate` with no text gets the signature line alone as its text, so an issue or a project an
+ * agent created always says so; an update without one writes no text and is left alone. A project's
+ * short `description` is never signed: `content` is its body. Text that already ends with a signature (its last non-empty line starts
  * with `AGENT_SIGNATURE_PREFIX`) is left as is, so re-sending an update never stacks signatures; a
  * signature quoted mid-text does not count. A text taken from a variable's default value in the
  * document is left alone too, since writing the variable would replace that default. Queries and a
@@ -78,6 +79,9 @@ export async function appendAgentMarker(params: AppendAgentMarkerParams): Promis
     }
 
     const line = await params.resolveSignature();
+    if (line == null) {
+        return unchanged;
+    }
     const literals = new Set<ObjectFieldNode>();
     const missingFields = new Map<ObjectValueNode, string>();
     const markedVariables = variables ? structuredClone(variables) : undefined;
@@ -229,6 +233,10 @@ function getTextField(mutation: string): TextField | undefined {
             return { name: 'description', whenAbsent: true };
         case 'issueUpdate':
             return { name: 'description', whenAbsent: false };
+        case 'projectCreate':
+            return { name: 'content', whenAbsent: true };
+        case 'projectUpdate':
+            return { name: 'content', whenAbsent: false };
         default:
             return undefined;
     }

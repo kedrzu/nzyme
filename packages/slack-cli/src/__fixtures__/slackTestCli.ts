@@ -106,6 +106,7 @@ export interface RunSlackCommandOptions {
     binaryName?: string;
     prefix?: string;
     taskLink?: SlackCommandsOptions['taskLink'];
+    signature?: SlackCommandsOptions['signature'];
     /** What the command reads from its piped stdin; empty by default. */
     stdin?: string;
 }
@@ -140,7 +141,12 @@ export async function runSlackCommand(options: RunSlackCommandOptions): Promise<
 
     // Plain help whatever the environment says: CI sets FORCE_COLOR.
     const cli = new Cli<CommandContext>({ binaryName: options.binaryName ?? 'healed', enableColors: false });
-    for (const command of defineSlackCommands({ prefix: options.prefix, auth, taskLink: options.taskLink })) {
+    for (const command of defineSlackCommands({
+        prefix: options.prefix,
+        auth,
+        taskLink: options.taskLink,
+        signature: options.signature,
+    })) {
         cli.register(command);
     }
 

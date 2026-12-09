@@ -1,4 +1,5 @@
 export * from './createPkcePair.js';
+export * from './findLastJsonLine.js';
 export * from './isDebugging.js';
 export * from './listenForOAuthCallback.js';
 export * from './openInBrowser.js';

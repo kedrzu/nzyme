@@ -23,6 +23,7 @@ export function defineSlackCommands(options: SlackCommandsOptions): CommandClass
         prefix: options.prefix ?? 'slack',
         auth: options.auth,
         taskLink: options.taskLink,
+        signature: options.signature,
     };
 
     return [

@@ -109,4 +109,14 @@ describe('buildSlackMessage', () => {
 
         expect(message).not.toHaveProperty('link_names');
     });
+
+    test('an unsigned message is the body alone in its text, and an unsigned reply has no footer', () => {
+        const opening = buildSlackMessage({ body: 'hi', signature: undefined, isReply: false, taskLink: undefined });
+        const reply = buildSlackMessage({ body: 'hi', signature: undefined, isReply: true, taskLink: undefined });
+
+        expect(opening.text).toBe('hi');
+        expect(opening.blocks).toHaveLength(3);
+        expect(reply.text).toBe('hi');
+        expect(reply.blocks).toHaveLength(1);
+    });
 });

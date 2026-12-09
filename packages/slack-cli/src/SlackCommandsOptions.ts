@@ -1,3 +1,4 @@
+import type { ReadAgentSignatureCommandShape } from '@nzyme/cli-core/ReadAgentSignatureCommand.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
 
 import type { SlackAuthShape } from './defineSlackAuth.js';
@@ -23,6 +24,13 @@ export interface SlackCommandsOptions {
      * `edit` link it from the footer of a thread's opening message. Unset, no footer links a task.
      */
     taskLink?: () => Promise<SlackTaskLink | undefined>;
+    /**
+     * The line `send` and `edit` put at the start of a message's text and in its footer
+     * (`ReadAgentSignatureCommand` signs an agent's messages); `undefined` from it leaves the message
+     * unsigned. Unset, nothing is signed and no lookup runs — and `wait` without `--after`, which finds
+     * the agent's own last message by its signature, baselines on the thread's opening message.
+     */
+    signature?: Injectable<ReadAgentSignatureCommandShape>;
 }
 
 /** What every Slack command is defined with. */
@@ -31,4 +39,5 @@ export interface SlackCommandParams {
     prefix: string;
     auth: Injectable<SlackAuthShape>;
     taskLink?: () => Promise<SlackTaskLink | undefined>;
+    signature?: Injectable<ReadAgentSignatureCommandShape>;
 }

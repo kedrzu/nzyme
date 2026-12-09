@@ -3,8 +3,8 @@
 Slack commands for agents, acting as the developer through their own user token: read and search
 conversations, look up channels and people, and send, edit and wait for replies as a marked agent. An
 agent calls a CLI command, so no tool schema sits in its context in every session. Every message the
-agent writes carries a signature naming the model that wrote it (`🤖 Written by Claude Opus 5.5`); `@channel`, `@here` and `@everyone` are
-refused.
+agent writes can carry a signature naming the model that wrote it (`🤖 Written by Claude Opus 5.5`), when
+the product passes a `signature` provider; `@channel`, `@here` and `@everyone` are refused.
 
 Why the package is built this way: `docs/decisions/slack-cli-with-auth-defined-once.md`.
 
@@ -39,6 +39,7 @@ export const SlackAuth = defineSlackAuth({
 ```ts
 // packages/cli/src/cli.ts
 import { execute } from '@nzyme/cli-core/execute.js';
+import { ReadAgentSignatureCommand } from '@nzyme/cli-core/ReadAgentSignatureCommand.js';
 import { defineSlackCommands } from '@nzyme/slack-cli/defineSlackCommands.js';
 
 import { SlackAuth } from '@acme/secrets/SlackAuth.js';
@@ -50,6 +51,7 @@ await execute({
         ...defineSlackCommands({
             auth: SlackAuth,
             taskLink: async () => ({ id: 'ACME-12', url: 'https://linear.app/acme/issue/ACME-12' }),
+            signature: ReadAgentSignatureCommand,
         }),
     ],
 });
@@ -85,6 +87,7 @@ command can resolve it from the root container; a dependency it resolves cannot 
 |`auth`|required|The unit `defineSlackAuth` returned|
 |`prefix`|`slack`|The command path prefix, space-separated|
 |`taskLink`|none|Resolves the task the work belongs to (`{ id, url }`), or `undefined`; the footer of a thread's opening message links it|
+|`signature`|none|Resolves the line a message is signed with, or `undefined` for none; `ReadAgentSignatureCommand` (`@nzyme/cli-core`) signs whatever Codex, Claude Code or Paseo agent runs the CLI and nothing a person runs. Unset, nothing is signed, and `wait` without `--after` baselines on the thread's opening message, as it finds the agent's own messages by their signature|
 
 ## The Slack app
 

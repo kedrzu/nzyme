@@ -84,6 +84,7 @@ export function defineSlackSendCommand(params: SlackCommandParams): CommandClass
         });
 
         protected readonly slackAuth = params.auth;
+        protected override readonly signature = params.signature;
 
         protected async runSlack(): Promise<SlackExitCode> {
             // Exactly one destination. Accepting both would silently discard one of them, and the
@@ -101,7 +102,7 @@ export function defineSlackSendCommand(params: SlackCommandParams): CommandClass
             const body = await readStdinBody(this.context.stdin);
 
             const client = await this.createClient();
-            const [taskLink, signature] = await Promise.all([params.taskLink?.(), this.readAgentSignature()]);
+            const [taskLink, signature] = await Promise.all([params.taskLink?.(), this.readSignature()]);
             const result = await postSlackMessage({
                 client,
                 target: this.target,

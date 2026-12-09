@@ -410,3 +410,27 @@ it('should handle inline code without sanitizing its content', () => {
         throw new Error('Expected paragraph node');
     }
 });
+
+it('should not sanitize a bare address or code outside a link', () => {
+    const ast = parseWithSanitize(
+        'Lab portal:\nhttps://lab-portal.example.com/result_2345-7\n\njan_kowalski@clinic-mail.com\n\nCode **2345-7**',
+    );
+
+    const [portal, email, code] = ast.children;
+    expect(portal).toMatchObject({
+        type: 'paragraph',
+        children: [
+            { type: 'text' },
+            { type: 'break' },
+            { type: 'text', value: 'https://lab-portal.example.com/result_2345-7' },
+        ],
+    });
+    expect(email).toMatchObject({
+        type: 'paragraph',
+        children: [{ type: 'text', value: 'jan_kowalski@clinic-mail.com' }],
+    });
+    expect(code).toMatchObject({
+        type: 'paragraph',
+        children: [{ type: 'text' }, { type: 'strong', children: [{ type: 'text', value: '2345-7' }] }],
+    });
+});

@@ -5,13 +5,10 @@ import { visit } from 'unist-util-visit';
 
 import { sanitizeText } from './sanitizeText.js';
 
-const whitespaceRegex = /\s/u;
-
 /**
  * A unified plugin that postprocesses the markdown AST by:
  * - Converting newlines to break nodes
- * - Sanitizing text content, except link text without whitespace: an address — an autolink's URL or
- *   e-mail, or a written-out one like `[example.com/privacy-choices](…)` — that must stay copyable
+ * - Sanitizing text content with `sanitizeText`, which leaves addresses and codes copyable
  * - Unwrapping redundant paragraphs
  */
 export const remarkSanitize: Plugin<[], Root> = () => {
@@ -22,13 +19,9 @@ export const remarkSanitize: Plugin<[], Root> = () => {
         }
 
         // Visit all nodes including the root's children
-        visit(tree, (node, _index, parent) => {
+        visit(tree, node => {
             // Sanitize text content
             if (node.type === 'text') {
-                if (parent?.type === 'link' && !whitespaceRegex.test(node.value)) {
-                    return;
-                }
-
                 node.value = sanitizeText(node.value);
             }
             // Unwrap redundant paragraphs only in list items

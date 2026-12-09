@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import sharp from 'sharp';
 import { build, createServer, resolveConfig, searchForWorkspaceRoot } from 'vite';
 
+import type { ImgQuality } from './encodeVariants.js';
 import type { ImageAsset } from './ImageAsset.js';
 import { imgPlugin } from './imgPlugin.js';
 import { planWidths } from './planWidths.js';
@@ -18,7 +19,8 @@ import photo from './photo.jpg?sizes=${SIZES}&img';
 import alpha from './alpha.png?img';
 import opaque from './opaque.png?img';
 import cover from './photo.jpg?size=300x100&img';
-export { photo, alpha, opaque, cover };
+import square from './photo.jpg?sizes=200px&aspect=1:1&img';
+export { photo, alpha, opaque, cover, square };
 `;
 const BUILD_TIMEOUT = 120_000;
 
@@ -27,10 +29,17 @@ interface Images {
     alpha: ImageAsset;
     opaque: ImageAsset;
     cover: ImageAsset;
+    square: ImageAsset;
 }
 
-const IMAGE_NAMES = ['photo', 'alpha', 'opaque', 'cover'] as const;
-const SOURCES = { photo: 'photo.jpg', alpha: 'alpha.png', opaque: 'opaque.png', cover: 'photo.jpg' } as const;
+const IMAGE_NAMES = ['photo', 'alpha', 'opaque', 'cover', 'square'] as const;
+const SOURCES = {
+    photo: 'photo.jpg',
+    alpha: 'alpha.png',
+    opaque: 'opaque.png',
+    cover: 'photo.jpg',
+    square: 'photo.jpg',
+} as const;
 
 interface SrcsetEntry {
     url: string;
@@ -148,11 +157,44 @@ describe('imgPlugin build', () => {
         BUILD_TIMEOUT,
     );
 
+    test(
+        'a quality option re-encodes only the formats it names',
+        async () => {
+            const rebuilt = await buildProject({ cacheDir, outDir: 'quality', quality: { avif: 30 } });
+
+            const [avif, webp] = rebuilt.photo.sources;
+            expect(avif?.srcset).not.toBe(client.photo.sources[0]?.srcset);
+            expect(webp?.srcset).toBe(client.photo.sources[1]?.srcset);
+            expect(rebuilt.photo.fallback).toEqual(client.photo.fallback);
+            const smaller = await readFile(join(root, 'dist/quality', parseSrcset(avif?.srcset ?? '')[0]?.url ?? ''));
+            const original = await readFile(
+                join(root, 'dist/client', parseSrcset(client.photo.sources[0]?.srcset ?? '')[0]?.url ?? ''),
+            );
+            expect(smaller.length).toBeLessThan(original.length);
+        },
+        BUILD_TIMEOUT,
+    );
+
+    test('an aspect crops the source about the centre before every variant and the thumbnail', async () => {
+        const { square } = client;
+        expect([square.width, square.height]).toEqual([600, 600]);
+        for (const { srcset } of [...square.sources, square.fallback]) {
+            for (const { url, width } of parseSrcset(srcset)) {
+                const metadata = await sharp(await readFile(join(root, 'dist/client', url))).metadata();
+                expect([metadata.width, metadata.height]).toEqual([width, width]);
+            }
+        }
+        const thumbnail = await sharp(Buffer.from(square.thumbnail.split(',')[1] ?? '', 'base64')).metadata();
+        expect(thumbnail.width).toBe(thumbnail.height);
+    });
+
     test.each([
         ['photo.jpg?width=100&img', 'Unknown query parameter "width"'],
         ['photo.jpg?size=100&img', 'Invalid "size=100"'],
         ['photo.jpg?size=100x100&sizes=50vw&img', 'has both "sizes" and "size"'],
         ['photo.jpg?size=1600x100&img', 'Fixed size 1600x100 is larger than the 800x600 source'],
+        ['photo.jpg?aspect=4x5&img', 'Invalid "aspect=4x5"'],
+        ['photo.jpg?size=100x100&aspect=1:1&img', 'has both "aspect" and "size"'],
     ])('rejects %s', async (specifier, message) => {
         await writeFile(join(root, 'invalid.js'), `export { default } from './${specifier}';`);
 
@@ -285,16 +327,22 @@ interface BuildProjectParams {
     cacheDir: string;
     outDir: string;
     ssr?: boolean;
+    quality?: ImgQuality;
 }
 
 /** Builds `main.js` and imports the result; each build needs its own `outDir`, as imports are cached by path. */
-async function buildProject({ cacheDir: projectCacheDir, outDir, ssr = false }: BuildProjectParams): Promise<Images> {
+async function buildProject({
+    cacheDir: projectCacheDir,
+    outDir,
+    ssr = false,
+    quality,
+}: BuildProjectParams): Promise<Images> {
     const out = join(root, 'dist', outDir);
     await build({
         root,
         configFile: false,
         logLevel: 'silent',
-        plugins: [imgPlugin({ cacheDir: projectCacheDir })],
+        plugins: [imgPlugin({ cacheDir: projectCacheDir, quality })],
         build: {
             outDir: out,
             emptyOutDir: true,

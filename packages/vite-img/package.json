@@ -26,6 +26,11 @@
         "./client": {
             "types": "./client.d.ts"
         },
+        "./nuxt": {
+            "types": "./dist/nuxt.d.ts",
+            "source": "./src/nuxt.ts",
+            "default": "./dist/nuxt.js"
+        },
         "./*.js": {
             "types": "./dist/*.d.ts",
             "source": "./src/*.ts",
@@ -51,6 +56,7 @@
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "@vitejs/plugin-vue": "^6.0.10",
         "@vitest/browser-playwright": "^4.1.12",
+        "nuxt": "^4.4.8",
         "oxfmt": "0.82.0",
         "playwright": "^1.64.1",
         "sharp": "^0.35.6",
@@ -60,11 +66,15 @@
         "vue": "^3.5.44"
     },
     "peerDependencies": {
+        "nuxt": "^4.4.8",
         "sharp": "^0.35.6",
         "vite": "^7.3.6",
         "vue": "^3.5.44"
     },
     "peerDependenciesMeta": {
+        "nuxt": {
+            "optional": true
+        },
         "vue": {
             "optional": true
         }

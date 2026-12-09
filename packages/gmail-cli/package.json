@@ -33,7 +33,9 @@
         "@joplin/turndown-plugin-gfm": "^1.0.68",
         "@nzyme/cli-core": "workspace:*",
         "@nzyme/google-auth": "workspace:*",
+        "@nzyme/ioc": "workspace:*",
         "@nzyme/node-utils": "workspace:*",
+        "@nzyme/secrets": "workspace:*",
         "@nzyme/utils": "workspace:*",
         "email-forward-parser": "^1.7.2",
         "email-reply-parser": "^2.3.5",
@@ -42,7 +44,6 @@
         "turndown": "^7.2.2"
     },
     "devDependencies": {
-        "@nzyme/secrets": "workspace:*",
         "@nzyme/tsconfig": "workspace:*",
         "@types/bun": "^1.4.5",
         "@types/node": "^26.6.6",

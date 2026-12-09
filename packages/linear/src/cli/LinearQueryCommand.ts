@@ -24,7 +24,7 @@ import type { LinearApiCommandsOptions } from './defineLinearApiCommands.js';
  * (GraphQL errors, an HTTP failure, bad arguments) goes to stderr with a non-zero exit code, so a
  * failure is never mistaken for an answer.
  *
- * Run by an agent (Claude Code's `CLAUDECODE` is set), the text a mutation writes to a comment or an
+ * Run by an agent (Claude Code's `CLAUDECODE` or Paseo's `PASEO_AGENT_ID` is set), the text a mutation writes to a comment or an
  * issue gets the agent marker line naming the person and the agent's model, so a reader can tell an
  * agent's words from the person's — added here, in code, rather than left to every agent's prompt.
  *
@@ -124,7 +124,8 @@ export function defineLinearQueryCommand(options: LinearApiCommandsOptions): Com
             request: AppendAgentMarkerResult,
             authorization: string,
         ): Promise<AppendAgentMarkerResult> {
-            if (!this.container.resolve(CLAUDECODE)) {
+            // Claude Code marks its agents' shells, Paseo marks those of every agent it runs (Codex too).
+            if (!this.container.resolve(CLAUDECODE) && !this.container.resolve(PASEO_AGENT_ID)) {
                 return request;
             }
             return appendAgentMarker({ ...request, resolveAuthor: () => this.resolveAgentAuthor(authorization) });

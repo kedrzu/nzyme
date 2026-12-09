@@ -11,6 +11,7 @@ import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 import type { SecretStore } from '@nzyme/secrets/SecretStore.js';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { Cli } from 'clipanion';
+import { parse, print } from 'graphql';
 
 import { defineLinearAuth } from '../auth/defineLinearAuth.js';
 import { defineLinearQueryCommand } from './LinearQueryCommand.js';
@@ -239,7 +240,6 @@ test('run by a person, a mutation is sent exactly as given', async () => {
     const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
 
     const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', undefined, {
-        PASEO_AGENT_ID: 'agent-1',
         PASEO_CLI: fakePaseo,
     });
 
@@ -276,6 +276,26 @@ test('run by an agent, a comment gets the marker with the person and the model, 
     expect(requests[1]?.body).toEqual({
         query: COMMENT_MUTATION,
         variables: { b: 'Hi\n\n🤖 AI agent writing on behalf of Ada Lovelace (claude-opus-5-5)' },
+    });
+});
+
+test('a Paseo agent that is not Claude Code (Codex) is an agent too', async () => {
+    const requests = stubFetch(
+        Response.json({ data: { viewer: { name: 'Ada Lovelace' } } }),
+        Response.json({ data: { issueCreate: { success: true } } }),
+    );
+    const query = 'mutation { issueCreate(input: { teamId: "t", title: "T" }) { success } }';
+
+    const result = await runQuery([query], '', undefined, { PASEO_AGENT_ID: 'agent-1', PASEO_CLI: fakePaseo });
+
+    expect(result.exitCode).toBe(0);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.body).toEqual({
+        query: print(
+            parse(
+                'mutation { issueCreate(input: { teamId: "t", title: "T", description: "🤖 AI agent writing on behalf of Ada Lovelace (claude-opus-5-5)" }) { success } }',
+            ),
+        ),
     });
 });
 

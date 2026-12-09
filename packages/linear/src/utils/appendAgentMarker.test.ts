@@ -74,14 +74,15 @@ test('text already holding the marker is left alone and costs no lookup', async 
     expect(resolveAuthor).not.toHaveBeenCalled();
 });
 
-test('queries, absent text, bodyData and unparsable documents pass through without a lookup', async () => {
+test('queries, updates and comments without text, bodyData and unparsable documents pass through without a lookup', async () => {
     const cases: [string, Record<string, unknown> | undefined][] = [
         ['{ issue(id: "X-1") { description } }', undefined],
         ['query($b: String) { commentCreate(input: { body: $b }) { success } }', { b: 'not a mutation' }],
         ['mutation { issueUpdate(id: "X-1", input: { stateId: "s" }) { success } }', undefined],
         ['mutation($i: IssueUpdateInput!) { issueUpdate(id: "X-1", input: $i) { success } }', { i: { stateId: 's' } }],
         ['mutation { commentCreate(input: { issueId: "1", bodyData: "{}" }) { success } }', undefined],
-        ['mutation { issueCreate(input: { description: null }) { success } }', undefined],
+        ['mutation { issueUpdate(id: "X-1", input: { description: null }) { success } }', undefined],
+        ['mutation { issueUpdate(id: "X-1", input: { description: "" }) { success } }', undefined],
         ['mutation { commentCreate(input: { body: "x" }', undefined],
     ];
 
@@ -93,6 +94,31 @@ test('queries, absent text, bodyData and unparsable documents pass through witho
         expect(result).toEqual({ query, variables });
         expect(resolveAuthor).not.toHaveBeenCalled();
     }
+});
+
+test('an issue created without a description gets the marker line alone as its description', async () => {
+    const marker = LINE.trimStart();
+
+    const inline = await mark('mutation { issueCreate(input: { teamId: "t", title: "T" }) { success } }');
+    const inlineNull = await mark('mutation { issueCreate(input: { teamId: "t", description: null }) { success } }');
+    const inputVariable = await mark('mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success } }', {
+        input: { teamId: 't', title: 'T' },
+    });
+    const boundVariable = await mark(
+        'mutation($d: String) { issueCreate(input: { teamId: "t", description: $d }) { success } }',
+        { d: null },
+    );
+
+    expect(inline.query).toBe(
+        print(
+            parse(
+                `mutation { issueCreate(input: { teamId: "t", title: "T", description: ${JSON.stringify(marker)} }) { success } }`,
+            ),
+        ),
+    );
+    expect(readLiteral(inlineNull.query)).toBe(marker);
+    expect(inputVariable.variables).toEqual({ input: { teamId: 't', title: 'T', description: marker } });
+    expect(boundVariable.variables).toEqual({ d: marker });
 });
 
 test('without a model the marker names the person only; without an author nothing changes', async () => {

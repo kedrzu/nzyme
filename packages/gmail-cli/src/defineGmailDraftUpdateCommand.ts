@@ -17,6 +17,8 @@ import { readDraftBody } from './readDraftBody.js';
 import { readReplyContext } from './readReplyContext.js';
 import { readSignature } from './readSignature.js';
 import { getHeader } from './utils/getHeader.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /**
  * Defines `<prefix> draft update <id>`: rewrites a draft, keeping every field and attachment the call
@@ -28,7 +30,7 @@ export function defineGmailDraftUpdateCommand(params: GmailCommandParams): Comma
     const { prefix, reply: attribution } = params;
 
     return class GmailDraftUpdateCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'draft', 'update']];
+        static override paths = [commandPath(prefix, 'draft', 'update')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'Change a draft; never sends',
@@ -41,11 +43,14 @@ export function defineGmailDraftUpdateCommand(params: GmailCommandParams): Comma
 
                 Existing attachments stay; \`--remove-attachment <filename>\` drops one, \`--attach\`
                 adds one. Inline images of the old body stay while the new body still refers to them.
-                Read the current draft with \`${prefix} draft get <id>\`.
+                Read the current draft with \`${commandLine(prefix, 'draft get <id>')}\`.
             `,
             examples: [
-                ['Replace the body', `${prefix} draft update r-123 --body-file body.md`],
-                ['Swap an attachment', `${prefix} draft update r-123 --remove-attachment old.pdf --attach new.pdf`],
+                ['Replace the body', `$0 ${commandLine(prefix, 'draft update r-123 --body-file body.md')}`],
+                [
+                    'Swap an attachment',
+                    `$0 ${commandLine(prefix, 'draft update r-123 --remove-attachment old.pdf --attach new.pdf')}`,
+                ],
             ],
         });
 

@@ -5,6 +5,7 @@ import { Command } from '@nzyme/cli-core/Command.js';
 import { ensureLabel } from './ensureLabel.js';
 import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /**
  * Defines `<prefix> labels create <name>`: creates a user label, or reports the existing one with that
@@ -15,7 +16,7 @@ export function defineGmailLabelsCreateCommand(params: GmailCommandParams): Comm
     const { prefix } = params;
 
     return class GmailLabelsCreateCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'labels', 'create']];
+        static override paths = [commandPath(prefix, 'labels', 'create')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'Create a label',

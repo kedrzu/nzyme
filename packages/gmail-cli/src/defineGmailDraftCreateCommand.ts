@@ -13,6 +13,8 @@ import { assertTotalSize, loadLocalFile } from './localFiles.js';
 import { readDraftBody } from './readDraftBody.js';
 import { readReplyContext } from './readReplyContext.js';
 import { readSignature } from './readSignature.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /**
  * Defines `<prefix> draft create`: a draft written in Markdown (or HTML), with the account's Gmail
@@ -23,7 +25,7 @@ export function defineGmailDraftCreateCommand(params: GmailCommandParams): Comma
     const { prefix, reply: attribution } = params;
 
     return class GmailDraftCreateCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'draft', 'create']];
+        static override paths = [commandPath(prefix, 'draft', 'create')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'Create a draft from Markdown; never sends',
@@ -42,10 +44,13 @@ export function defineGmailDraftCreateCommand(params: GmailCommandParams): Comma
                 and send it in Gmail.
             `,
             examples: [
-                ['A new message', `${prefix} draft create --to jan@example.com --subject Hello --body-file body.md`],
+                [
+                    'A new message',
+                    `$0 ${commandLine(prefix, 'draft create --to jan@example.com --subject Hello --body-file body.md')}`,
+                ],
                 [
                     'Reply in a thread',
-                    `${prefix} draft create --thread 18c2f0a1b2c3d4e5 --attach report.pdf < reply.md`,
+                    `$0 ${commandLine(prefix, 'draft create --thread 18c2f0a1b2c3d4e5 --attach report.pdf < reply.md')}`,
                 ],
             ],
         });

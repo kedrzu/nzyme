@@ -6,6 +6,8 @@ import type { GoogleCommandParams } from './GoogleCommandParams.js';
 import { parseGoogleTokens } from './googleTokens.js';
 import { saveGoogleToken } from './saveGoogleToken.js';
 import { signInGoogle } from './signInGoogle.js';
+import { commandLine } from './utils/commandLine.js';
+import { commandPath } from './utils/commandPath.js';
 
 /**
  * Defines `<prefix> auth`: signs an account in to the service in the browser and adds its refresh
@@ -16,7 +18,7 @@ export function defineGoogleAuthCommand(params: GoogleCommandParams): CommandCla
     const { prefix, service } = params;
 
     return class GoogleAuthCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'auth']];
+        static override paths = [commandPath(prefix, 'auth')];
         static override usage = Command.Usage({
             category: 'Google',
             description: `Sign a Google account in to ${service.name}`,
@@ -26,7 +28,7 @@ export function defineGoogleAuthCommand(params: GoogleCommandParams): CommandCla
                 accounts already signed in. Needs a person at the browser. The URL is printed to stderr too, for when no
                 browser opens; \`--no-browser\` only prints it.
             `,
-            examples: [['Sign an account in', `${prefix} auth --login-hint me@example.com`]],
+            examples: [['Sign an account in', `$0 ${commandLine(prefix, 'auth --login-hint me@example.com')}`]],
         });
 
         loginHint = Option.String('--login-hint', { description: 'The account to preselect on Google' });

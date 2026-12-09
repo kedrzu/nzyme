@@ -5,6 +5,7 @@ import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
 
 import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /**
  * Defines `<prefix> labels list`: one line per label, `id  name  type` (`system` or `user`),
@@ -15,7 +16,7 @@ export function defineGmailLabelsListCommand(params: GmailCommandParams): Comman
     const { prefix } = params;
 
     return class GmailLabelsListCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'labels', 'list']];
+        static override paths = [commandPath(prefix, 'labels', 'list')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'List the labels of an account',

@@ -2,6 +2,7 @@ import type { gmail_v1 } from '@googleapis/gmail';
 import { gmail } from '@googleapis/gmail';
 
 import { authorizeGoogleAccount } from '@nzyme/google-auth/authorizeGoogleAccount.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
 import type { GoogleAuthShape } from '@nzyme/google-auth/defineGoogleAuth.js';
 
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
@@ -49,7 +50,7 @@ export async function createGmailClient({
         auth,
         service: params.service,
         account,
-        signInCommand: `${binaryName} ${params.prefix} auth`,
+        signInCommand: commandLine(binaryName, params.prefix, 'auth'),
     });
 
     return { email, gmail: gmail({ version: 'v1', auth: client }), call: { rootUrl: auth.endpoints.apiRootUrl } };

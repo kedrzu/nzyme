@@ -5,6 +5,8 @@ import { Command } from '@nzyme/cli-core/Command.js';
 import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { getHeader } from './utils/getHeader.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /**
  * Defines `<prefix> draft discard <id>`: moves the draft's message to the Trash. It refuses any
@@ -15,13 +17,13 @@ export function defineGmailDraftDiscardCommand(params: GmailCommandParams): Comm
     const { prefix } = params;
 
     return class GmailDraftDiscardCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'draft', 'discard']];
+        static override paths = [commandPath(prefix, 'draft', 'discard')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'Move a draft to the Trash',
             details: `
                 The draft stays in the Trash for 30 days and can be restored from there. A message
-                not labelled \`DRAFT\` is refused; \`${prefix} thread label <id> --add TRASH\` trashes
+                not labelled \`DRAFT\` is refused; \`${commandLine(prefix, 'thread label <id> --add TRASH')}\` trashes
                 a thread.
             `,
         });

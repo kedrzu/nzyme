@@ -4,6 +4,8 @@ import { Command } from '@nzyme/cli-core/Command.js';
 import type { GoogleCommandParams } from './GoogleCommandParams.js';
 import { parseGoogleTokens } from './googleTokens.js';
 import { isAccountAllowed } from './utils/isAccountAllowed.js';
+import { commandLine } from './utils/commandLine.js';
+import { commandPath } from './utils/commandPath.js';
 
 /**
  * Defines `<prefix> accounts`: one tab-separated line per signed-in account of the service, the email
@@ -14,14 +16,14 @@ export function defineGoogleAccountsCommand(params: GoogleCommandParams): Comman
     const { prefix, service } = params;
 
     return class GoogleAccountsCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'accounts']];
+        static override paths = [commandPath(prefix, 'accounts')];
         static override usage = Command.Usage({
             category: 'Google',
             description: `List the Google accounts signed in to ${service.name}`,
             details: `
                 Prints each signed-in account with its granted scopes, tab-separated; an account
                 signed in but not allowed in this project is marked \`not allowed\`. Sign an account
-                in with \`${prefix} auth\`.
+                in with \`${commandLine(prefix, 'auth')}\`.
             `,
         });
 

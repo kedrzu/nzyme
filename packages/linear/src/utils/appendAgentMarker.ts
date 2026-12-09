@@ -9,7 +9,7 @@ import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
  * words as Slack's `SLACK_AGENT_MARKER`, so both channels read alike. Text already holding it is
  * never marked again.
  */
-export const LINEAR_AGENT_MARKER = '🤖 AI agent writing on behalf of';
+const LINEAR_AGENT_MARKER = '🤖 AI agent writing on behalf of';
 
 /** Who the marker names. */
 export interface AgentAuthor {

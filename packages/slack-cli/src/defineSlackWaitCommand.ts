@@ -9,7 +9,7 @@ import { parseSlackPermalink } from '@nzyme/slack/utils/parseSlackPermalink.js';
 
 import { formatSlackMessages } from './formatSlackMessages.js';
 import { pollSlackUntil } from './pollSlackUntil.js';
-import type { SlackConversationMessage, SlackReadClient } from './readSlackConversation.js';
+import type { SlackReadClient } from './readSlackConversation.js';
 import { selectOwnMessageBaseline } from './selectReplies.js';
 import { SlackCommand } from './SlackCommand.js';
 import type { SlackCommandParams } from './SlackCommandsOptions.js';
@@ -17,6 +17,7 @@ import { SLACK_EXIT_CODE } from './slackExitCodes.js';
 import type { SlackExitCode } from './slackExitCodes.js';
 import type { WatchSlackThreadResult } from './watchSlackThread.js';
 import { withDefinedTs } from './withDefinedTs.js';
+import type { SlackConversationMessageWithTs } from './withDefinedTs.js';
 import {
     DEFAULT_POLL_INTERVAL_SECONDS,
     DEFAULT_TIMEOUT_SECONDS,
@@ -191,7 +192,7 @@ interface ResolveOwnMessageBaselineParams {
 async function resolveOwnMessageBaseline(params: ResolveOwnMessageBaselineParams): Promise<string> {
     const { client, channelId, threadTs, floorTs, ownerId } = params;
 
-    const messages: (SlackConversationMessage & { ts: string })[] = [];
+    const messages: SlackConversationMessageWithTs[] = [];
     let cursor: string | undefined;
 
     do {

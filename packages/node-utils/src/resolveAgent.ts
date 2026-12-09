@@ -34,8 +34,6 @@ export interface ResolveAgentParams {
 
 /** The AI agent running the shell. */
 export interface ResolvedAgent {
-    /** Which tool named it. */
-    kind: 'codex' | 'claude-code' | 'paseo';
     /** The model id it runs on (`claude-opus-5-5`, `gpt-5.4`); `undefined` when it could not be read. */
     model: string | undefined;
 }
@@ -53,16 +51,16 @@ export interface ResolvedAgent {
  */
 export async function resolveAgent(params: ResolveAgentParams): Promise<ResolvedAgent | undefined> {
     if (params.codexThreadId) {
-        return { kind: 'codex', model: await readCodexModel(params.codexHome, params.codexThreadId) };
+        return { model: await readCodexModel(params.codexHome, params.codexThreadId) };
     }
     if (params.claudeSessionId || params.claudeCode) {
         const model = params.claudeSessionId
             ? await readClaudeModel(params.claudeConfigDir, params.claudeSessionId)
             : undefined;
-        return { kind: 'claude-code', model };
+        return { model };
     }
     if (params.paseoAgentId) {
-        return { kind: 'paseo', model: await readPaseoAgentModel(params.paseoCli, params.paseoAgentId) };
+        return { model: await readPaseoAgentModel(params.paseoCli, params.paseoAgentId) };
     }
     return undefined;
 }

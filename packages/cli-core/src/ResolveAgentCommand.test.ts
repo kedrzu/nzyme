@@ -33,7 +33,6 @@ function resolve(env: Record<string, string>) {
 
 test('reads the agent from the environment of its shell', async () => {
     expect(await resolve({ CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'session-1' })).toEqual({
-        kind: 'claude-code',
         model: 'claude-opus-5-5',
     });
 });

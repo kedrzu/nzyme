@@ -1,5 +1,4 @@
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
-import type { ReadAgentSignatureCommandShape } from '@nzyme/cli-core/ReadAgentSignatureCommand.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
 
 import type { LinearAuthShape } from '../auth/defineLinearAuth.js';
@@ -25,11 +24,11 @@ export type LinearApiCommandsOptions = LinearApiSignatureOptions &
 /** How the Linear API commands sign what an agent writes. */
 export interface LinearApiSignatureOptions {
     /**
-     * The line `query` appends to the text a mutation writes (`ReadAgentSignatureCommand` signs an
-     * agent's writes); `undefined` from it leaves the text alone. Unset, nothing is signed and no lookup
-     * runs.
+     * Returns the line `query` appends to the text a mutation writes, or `undefined` to leave the text
+     * alone. The product owns the wording; `ResolveAgentCommand` (`@nzyme/cli-core`) names the agent and
+     * model to build it from. Called only for a mutation that writes text; unset, nothing is signed.
      */
-    signature?: Injectable<ReadAgentSignatureCommandShape>;
+    signature?: () => Promise<string | undefined>;
 }
 
 /**

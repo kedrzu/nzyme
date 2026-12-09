@@ -22,10 +22,10 @@ import type { LinearApiCommandsOptions } from './defineLinearApiCommands.js';
  * (GraphQL errors, an HTTP failure, bad arguments) goes to stderr with a non-zero exit code, so a
  * failure is never mistaken for an answer.
  *
- * With the `signature` option returning a line (`ReadAgentSignatureCommand` does when an agent runs
- * the CLI), the text a mutation writes to a comment, an issue or a project ends with it
- * (`🤖 Written by <model>`) after a horizontal rule, so a reader can tell an agent's words from the
- * person's — added here, in code, rather than left to every agent's prompt.
+ * With the `signature` option returning a line (the product's, when an agent runs the CLI), the text a
+ * mutation writes to a comment, an issue or a project ends with it after a horizontal rule, so a reader
+ * can tell an agent's words from the person's — added here, in code, rather than left to every agent's
+ * prompt.
  *
  * @__NO_SIDE_EFFECTS__
  */
@@ -41,8 +41,8 @@ export function defineLinearQueryCommand(options: LinearApiCommandsOptions): Com
             details:
                 'Pass `-` as the query to read it from stdin, which avoids shell quoting for multi-line documents. ' +
                 'Exits 1 when Linear returns errors, even if partial data came with them. Discover the schema with ' +
-                'the schema command. Run by an agent, comment bodies, issue descriptions and project content it ' +
-                'writes end with a "🤖 Written by <model>" line; do not add one yourself.',
+                'the schema command. Comment bodies, issue descriptions and project content an agent writes may be ' +
+                'signed here with a line naming the agent; do not add one yourself.',
             examples: [
                 ['Who am I', `${name} '{ viewer { name } }' 2>/dev/null`],
                 [
@@ -123,7 +123,7 @@ export function defineLinearQueryCommand(options: LinearApiCommandsOptions): Com
             if (!options.signature) {
                 return request;
             }
-            return appendAgentMarker({ ...request, resolveSignature: this.container.resolve(options.signature) });
+            return appendAgentMarker({ ...request, resolveSignature: options.signature });
         }
 
         /** The `Authorization` header value: the bare personal key, or `Bearer` and a fresh OAuth token. */

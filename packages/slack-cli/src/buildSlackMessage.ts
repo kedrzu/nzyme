@@ -19,7 +19,7 @@ export class EmptySlackMessageError extends Error {
 export interface BuildSlackMessageParams {
     /** Raw message body from the caller (untrimmed, unvalidated stdin content). */
     body: string;
-    /** The agent's signature (`readAgentSignature`), leading the fallback text and the footer; none
+    /** The product's signature line (the `signature` option), leading the fallback text and the footer; none
      *  when the message is not signed. */
     signature: string | undefined;
     /** True when posting into a thread that already carries the opening message's full footer. */

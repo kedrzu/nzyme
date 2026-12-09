@@ -107,6 +107,7 @@ export function defineSlackWaitCommand(params: SlackCommandParams): CommandClass
                     channelId: parsed.channelId,
                     threadTs,
                     floorTs: parsed.ts,
+                    signature: await params.signature?.(),
                 }));
 
             // Every Slack call from here on builds its own client: the wait can outlive the token `client`
@@ -151,6 +152,9 @@ interface ResolveOwnMessageBaselineParams {
     /** ts of the message the caller's permalink names. The baseline never resolves earlier than this:
      *  it is the message the caller pointed at, and the one `send` prints is our own by construction. */
     floorTs: string;
+    /** The product's signature line; with none, no message is recognisably ours and the floor is the
+     *  baseline. */
+    signature: string | undefined;
 }
 
 /**
@@ -166,7 +170,10 @@ interface ResolveOwnMessageBaselineParams {
  * else's reply cannot baseline behind what the caller asked to wait on.
  */
 async function resolveOwnMessageBaseline(params: ResolveOwnMessageBaselineParams): Promise<string> {
-    const { client, channelId, threadTs, floorTs } = params;
+    const { client, channelId, threadTs, floorTs, signature } = params;
+    if (signature == null) {
+        return floorTs;
+    }
 
     const messages: SlackTimestampedMessage[] = [];
     let cursor: string | undefined;
@@ -184,7 +191,7 @@ async function resolveOwnMessageBaseline(params: ResolveOwnMessageBaselineParams
         cursor = response.response_metadata?.next_cursor || undefined;
     } while (cursor);
 
-    const baselineTs = selectOwnMessageBaseline(messages, threadTs);
+    const baselineTs = selectOwnMessageBaseline({ messages, threadRootTs: threadTs, signature });
     return compareSlackTimestamps(baselineTs, floorTs) > 0 ? baselineTs : floorTs;
 }
 

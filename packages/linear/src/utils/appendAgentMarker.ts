@@ -8,7 +8,6 @@ import type {
     StringValueNode,
 } from 'graphql';
 
-import { AGENT_SIGNATURE_PREFIX } from '@nzyme/node-utils/readAgentSignature.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 
@@ -17,8 +16,8 @@ export interface AppendAgentMarkerParams {
     query: string;
     variables: Record<string, unknown> | undefined;
     /**
-     * Builds the signature line (`readAgentSignature`), or `undefined` to leave the text alone. Called
-     * only when some text needs marking, so a query or a mutation with no text costs no lookup.
+     * The signature line the product signs with, or `undefined` to leave the text alone. Called only
+     * when the request writes some text, so a query or a mutation with no text costs no lookup.
      */
     resolveSignature: () => Promise<string | undefined>;
 }
@@ -34,7 +33,7 @@ export interface AppendAgentMarkerResult {
  * missing the field, or a variable.
  */
 type MarkTarget =
-    | { kind: 'literal'; node: ObjectFieldNode }
+    | { kind: 'literal'; node: ObjectFieldNode; whenAbsent: boolean }
     | { kind: 'missingField'; node: ObjectValueNode; field: string }
     | { kind: 'variable'; path: VariablePath; whenAbsent: boolean };
 
@@ -55,9 +54,9 @@ interface TextField {
  * the text is a literal in the document or comes from the variables. An `issueCreate` or
  * `projectCreate` with no text gets the signature line alone as its text, so an issue or a project an
  * agent created always says so; an update without one writes no text and is left alone. A project's
- * short `description` is never signed: `content` is its body. Text that already ends with a signature
- * (its last non-empty line starts with `AGENT_SIGNATURE_PREFIX`) is left as is, so re-sending an update
- * never stacks signatures; a signature quoted mid-text does not count. A text taken from a variable's default value in the
+ * short `description` is never signed: `content` is its body. Text whose last non-empty line is exactly
+ * the signature line is left as is, so re-sending an update never stacks signatures; a signature quoted
+ * mid-text, or a different line, does not count. A text taken from a variable's default value in the
  * document is left alone too, since writing the variable would replace that default. Queries and a
  * document that does not parse are passed through untouched.
  * @util
@@ -89,7 +88,9 @@ export async function appendAgentMarker(params: AppendAgentMarkerParams): Promis
     for (const target of targets) {
         switch (target.kind) {
             case 'literal':
-                literals.add(target.node);
+                if (needsMarker(readLiteral(target.node), target.whenAbsent, line)) {
+                    literals.add(target.node);
+                }
                 break;
             case 'missingField':
                 missingFields.set(target.node, target.field);
@@ -99,7 +100,7 @@ export async function appendAgentMarker(params: AppendAgentMarkerParams): Promis
                 const [name, field] = target.path;
                 const holder = field == null ? markedVariables : markedVariables?.[name];
                 const key = field ?? name;
-                if (isPlainObject(holder) && needsMarker(holder[key], target.whenAbsent)) {
+                if (isPlainObject(holder) && needsMarker(holder[key], target.whenAbsent, line)) {
                     holder[key] = withMarker(holder[key], line);
                 }
                 break;
@@ -162,7 +163,7 @@ function collectTargets(document: DocumentNode, variables: Record<string, unknow
     return targets;
 }
 
-/** Where the unmarked text of a mutation field sits, if it is one of the fields that write text. */
+/** Where the text of a mutation field sits, if it is one of the fields that write text. */
 function findTarget(
     field: FieldNode,
     operation: OperationDefinitionNode,
@@ -181,7 +182,7 @@ function findTarget(
 
     if (input.kind === Kind.VARIABLE) {
         const holder = variables?.[input.name.value];
-        return isPlainObject(holder) && needsMarker(holder[name], whenAbsent)
+        return isPlainObject(holder) && writesText(holder[name], whenAbsent)
             ? { kind: 'variable', path: [input.name.value, name], whenAbsent }
             : undefined;
     }
@@ -197,16 +198,16 @@ function findTarget(
 
     switch (text.value.kind) {
         case Kind.STRING:
-            return needsMarker(text.value.value, whenAbsent) ? { kind: 'literal', node: text } : undefined;
+            return writesText(text.value.value, whenAbsent) ? { kind: 'literal', node: text, whenAbsent } : undefined;
         case Kind.NULL:
-            return whenAbsent ? { kind: 'literal', node: text } : undefined;
+            return whenAbsent ? { kind: 'literal', node: text, whenAbsent } : undefined;
         case Kind.VARIABLE: {
             const variable = text.value.name.value;
             // An unsent variable with a default takes its text from the document; writing it would drop that text.
             if (!variables || (!Object.hasOwn(variables, variable) && hasDefaultValue(operation, variable))) {
                 return undefined;
             }
-            return needsMarker(variables[variable], whenAbsent)
+            return writesText(variables[variable], whenAbsent)
                 ? { kind: 'variable', path: [variable], whenAbsent }
                 : undefined;
         }
@@ -242,18 +243,29 @@ function getTextField(mutation: string): TextField | undefined {
     }
 }
 
-/** Whether `text` should get the marker: unmarked text, or no text at all where that is marked too. */
-function needsMarker(text: unknown, whenAbsent: boolean): boolean {
+/**
+ * Whether the mutation writes a text to sign: a string, or no text at all where that is signed too.
+ * Decided before the line is known, so whether it is already signed is left to {@link needsMarker}.
+ */
+function writesText(text: unknown, whenAbsent: boolean): boolean {
     if (text == null || text === '') {
         return whenAbsent;
     }
-    return typeof text === 'string' && !endsWithSignature(text);
+    return typeof text === 'string';
 }
 
-/** Only the last line counts, so a comment quoting another agent's comment still gets its own signature. */
-function endsWithSignature(text: string): boolean {
+/** Whether `text` should get `line`: a text to sign that does not already end with it. */
+function needsMarker(text: unknown, whenAbsent: boolean, line: string): boolean {
+    return writesText(text, whenAbsent) && !(typeof text === 'string' && endsWithLine(text, line));
+}
+
+/**
+ * Only the last line counts, and only when it is exactly `line`, so a comment quoting another agent's
+ * comment, or ending with a forged or different signature, still gets its own.
+ */
+function endsWithLine(text: string, line: string): boolean {
     const lastLine = text.trimEnd().split('\n').at(-1) ?? '';
-    return lastLine.trimStart().startsWith(AGENT_SIGNATURE_PREFIX);
+    return lastLine.trim() === line.trim();
 }
 
 /** The text, a horizontal rule and the signature line; the line alone when there is no text. */

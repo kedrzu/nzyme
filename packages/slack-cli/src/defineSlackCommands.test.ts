@@ -1,7 +1,6 @@
 import { WebAPIPlatformError } from '@slack/web-api';
 import { beforeEach, expect, test } from 'bun:test';
 
-import { defineCommand } from '@nzyme/ioc/Command.js';
 import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 
 import type { RunSlackCommandOptions } from './__fixtures__/slackTestCli.js';
@@ -13,13 +12,14 @@ const SIGN_IN_COMMAND = 'openspace chat auth';
 const CHANNEL_ID = 'C0ANMLVNB4P';
 const TASK = { id: 'OPS-12', url: 'https://tracker.example.com/OPS-12' };
 const SIGNATURE = '🤖 Written by Claude Opus 5.5';
-/** The product's signature provider: an agent runs the CLI. */
-const AgentSignature = defineCommand({ name: 'AgentSignature', setup: () => () => Promise.resolve(SIGNATURE) });
-/** The product's signature provider: a person runs the CLI. */
-const PersonSignature = defineCommand({
-    name: 'PersonSignature',
-    setup: () => () => Promise.resolve<string | undefined>(undefined),
-});
+/** The product's signature callback: an agent runs the CLI. */
+function agentSignature() {
+    return Promise.resolve(SIGNATURE);
+}
+/** The product's signature callback: a person runs the CLI. */
+function personSignature() {
+    return Promise.resolve(undefined);
+}
 
 beforeEach(resetFakeSlack);
 
@@ -82,7 +82,7 @@ test('send marks the message as the agent’s in its text and its footer, and li
         args: ['chat', 'send', CHANNEL_ID],
         stdin: 'Is the release ready?',
         taskLink: () => Promise.resolve(TASK),
-        signature: AgentSignature,
+        signature: agentSignature,
     });
 
     expect(result.exitCode).toBe(SLACK_EXIT_CODE.SUCCESS);
@@ -106,7 +106,7 @@ test.each([
         args: ['chat', 'send', CHANNEL_ID],
         stdin: 'Is the release ready?',
         taskLink,
-        signature: AgentSignature,
+        signature: agentSignature,
     });
 
     expect(result.exitCode).toBe(SLACK_EXIT_CODE.SUCCESS);
@@ -117,8 +117,8 @@ test.each([
 });
 
 test.each([
-    ['no signature provider is configured', undefined],
-    ['the provider signs nothing', PersonSignature],
+    ['no signature callback is configured', undefined],
+    ['the callback signs nothing', personSignature],
 ])('send signs nothing when %s', async (_case, signature: RunSlackCommandOptions['signature']) => {
     const result = await openspace({ args: ['chat', 'send', CHANNEL_ID], stdin: 'Is the release ready?', signature });
 

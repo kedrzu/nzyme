@@ -22,7 +22,7 @@ export interface EditSlackMessageParams {
     /** Slack user id of the token owner, from `auth.test` — the authorship half of the recognition
      *  in {@link editSlackMessage}. */
     ownerId: string;
-    /** The agent's signature (`readAgentSignature`); none when the message is not signed. */
+    /** The product's signature line (the `signature` option); none when the message is not signed. */
     signature: string | undefined;
     /** The branch's Linear task, when one exists — resolved by the caller exactly as for `send`, so
      *  the footer link comes from the branch doing the EDIT. Accepted rather than resolved here so

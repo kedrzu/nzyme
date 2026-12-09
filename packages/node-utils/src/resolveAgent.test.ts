@@ -4,8 +4,8 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 
-import { readAgentSignature } from './readAgentSignature.js';
-import type { ReadAgentSignatureParams } from './readAgentSignature.js';
+import { resolveAgent } from './resolveAgent.js';
+import type { ResolveAgentParams, ResolvedAgent } from './resolveAgent.js';
 
 const CODEX_THREAD = '01a25ae4-f264-7c51-9310-580bcbc82021';
 const CLAUDE_SESSION = 'd3915026-eb05-4978-b2dd-403709db1f64';
@@ -16,7 +16,7 @@ let codexHome = '';
 let claudeConfigDir = '';
 
 beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'agent-signature-'));
+    dir = await mkdtemp(join(tmpdir(), 'resolve-agent-'));
 
     // A stand-in for the Paseo CLI: `inspect <id> --json` answers per agent id, like the real one.
     paseo = join(dir, 'paseo');
@@ -83,7 +83,7 @@ afterAll(async () => {
 });
 
 /** A shell no agent runs. */
-function personShell(): ReadAgentSignatureParams {
+function personShell(): ResolveAgentParams {
     return {
         codexThreadId: undefined,
         codexHome,
@@ -95,12 +95,12 @@ function personShell(): ReadAgentSignatureParams {
     };
 }
 
-test('a shell no agent runs is not signed', async () => {
-    expect(await readAgentSignature(personShell())).toBeUndefined();
+test('a shell no agent runs names no agent', async () => {
+    expect(await resolveAgent(personShell())).toBeUndefined();
 });
 
 test('Codex is named by the last turn of its session file, before Claude Code and Paseo', async () => {
-    const signature = await readAgentSignature({
+    const agent = await resolveAgent({
         ...personShell(),
         codexThreadId: CODEX_THREAD,
         // Inherited from a Claude Code agent run by Paseo that started this Codex.
@@ -109,44 +109,48 @@ test('Codex is named by the last turn of its session file, before Claude Code an
         paseoAgentId: 'claude',
     });
 
-    expect(signature).toBe('🤖 Written by gpt-5.6-luna');
+    expect(agent).toEqual({ kind: 'codex', model: 'gpt-5.6-luna' });
 });
 
-test('Claude Code is named by the last answer in its transcript, by its display name', async () => {
-    const signature = await readAgentSignature({
+test('Claude Code is named by the last answer in its transcript, before Paseo', async () => {
+    const agent = await resolveAgent({
         ...personShell(),
         claudeSessionId: CLAUDE_SESSION,
         claudeCode: true,
         paseoAgentId: 'gpt',
     });
 
-    expect(signature).toBe('🤖 Written by Claude Opus 5.5');
+    expect(agent).toEqual({ kind: 'claude-code', model: 'claude-opus-5-5' });
 });
 
-test('Paseo names the model of any other agent it runs; other ids are shown as given', async () => {
-    expect(await readAgentSignature({ ...personShell(), paseoAgentId: 'claude' })).toBe(
-        '🤖 Written by Claude Opus 5.5',
-    );
-    expect(await readAgentSignature({ ...personShell(), paseoAgentId: 'gpt' })).toBe('🤖 Written by gpt-5.4');
+test('Paseo names the model of any other agent it runs', async () => {
+    expect(await resolveAgent({ ...personShell(), paseoAgentId: 'claude' })).toEqual({
+        kind: 'paseo',
+        model: 'claude-opus-5-5',
+    });
+    expect(await resolveAgent({ ...personShell(), paseoAgentId: 'gpt' })).toEqual({ kind: 'paseo', model: 'gpt-5.4' });
 });
 
-test('an agent whose model cannot be read is signed as an AI agent, never as another agent, and nothing throws', async () => {
-    const cases: ReadAgentSignatureParams[] = [
+test('an agent whose model cannot be read comes without one, never with another agent’s, and nothing throws', async () => {
+    const cases: [ResolveAgentParams, ResolvedAgent['kind']][] = [
         // No session file for the thread: Paseo's agent here is the parent, not this Codex.
-        { ...personShell(), codexThreadId: 'unknown-thread', paseoAgentId: 'claude' },
-        { ...personShell(), codexThreadId: CODEX_THREAD, codexHome: join(dir, 'missing') },
-        { ...personShell(), claudeSessionId: 'unknown-session', claudeCode: true, paseoAgentId: 'gpt' },
-        { ...personShell(), claudeSessionId: '../../paseo', claudeCode: true },
-        { ...personShell(), claudeSessionId: CLAUDE_SESSION, claudeConfigDir: join(dir, 'missing') },
-        { ...personShell(), claudeCode: true },
-        { ...personShell(), paseoAgentId: 'unknown' },
-        { ...personShell(), paseoAgentId: 'garbage' },
-        { ...personShell(), paseoAgentId: 'nomodel' },
-        { ...personShell(), paseoAgentId: 'claude', paseoCli: join(dir, 'missing') },
+        [{ ...personShell(), codexThreadId: 'unknown-thread', paseoAgentId: 'claude' }, 'codex'],
+        [{ ...personShell(), codexThreadId: CODEX_THREAD, codexHome: join(dir, 'missing') }, 'codex'],
+        [
+            { ...personShell(), claudeSessionId: 'unknown-session', claudeCode: true, paseoAgentId: 'gpt' },
+            'claude-code',
+        ],
+        [{ ...personShell(), claudeSessionId: '../../paseo', claudeCode: true }, 'claude-code'],
+        [{ ...personShell(), claudeSessionId: CLAUDE_SESSION, claudeConfigDir: join(dir, 'missing') }, 'claude-code'],
+        [{ ...personShell(), claudeCode: true }, 'claude-code'],
+        [{ ...personShell(), paseoAgentId: 'unknown' }, 'paseo'],
+        [{ ...personShell(), paseoAgentId: 'garbage' }, 'paseo'],
+        [{ ...personShell(), paseoAgentId: 'nomodel' }, 'paseo'],
+        [{ ...personShell(), paseoAgentId: 'claude', paseoCli: join(dir, 'missing') }, 'paseo'],
     ];
 
-    for (const params of cases) {
-        expect(await readAgentSignature(params)).toBe('🤖 Written by an AI agent');
+    for (const [params, kind] of cases) {
+        expect(await resolveAgent(params)).toEqual({ kind, model: undefined });
     }
 });
 

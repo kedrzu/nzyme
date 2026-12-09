@@ -5,7 +5,7 @@ import { slackLink } from '@nzyme/slack/components/slackLink.js';
 import type { SlackTaskLink } from './SlackCommandsOptions.js';
 
 export interface BuildSlackFooterParams {
-    /** The agent's signature (`readAgentSignature`) — what tells a colleague reading the thread that
+    /** The product's signature line (the `signature` option) — what tells a colleague reading the thread that
      *  an agent, not the developer whose account posted it, wrote this. None when the message is not
      *  signed. */
     signature: string | undefined;

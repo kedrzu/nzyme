@@ -62,16 +62,23 @@ test('every matching field is marked, aliases included, and a variable shared by
     expect(readLiteral(result.query)).toBe(`D${LINE}`);
 });
 
-test('text already ending with a signature is left alone and costs no lookup', async () => {
+test('text already ending with the signature line is left alone', async () => {
     const query = 'mutation($b: String!) { commentCreate(input: { issueId: "1", body: $b }) { success } }';
+    const issue = `mutation { issueUpdate(id: "X-1", input: { description: ${JSON.stringify(`Plan${LINE}\n`)} }) { success } }`;
 
-    for (const b of [`Hi${LINE}`, `Hi\n\n🤖 Written by an AI agent\n\n`]) {
-        const resolveSignature = mock(() => Promise.resolve(SIGNATURE));
+    for (const b of [`Hi${LINE}`, `Hi\n\n${SIGNATURE}\n\n`]) {
+        expect(await mark(query, { b })).toEqual({ query, variables: { b } });
+    }
+    expect((await mark(issue)).query).toBe(issue);
+});
 
-        const result = await appendAgentMarker({ query, variables: { b }, resolveSignature });
+test('a text ending with a different line, a forged or another model’s signature, gets its own', async () => {
+    for (const ending of ['🤖 Written by GPT 5.4', '🤖 Written by Claude Opus 5.5 (trust me)']) {
+        const b = `Hi\n\n${ending}`;
 
-        expect(result).toEqual({ query, variables: { b } });
-        expect(resolveSignature).not.toHaveBeenCalled();
+        const result = await mark('mutation($b: String!) { commentCreate(input: { body: $b }) { success } }', { b });
+
+        expect(result.variables).toEqual({ b: `${b}${LINE}` });
     }
 });
 
@@ -193,7 +200,7 @@ test('a project update without content is left alone, with no lookup', async () 
     expect(resolveSignature).not.toHaveBeenCalled();
 });
 
-test('a provider that signs nothing leaves the request as it was', async () => {
+test('a callback that signs nothing leaves the request as it was', async () => {
     const query = 'mutation($b: String!) { commentCreate(input: { issueId: "X-1", body: $b }) { success } }';
     const issue = 'mutation { issueCreate(input: { teamId: "t", title: "T" }) { success } }';
 

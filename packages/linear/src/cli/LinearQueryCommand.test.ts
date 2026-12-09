@@ -1,16 +1,11 @@
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 
 import type { CommandContext } from '@nzyme/cli-core/Command.js';
-import { ReadAgentSignatureCommand } from '@nzyme/cli-core/ReadAgentSignatureCommand.js';
 import { createContainer } from '@nzyme/ioc/Container.js';
-import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
 import { defineService } from '@nzyme/ioc/Service.js';
 import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 import type { SecretStore } from '@nzyme/secrets/SecretStore.js';
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterEach, expect, mock, test } from 'bun:test';
 import { Cli } from 'clipanion';
 import { parse, print } from 'graphql';
 
@@ -29,24 +24,6 @@ interface RecordedRequest {
     headers: Record<string, string>;
     body: unknown;
 }
-
-let fakePaseo = '';
-let fakePaseoDir = '';
-
-beforeAll(async () => {
-    // A stand-in for the Paseo CLI: answers `inspect <id> --json` like the real one, and only for that.
-    fakePaseoDir = await mkdtemp(join(tmpdir(), 'linear-query-paseo-'));
-    fakePaseo = join(fakePaseoDir, 'paseo');
-    await writeFile(
-        fakePaseo,
-        '#!/bin/sh\n[ "$1 $2 $3" = "inspect agent-1 --json" ] || exit 1\necho \'{"Id":"agent-1","Model":"claude-opus-5-5"}\'\n',
-    );
-    await chmod(fakePaseo, 0o755);
-});
-
-afterAll(async () => {
-    await rm(fakePaseoDir, { recursive: true, force: true });
-});
 
 afterEach(() => {
     globalThis.fetch = originalFetch;
@@ -230,25 +207,27 @@ test('with auth and no sign-in stored it exits 1 with the one sign-in line on st
     expect(requests).toHaveLength(0);
 });
 
-/** The environment of an agent Paseo runs. */
-function agentEnv(): Record<string, string> {
-    return { PASEO_AGENT_ID: 'agent-1', PASEO_CLI: fakePaseo };
-}
+const SIGNATURE = '🤖 Written by Claude Opus 5.5';
 
-/** A product that signs its agents' writes. */
+/** A product that signs its agents' writes, run by an agent. */
 const SIGNED: LinearApiCommandsOptions = {
     prefix: 'linear',
     linear: { apiToken: FAKE_TOKEN },
-    signature: ReadAgentSignatureCommand,
+    signature: () => Promise.resolve(SIGNATURE),
 };
 
 const COMMENT_MUTATION = 'mutation($b: String!) { commentCreate(input: { issueId: "X-1", body: $b }) { success } }';
 
-test('run by a person, a mutation is sent exactly as given', async () => {
+test.each([
+    ['no signature callback is configured', undefined],
+    ['the callback signs nothing (a person runs the CLI)', () => Promise.resolve(undefined)],
+])('a mutation is sent exactly as given when %s', async (_case, signature: LinearApiCommandsOptions['signature']) => {
     const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
 
-    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', SIGNED, {
-        PASEO_CLI: fakePaseo,
+    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', {
+        prefix: 'linear',
+        linear: { apiToken: FAKE_TOKEN },
+        signature,
     });
 
     expect(result.exitCode).toBe(0);
@@ -256,34 +235,23 @@ test('run by a person, a mutation is sent exactly as given', async () => {
     expect(requests[0]?.body).toEqual({ query: COMMENT_MUTATION, variables: { b: 'Hi' } });
 });
 
-test('without a signature provider, even an agent’s mutation is sent exactly as given', async () => {
-    const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
-
-    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', undefined, {
-        ...agentEnv(),
-        CLAUDECODE: '1',
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(requests).toHaveLength(1);
-    expect(requests[0]?.body).toEqual({ query: COMMENT_MUTATION, variables: { b: 'Hi' } });
-});
-
-test('run by an agent, a query is sent unchanged with no extra request', async () => {
+test('a query is sent unchanged, without asking for the signature', async () => {
     const requests = stubFetch(Response.json({ data: { issue: { description: 'D' } } }));
     const query = 'query($id: String!) { issue(id: $id) { description } }';
+    const signature = mock(() => Promise.resolve(SIGNATURE));
 
-    const result = await runQuery([query, '--vars', '{"id":"X-1"}'], '', SIGNED, agentEnv());
+    const result = await runQuery([query, '--vars', '{"id":"X-1"}'], '', { ...SIGNED, signature });
 
     expect(result.exitCode).toBe(0);
     expect(requests).toHaveLength(1);
     expect(requests[0]?.body).toEqual({ query, variables: { id: 'X-1' } });
+    expect(signature).not.toHaveBeenCalled();
 });
 
-test('run by an agent, a comment ends with a rule and the model signature, with no extra request', async () => {
+test('a signed comment ends with a rule and the product’s line, with no extra request', async () => {
     const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
 
-    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', SIGNED, agentEnv());
+    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', SIGNED);
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toBe(`${JSON.stringify({ commentCreate: { success: true } })}\n`);
@@ -291,45 +259,24 @@ test('run by an agent, a comment ends with a rule and the model signature, with 
     expect(requests).toHaveLength(1);
     expect(requests[0]?.body).toEqual({
         query: COMMENT_MUTATION,
-        variables: { b: 'Hi\n\n---\n\n🤖 Written by Claude Opus 5.5' },
+        variables: { b: `Hi\n\n---\n\n${SIGNATURE}` },
     });
 });
 
-test('an issue an agent creates without a description is signed too', async () => {
+test('an issue created without a description is signed too', async () => {
     const requests = stubFetch(Response.json({ data: { issueCreate: { success: true } } }));
     const query = 'mutation { issueCreate(input: { teamId: "t", title: "T" }) { success } }';
 
-    const result = await runQuery([query], '', SIGNED, agentEnv());
+    const result = await runQuery([query], '', SIGNED);
 
     expect(result.exitCode).toBe(0);
     expect(requests[0]?.body).toEqual({
         query: print(
             parse(
-                'mutation { issueCreate(input: { teamId: "t", title: "T", description: "🤖 Written by Claude Opus 5.5" }) { success } }',
+                `mutation { issueCreate(input: { teamId: "t", title: "T", description: ${JSON.stringify(SIGNATURE)} }) { success } }`,
             ),
         ),
     });
-});
-
-test('run by an agent with no Paseo or a failing one, the write still goes out, signed by an AI agent', async () => {
-    const envs: Record<string, string>[] = [
-        { CLAUDECODE: '1' },
-        { ...agentEnv(), PASEO_CLI: join(fakePaseoDir, 'missing') },
-        { ...agentEnv(), PASEO_AGENT_ID: 'unknown-agent' },
-    ];
-    for (const env of envs) {
-        const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
-
-        const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', SIGNED, env);
-
-        expect(result.exitCode).toBe(0);
-        expect(result.stdout).toBe(`${JSON.stringify({ commentCreate: { success: true } })}\n`);
-        expect(result.stderr).toBe('');
-        expect(requests[0]?.body).toEqual({
-            query: COMMENT_MUTATION,
-            variables: { b: 'Hi\n\n---\n\n🤖 Written by an AI agent' },
-        });
-    }
 });
 
 test('defineLinearApiCommands registers `linear auth` with auth only', () => {
@@ -377,12 +324,7 @@ function stubFetch(...responses: [Response, ...Response[]]): RecordedRequest[] {
     return requests;
 }
 
-async function runQuery(
-    args: string[],
-    stdin = '',
-    options?: LinearApiCommandsOptions,
-    env: Record<string, string> = {},
-) {
+async function runQuery(args: string[], stdin = '', options?: LinearApiCommandsOptions) {
     const stdoutStream = new PassThrough();
     const stderrStream = new PassThrough();
     let stdout = '';
@@ -395,7 +337,6 @@ async function runQuery(
     });
 
     const container = createContainer();
-    container.set(EnvVariables, env);
 
     const cli = new Cli<CommandContext>({ binaryName: 'healed', enableColors: false });
     cli.register(defineLinearQueryCommand(options ?? { prefix: 'linear', linear: { apiToken: FAKE_TOKEN } }));

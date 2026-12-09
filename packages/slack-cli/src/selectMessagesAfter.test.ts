@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { selectMessagesAfter, selectOwnMessageBaseline } from './selectMessagesAfter.js';
 import type { SlackTimestampedMessage } from './selectMessagesAfter.js';
 
-const AGENT_TEXT = '🤖 Written by Claude Opus 5.5\nSome question';
+const SIGNATURE = '🤖 Written by Claude Opus 5.5';
+const AGENT_TEXT = `${SIGNATURE}\nSome question`;
 // What Slack ACTUALLY returns in `text` when this same message is read back via
 // conversations.replies (verified live 2026-09-21): the marker's leading emoji comes back as its
 // `:robot_face:` shortcode, not the literal emoji `buildSlackMessage` sent. A check against the
@@ -49,7 +50,9 @@ describe('selectOwnMessageBaseline', () => {
     test('falls back to the thread root ts when nothing in the thread carries the agent marker', () => {
         const messages = [message('1700000000.000000', HUMAN_TEXT)];
 
-        expect(selectOwnMessageBaseline(messages, '1699999999.000000')).toBe('1699999999.000000');
+        expect(selectOwnMessageBaseline({ messages, threadRootTs: '1699999999.000000', signature: SIGNATURE })).toBe(
+            '1699999999.000000',
+        );
     });
 
     // Uses the shortcode-echoed form throughout this describe block — what `conversations.replies`
@@ -62,7 +65,9 @@ describe('selectOwnMessageBaseline', () => {
             message('1700000001.000000', HUMAN_TEXT),
         ];
 
-        expect(selectOwnMessageBaseline(messages, '1700000000.000000')).toBe('1700000000.000000');
+        expect(selectOwnMessageBaseline({ messages, threadRootTs: '1700000000.000000', signature: SIGNATURE })).toBe(
+            '1700000000.000000',
+        );
     });
 
     // The regression this whole task exists to catch: a reply the developer types directly in Slack
@@ -75,7 +80,7 @@ describe('selectOwnMessageBaseline', () => {
         const reply = message('1700000010.000000', HUMAN_TEXT);
         const messages = [opening, reply];
 
-        const baseline = selectOwnMessageBaseline(messages, opening.ts);
+        const baseline = selectOwnMessageBaseline({ messages, threadRootTs: opening.ts, signature: SIGNATURE });
         expect(baseline).toBe(opening.ts);
         expect(selectMessagesAfter(messages, baseline)).toEqual([reply]);
     });
@@ -90,7 +95,7 @@ describe('selectOwnMessageBaseline', () => {
         const followUp = message('1700000010.000000', AGENT_TEXT_AS_ECHOED_BY_SLACK);
         const messages = [opening, followUp];
 
-        const baseline = selectOwnMessageBaseline(messages, opening.ts);
+        const baseline = selectOwnMessageBaseline({ messages, threadRootTs: opening.ts, signature: SIGNATURE });
         expect(baseline).toBe(followUp.ts);
 
         // And feeding that baseline back into selectMessagesAfter must not resurrect the follow-up
@@ -106,13 +111,38 @@ describe('selectOwnMessageBaseline', () => {
             message('1700000020.000000', 'The spec was :robot_face: Written by Claude, I think'),
         ];
 
-        expect(selectOwnMessageBaseline([opening, ...replies], opening.ts)).toBe(opening.ts);
+        expect(
+            selectOwnMessageBaseline({
+                messages: [opening, ...replies],
+                threadRootTs: opening.ts,
+                signature: SIGNATURE,
+            }),
+        ).toBe(opening.ts);
+    });
+
+    test('only the configured line counts: another line, or the line running on, is not the agent', () => {
+        const opening = message('1700000000.000000', AGENT_TEXT_AS_ECHOED_BY_SLACK);
+        const replies = [
+            message('1700000010.000000', ':robot_face: Written by GPT 5.4\nMine'),
+            message('1700000020.000000', `${SIGNATURE}, he said\nQuoting it`),
+            message('1700000030.000000', 'Written by Claude Opus 5.5\nThe words without the emoji'),
+        ];
+
+        expect(
+            selectOwnMessageBaseline({
+                messages: [opening, ...replies],
+                threadRootTs: opening.ts,
+                signature: SIGNATURE,
+            }),
+        ).toBe(opening.ts);
     });
 
     test('the signature as sent, with the literal emoji, is recognised too', () => {
         const messages = [message('1700000000.000000', HUMAN_TEXT), message('1700000010.000000', AGENT_TEXT)];
 
-        expect(selectOwnMessageBaseline(messages, '1699999999.000000')).toBe('1700000010.000000');
+        expect(selectOwnMessageBaseline({ messages, threadRootTs: '1699999999.000000', signature: SIGNATURE })).toBe(
+            '1700000010.000000',
+        );
     });
 
     test('an actual reply posted after the own follow-up is still detected', () => {
@@ -121,7 +151,7 @@ describe('selectOwnMessageBaseline', () => {
         const reply = message('1700000020.000000', HUMAN_TEXT);
         const messages = [opening, followUp, reply];
 
-        const baseline = selectOwnMessageBaseline(messages, opening.ts);
+        const baseline = selectOwnMessageBaseline({ messages, threadRootTs: opening.ts, signature: SIGNATURE });
         expect(selectMessagesAfter(messages, baseline)).toEqual([reply]);
     });
 });

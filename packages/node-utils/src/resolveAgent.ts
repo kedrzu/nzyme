@@ -6,20 +6,14 @@ import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 
 import { findLastJsonLine } from './findLastJsonLine.js';
 
-/**
- * How every agent signature starts. Readers use it to recognise an agent's text — Slack echoes the
- * emoji back as `:robot_face:`, so a reader of Slack's copy matches the words after it.
- */
-export const AGENT_SIGNATURE_PREFIX = '🤖 Written by';
-
 /** How long `paseo inspect` may take before the model is given up on — it must never hold up a write. */
 const PASEO_TIMEOUT_MS = 5000;
 
 /** What Claude Code records as the model of a message it made up itself (an API error), not a model's. */
 const CLAUDE_SYNTHETIC_MODEL = '<synthetic>';
 
-/** Arguments of {@link readAgentSignature}: what the agent's shell says about the agent running it. */
-export interface ReadAgentSignatureParams {
+/** Arguments of {@link resolveAgent}: what the agent's shell says about the agent running it. */
+export interface ResolveAgentParams {
     /** Codex's thread id (`CODEX_THREAD_ID`), set in the shell of a Codex agent. */
     codexThreadId: string | undefined;
     /** Codex's home (`CODEX_HOME`, else `~/.codex`); its session files sit under `sessions/`. */
@@ -36,37 +30,39 @@ export interface ReadAgentSignatureParams {
     paseoCli: string;
 }
 
+/** The AI agent running the shell. */
+export interface ResolvedAgent {
+    /** Which tool named it. */
+    kind: 'codex' | 'claude-code' | 'paseo';
+    /** The model id it runs on (`claude-opus-5-5`, `gpt-5.4`); `undefined` when it could not be read. */
+    model: string | undefined;
+}
+
 /**
- * The line that ends everything an agent writes for a person — `🤖 Written by Claude Opus 5.5`, or
- * `🤖 Written by an AI agent` when the model is unknown — or `undefined` when no agent runs the shell.
- * It names the model, not the person: the text's author is already the person whose sign-in the agent
- * uses.
+ * The AI agent running the shell and its model, or `undefined` when no agent runs it (a person does).
  *
  * The agent is the first one the shell names: Codex (the last model of its session file), then Claude
  * Code (the last model of its transcript), then Paseo (`paseo inspect`). An agent's own session comes
  * before Paseo because an agent started by a Paseo agent inherits its Paseo id and would be named as
  * its parent. The first agent found decides, so a missing model is never filled in from another agent.
- * Never throws: an unreadable session or a missing, failing or slow Paseo gives the line without a model.
+ * Session files are read backwards from their end, only as far as the last model. Never throws: an
+ * unreadable session or a missing, failing or slow Paseo gives the agent without a model.
  * @util
  */
-export async function readAgentSignature(params: ReadAgentSignatureParams): Promise<string | undefined> {
+export async function resolveAgent(params: ResolveAgentParams): Promise<ResolvedAgent | undefined> {
     if (params.codexThreadId) {
-        return formatSignature(await readCodexModel(params.codexHome, params.codexThreadId));
+        return { kind: 'codex', model: await readCodexModel(params.codexHome, params.codexThreadId) };
     }
     if (params.claudeSessionId || params.claudeCode) {
         const model = params.claudeSessionId
             ? await readClaudeModel(params.claudeConfigDir, params.claudeSessionId)
             : undefined;
-        return formatSignature(model);
+        return { kind: 'claude-code', model };
     }
     if (params.paseoAgentId) {
-        return formatSignature(await readPaseoAgentModel(params.paseoCli, params.paseoAgentId));
+        return { kind: 'paseo', model: await readPaseoAgentModel(params.paseoCli, params.paseoAgentId) };
     }
     return undefined;
-}
-
-function formatSignature(model: string | undefined): string {
-    return `${AGENT_SIGNATURE_PREFIX} ${model ? formatModelName(model) : 'an AI agent'}`;
 }
 
 /** The model of the last turn in the thread's session file, `sessions/<y>/<m>/<d>/rollout-<time>-<id>.jsonl`. */
@@ -178,14 +174,4 @@ function readField(value: unknown, key: string): unknown {
 function readString(value: unknown, key: string): string | undefined {
     const field = readField(value, key);
     return typeof field === 'string' && field !== '' ? field : undefined;
-}
-
-/** `claude-opus-5-5` → `Claude Opus 5.5`; any other id (`gpt-5.4`) as given. */
-function formatModelName(model: string): string {
-    const claude = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(model);
-    if (!claude) {
-        return model;
-    }
-    const [, family = '', major, minor] = claude;
-    return `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}.${minor}`;
 }

@@ -51,7 +51,6 @@ export function defineSlackEditCommand(params: SlackCommandParams): CommandClass
         permalink = Option.String();
 
         protected readonly slackAuth = params.auth;
-        protected override readonly signature = params.signature;
 
         protected async runSlack(): Promise<SlackExitCode> {
             const body = await readStdinBody(this.context.stdin);
@@ -60,7 +59,7 @@ export function defineSlackEditCommand(params: SlackCommandParams): CommandClass
             const identity = await client.auth.test();
             assert(identity.user_id, 'auth.test succeeded without a user_id in its response');
 
-            const [taskLink, signature] = await Promise.all([params.taskLink?.(), this.readSignature()]);
+            const [taskLink, signature] = await Promise.all([params.taskLink?.(), params.signature?.()]);
             const result = await editSlackMessage({
                 client,
                 permalink: this.permalink,

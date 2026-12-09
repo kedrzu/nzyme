@@ -1,7 +1,6 @@
 import type { WebClient } from '@slack/web-api';
 
 import { Command } from '@nzyme/cli-core/Command.js';
-import type { ReadAgentSignatureCommandShape } from '@nzyme/cli-core/ReadAgentSignatureCommand.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
 
 import { createSlackClient } from './createSlackClient.js';
@@ -44,14 +43,6 @@ export abstract class SlackCommand extends Command {
     /** A client acting as the developer, on a token fresh for this call. */
     protected createClient(): Promise<WebClient> {
         return createSlackClient(this.container.resolve(this.slackAuth));
-    }
-
-    /** The product's signature provider, for the commands that write; unset, nothing is signed. */
-    protected readonly signature: Injectable<ReadAgentSignatureCommandShape> | undefined = undefined;
-
-    /** The signature the message being written carries, or `undefined` when it is not signed. */
-    protected async readSignature(): Promise<string | undefined> {
-        return this.signature ? await this.container.resolve(this.signature)() : undefined;
     }
 
     /**

@@ -1,5 +1,6 @@
 import { defineCommand } from '@nzyme/ioc/Command.js';
-import { readAgentSignature } from '@nzyme/node-utils/readAgentSignature.js';
+import { resolveAgent } from '@nzyme/node-utils/resolveAgent.js';
+import type { ResolvedAgent } from '@nzyme/node-utils/resolveAgent.js';
 
 import {
     CLAUDE_CODE_SESSION_ID,
@@ -12,20 +13,19 @@ import {
 } from './env.js';
 
 /**
- * The signature line an agent's writes end with (`🤖 Written by Claude Opus 5.5`), or `undefined` when
- * they are not to be signed. What a product passes to a CLI that writes on a person's behalf (the
- * `signature` option of the Slack and Linear commands); the CLI signs nothing without one.
+ * The AI agent running the CLI and its model, or `undefined` when a person runs it. A product's CLI
+ * builds its own signature line from it for the `signature` option of the Slack and Linear commands.
  */
-export interface ReadAgentSignatureCommandShape {
-    (): Promise<string | undefined>;
+export interface ResolveAgentCommandShape {
+    (): Promise<ResolvedAgent | undefined>;
 }
 
 /**
- * Signs the writes of whichever agent runs the CLI — Codex, Claude Code or a Paseo agent, named by the
- * environment of its shell (`readAgentSignature`) — and nothing a person runs.
+ * Names whichever agent runs the CLI — Codex, Claude Code or a Paseo agent — from the environment of
+ * its shell (`resolveAgent`).
  */
-export const ReadAgentSignatureCommand = defineCommand({
-    name: 'ReadAgentSignatureCommand',
+export const ResolveAgentCommand = defineCommand({
+    name: 'ResolveAgentCommand',
     deps: {
         codexThreadId: CODEX_THREAD_ID,
         codexHome: CODEX_HOME,
@@ -35,9 +35,9 @@ export const ReadAgentSignatureCommand = defineCommand({
         paseoAgentId: PASEO_AGENT_ID,
         paseoCli: PASEO_CLI,
     },
-    setup(deps): ReadAgentSignatureCommandShape {
+    setup(deps): ResolveAgentCommandShape {
         return () =>
-            readAgentSignature({
+            resolveAgent({
                 codexThreadId: deps.codexThreadId,
                 codexHome: deps.codexHome,
                 claudeSessionId: deps.claudeSessionId,

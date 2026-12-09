@@ -30,10 +30,9 @@ interface SlackSendWaitOptions {
 /**
  * Defines `<prefix> send [target]`: posts one agent message — to a person (a DM is opened for you), to a channel, or as a reply into
  * an existing thread named by `--thread`. The body is standard Markdown, read from stdin so a
- * multi-line message full of backticks never has to survive shell quoting. Every message carries the
- * agent's signature (`🤖 Written by <model>`) in its footer and at the start of the fallback text
- * mobile push notifications read, so nobody takes
- * the agent's words for the developer's; `@channel`, `@here` and `@everyone` are refused, since the
+ * multi-line message full of backticks never has to survive shell quoting. A message the product signs
+ * carries its signature line in its footer and at the start of the fallback text mobile push
+ * notifications read, so nobody takes the agent's words for the developer's; `@channel`, `@here` and `@everyone` are refused, since the
  * token is the developer's and a broadcast would page a whole channel in their name; and an empty body
  * is refused rather than sending a bare footer.
  *
@@ -84,7 +83,6 @@ export function defineSlackSendCommand(params: SlackCommandParams): CommandClass
         });
 
         protected readonly slackAuth = params.auth;
-        protected override readonly signature = params.signature;
 
         protected async runSlack(): Promise<SlackExitCode> {
             // Exactly one destination. Accepting both would silently discard one of them, and the
@@ -102,7 +100,7 @@ export function defineSlackSendCommand(params: SlackCommandParams): CommandClass
             const body = await readStdinBody(this.context.stdin);
 
             const client = await this.createClient();
-            const [taskLink, signature] = await Promise.all([params.taskLink?.(), this.readSignature()]);
+            const [taskLink, signature] = await Promise.all([params.taskLink?.(), params.signature?.()]);
             const result = await postSlackMessage({
                 client,
                 target: this.target,

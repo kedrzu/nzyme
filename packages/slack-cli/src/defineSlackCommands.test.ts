@@ -5,13 +5,21 @@ import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 
 import type { RunSlackCommandOptions } from './__fixtures__/slackTestCli.js';
 import { fakeSlack, resetFakeSlack, runSlackCommand } from './__fixtures__/slackTestCli.js';
-import { SLACK_AGENT_MARKER } from './buildSlackFooter.js';
 import { SLACK_EXIT_CODE } from './slackExitCodes.js';
 
 const SESSION = defineSecret('OPENSPACE_SLACK_SESSION');
 const SIGN_IN_COMMAND = 'openspace chat auth';
 const CHANNEL_ID = 'C0ANMLVNB4P';
 const TASK = { id: 'OPS-12', url: 'https://tracker.example.com/OPS-12' };
+const SIGNATURE = '🤖 Written by Claude Opus 5.5';
+/** The product's signature callback: an agent runs the CLI. */
+function agentSignature() {
+    return Promise.resolve(SIGNATURE);
+}
+/** The product's signature callback: a person runs the CLI. */
+function personSignature() {
+    return Promise.resolve(undefined);
+}
 
 beforeEach(resetFakeSlack);
 
@@ -19,17 +27,7 @@ test('--help lists every command under the configured binary name and prefix', a
     const result = await openspace({ args: ['--help'] });
 
     const listed = [...result.stdout.matchAll(/^\s+openspace chat ([a-z]+)\b/gm)].map(match => match[1]);
-    expect(listed.toSorted()).toEqual([
-        'auth',
-        'channels',
-        'edit',
-        'people',
-        'read',
-        'search',
-        'send',
-        'wait',
-        'whoami',
-    ]);
+    expect(listed.toSorted()).toEqual(['auth', 'channels', 'edit', 'people', 'read', 'search', 'send', 'whoami']);
     expect(result.stdout).not.toContain(' slack ');
 });
 
@@ -74,16 +72,17 @@ test('send marks the message as the agent’s in its text and its footer, and li
         args: ['chat', 'send', CHANNEL_ID],
         stdin: 'Is the release ready?',
         taskLink: () => Promise.resolve(TASK),
+        signature: agentSignature,
     });
 
     expect(result.exitCode).toBe(SLACK_EXIT_CODE.SUCCESS);
     expect(fakeSlack.posted).toHaveLength(1);
     const [posted] = fakeSlack.posted;
     expect(posted?.channel).toBe(CHANNEL_ID);
-    expect(posted?.text).toBe(`${SLACK_AGENT_MARKER} <@U0APV67CQKT>\nIs the release ready?`);
+    expect(posted?.text).toBe(`${SIGNATURE}\nIs the release ready?`);
     expect(posted?.blocks?.at(-1)).toEqual(
         footer(
-            `${SLACK_AGENT_MARKER} <@U0APV67CQKT> · Reply in this thread, that is the only place the agent reads. · ` +
+            `${SIGNATURE} · Reply in this thread, that is the only place the agent reads. · ` +
                 '<https://tracker.example.com/OPS-12|OPS-12>',
         ),
     );
@@ -93,13 +92,31 @@ test.each([
     ['no task callback is configured', undefined],
     ['the callback finds no task', () => Promise.resolve(undefined)],
 ])('send links no task when %s', async (_case, taskLink: RunSlackCommandOptions['taskLink']) => {
-    const result = await openspace({ args: ['chat', 'send', CHANNEL_ID], stdin: 'Is the release ready?', taskLink });
+    const result = await openspace({
+        args: ['chat', 'send', CHANNEL_ID],
+        stdin: 'Is the release ready?',
+        taskLink,
+        signature: agentSignature,
+    });
 
     expect(result.exitCode).toBe(SLACK_EXIT_CODE.SUCCESS);
     expect(fakeSlack.posted).toHaveLength(1);
     expect(fakeSlack.posted[0]?.blocks?.at(-1)).toEqual(
-        footer(`${SLACK_AGENT_MARKER} <@U0APV67CQKT> · Reply in this thread, that is the only place the agent reads.`),
+        footer(`${SIGNATURE} · Reply in this thread, that is the only place the agent reads.`),
     );
+});
+
+test.each([
+    ['no signature callback is configured', undefined],
+    ['the callback signs nothing', personSignature],
+])('send signs nothing when %s', async (_case, signature: RunSlackCommandOptions['signature']) => {
+    const result = await openspace({ args: ['chat', 'send', CHANNEL_ID], stdin: 'Is the release ready?', signature });
+
+    expect(result.exitCode).toBe(SLACK_EXIT_CODE.SUCCESS);
+    expect(fakeSlack.posted).toHaveLength(1);
+    const [posted] = fakeSlack.posted;
+    expect(posted?.text).toBe('Is the release ready?');
+    expect(posted?.blocks?.at(-1)).toEqual(footer('Reply in this thread, that is the only place the agent reads.'));
 });
 
 test.each(['@channel', '@here', '@everyone'])('send refuses a body mentioning %s and posts nothing', async mention => {

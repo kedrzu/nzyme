@@ -81,6 +81,7 @@ export * from './parseStackTrace.js';
 export * from './phoneLink.js';
 export * from './promiseAll.js';
 export * from './readonly.js';
+export * from './readStringField.js';
 export * from './removeUndefinedProps.js';
 export * from './sortBy.js';
 export * from './string/caseUtils.js';

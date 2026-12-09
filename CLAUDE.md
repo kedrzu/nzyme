@@ -17,7 +17,7 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   - `tsconfig`, `eslint` (also the oxlint preset), `oxlint` (custom rules), `project-utils`,
     `rollup-utils`, `nuxt-tools`, `esm`, `node-utils`, `vitest`
 - **Integrations:** `aws`, `pulumi`, `slack`, `slack-cli` (Slack for agents, acting as the developer: read,
-  search, send and wait for replies), `apis`, `bitwarden` (a Secrets Manager store for `secrets`),
+  search, send and edit), `apis`, `bitwarden` (a Secrets Manager store for `secrets`),
   `discord-cli` (the Discord REST API through `openapi-cli`, as a bot), `outline` (an Outline API client and a two-way sync of a
   workspace with a local Markdown folder, run from Claude Code hooks), `stealth-browser` (a stealth Chrome over CDP
   for AI agents: launch, proxy, CLI), `google-auth` (Google OAuth sign-in with refresh tokens in a `secrets` store),

@@ -4,6 +4,8 @@ import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 
 import { LinearSignInRequiredError } from '../auth/LinearSignInRequiredError.js';
+import { appendAgentMarker } from '../utils/appendAgentMarker.js';
+import type { AppendAgentMarkerResult } from '../utils/appendAgentMarker.js';
 import { getCommandPaths } from '../utils/getCommandPaths.js';
 import { getLinearAuthorization } from '../utils/createLinearClient.js';
 import { getLinearConfig } from '../utils/getLinearConfig.js';
@@ -20,6 +22,11 @@ import type { LinearApiCommandsOptions } from './defineLinearApiCommands.js';
  * (GraphQL errors, an HTTP failure, bad arguments) goes to stderr with a non-zero exit code, so a
  * failure is never mistaken for an answer.
  *
+ * With the `signature` option returning a line (the product's, when an agent runs the CLI), the text a
+ * mutation writes to a comment, an issue or a project ends with it after a horizontal rule, so a reader
+ * can tell an agent's words from the person's — added here, in code, rather than left to every agent's
+ * prompt.
+ *
  * @__NO_SIDE_EFFECTS__
  */
 export function defineLinearQueryCommand(options: LinearApiCommandsOptions): CommandClass {
@@ -34,7 +41,8 @@ export function defineLinearQueryCommand(options: LinearApiCommandsOptions): Com
             details:
                 'Pass `-` as the query to read it from stdin, which avoids shell quoting for multi-line documents. ' +
                 'Exits 1 when Linear returns errors, even if partial data came with them. Discover the schema with ' +
-                'the schema command.',
+                'the schema command. Comment bodies, issue descriptions and project content an agent writes may be ' +
+                'signed here with a line naming the agent; do not add one yourself.',
             examples: [
                 ['Who am I', `${name} '{ viewer { name } }' 2>/dev/null`],
                 [
@@ -71,9 +79,11 @@ export function defineLinearQueryCommand(options: LinearApiCommandsOptions): Com
                 throw error;
             }
 
+            const request = await this.markAgentText({ query, variables });
+
             let response: LinearGraphqlResponse;
             try {
-                response = await requestLinearGraphql({ authorization, query, variables });
+                response = await requestLinearGraphql({ authorization, ...request });
             } catch (error) {
                 this.context.stderr.write(
                     `Request to Linear failed: ${error instanceof Error ? error.message : 'unknown error'}\n`,
@@ -106,6 +116,14 @@ export function defineLinearQueryCommand(options: LinearApiCommandsOptions): Com
 
             this.context.stdout.write(`${JSON.stringify(data)}\n`);
             return 0;
+        }
+
+        /** The request with the signature appended to the text it writes, when the product signs writes. */
+        private async markAgentText(request: AppendAgentMarkerResult): Promise<AppendAgentMarkerResult> {
+            if (!options.signature) {
+                return request;
+            }
+            return appendAgentMarker({ ...request, resolveSignature: options.signature });
         }
 
         /** The `Authorization` header value: the bare personal key, or `Bearer` and a fresh OAuth token. */

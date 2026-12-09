@@ -5,7 +5,13 @@
  */
 import { PassThrough, Readable } from 'node:stream';
 
-import type { AuthTestResponse, Block, ChatPostMessageArguments, KnownBlock } from '@slack/web-api';
+import type {
+    AuthTestResponse,
+    Block,
+    ChatPostMessageArguments,
+    ConversationsRepliesResponse,
+    KnownBlock,
+} from '@slack/web-api';
 import * as slackWebApi from '@slack/web-api';
 import { mock, spyOn } from 'bun:test';
 import { Builtins, Cli } from 'clipanion';
@@ -36,6 +42,8 @@ export interface FakeSlack {
     apiCall: (method: string, options: Record<string, unknown>) => Promise<unknown>;
     /** Every `chat.postMessage` call. */
     posted: FakePostedMessage[];
+    /** Answers `conversations.replies`; an empty thread by default. */
+    replies: () => Promise<ConversationsRepliesResponse>;
 }
 
 /** What a `chat.postMessage` call carried. */
@@ -45,7 +53,13 @@ export interface FakePostedMessage {
     blocks: (KnownBlock | Block)[] | undefined;
 }
 
-export const fakeSlack: FakeSlack = { tokens: [], authTest: answerAuthTest, apiCall: refuseApiCall, posted: [] };
+export const fakeSlack: FakeSlack = {
+    tokens: [],
+    authTest: answerAuthTest,
+    apiCall: refuseApiCall,
+    posted: [],
+    replies: answerEmptyThread,
+};
 
 /** The identity `auth.test` reports by default. */
 export const IDENTITY = {
@@ -62,10 +76,16 @@ export function resetFakeSlack() {
     fakeSlack.authTest = answerAuthTest;
     fakeSlack.apiCall = refuseApiCall;
     fakeSlack.posted = [];
+    fakeSlack.replies = answerEmptyThread;
 }
 
 class FakeWebClient {
     auth = { test: () => fakeSlack.authTest() };
+    conversations = {
+        replies: () => fakeSlack.replies(),
+        list: () => Promise.resolve({ ok: true, channels: [] }),
+    };
+    users = { list: () => Promise.resolve({ ok: true, members: [] }) };
     apiCall = (method: string, options: Record<string, unknown>) => fakeSlack.apiCall(method, options);
     chat = {
         postMessage: (args: ChatPostMessageArguments) => {
@@ -106,6 +126,7 @@ export interface RunSlackCommandOptions {
     binaryName?: string;
     prefix?: string;
     taskLink?: SlackCommandsOptions['taskLink'];
+    signature?: SlackCommandsOptions['signature'];
     /** What the command reads from its piped stdin; empty by default. */
     stdin?: string;
 }
@@ -140,7 +161,12 @@ export async function runSlackCommand(options: RunSlackCommandOptions): Promise<
 
     // Plain help whatever the environment says: CI sets FORCE_COLOR.
     const cli = new Cli<CommandContext>({ binaryName: options.binaryName ?? 'healed', enableColors: false });
-    for (const command of defineSlackCommands({ prefix: options.prefix, auth, taskLink: options.taskLink })) {
+    for (const command of defineSlackCommands({
+        prefix: options.prefix,
+        auth,
+        taskLink: options.taskLink,
+        signature: options.signature,
+    })) {
         cli.register(command);
     }
 
@@ -198,6 +224,10 @@ export function signedIn(token: SecretDefinition = SLACK_TOKEN): Record<string, 
 
 function answerAuthTest() {
     return Promise.resolve<AuthTestResponse>(IDENTITY);
+}
+
+function answerEmptyThread() {
+    return Promise.resolve<ConversationsRepliesResponse>({ ok: true, messages: [] });
 }
 
 function refuseApiCall(method: string) {

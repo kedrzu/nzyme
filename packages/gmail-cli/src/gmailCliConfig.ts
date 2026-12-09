@@ -7,6 +7,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { UsageError } from '@nzyme/cli-core';
+import { isFile } from '@nzyme/node-utils/isFile.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 
 import type { QuoteAttributionOptions } from './compose.js';
@@ -108,14 +109,6 @@ export async function loadGmailCliConfig(params: FindGmailCliConfigParams): Prom
             return { error };
         }
         throw error;
-    }
-}
-
-async function isFile(file: string): Promise<boolean> {
-    try {
-        return (await fs.stat(file)).isFile();
-    } catch {
-        return false;
     }
 }
 

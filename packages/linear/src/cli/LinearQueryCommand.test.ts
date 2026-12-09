@@ -2,12 +2,12 @@ import { PassThrough, Readable } from 'node:stream';
 
 import type { CommandContext } from '@nzyme/cli-core/Command.js';
 import { createContainer } from '@nzyme/ioc/Container.js';
-import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
 import { defineService } from '@nzyme/ioc/Service.js';
 import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 import type { SecretStore } from '@nzyme/secrets/SecretStore.js';
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, mock, test } from 'bun:test';
 import { Cli } from 'clipanion';
+import { parse, print } from 'graphql';
 
 import { defineLinearAuth } from '../auth/defineLinearAuth.js';
 import { defineLinearQueryCommand } from './LinearQueryCommand.js';
@@ -207,6 +207,78 @@ test('with auth and no sign-in stored it exits 1 with the one sign-in line on st
     expect(requests).toHaveLength(0);
 });
 
+const SIGNATURE = '🤖 Written by Claude Opus 5.5';
+
+/** A product that signs its agents' writes, run by an agent. */
+const SIGNED: LinearApiCommandsOptions = {
+    prefix: 'linear',
+    linear: { apiToken: FAKE_TOKEN },
+    signature: () => Promise.resolve(SIGNATURE),
+};
+
+const COMMENT_MUTATION = 'mutation($b: String!) { commentCreate(input: { issueId: "X-1", body: $b }) { success } }';
+
+test.each([
+    ['no signature callback is configured', undefined],
+    ['the callback signs nothing (a person runs the CLI)', () => Promise.resolve(undefined)],
+])('a mutation is sent exactly as given when %s', async (_case, signature: LinearApiCommandsOptions['signature']) => {
+    const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
+
+    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', {
+        prefix: 'linear',
+        linear: { apiToken: FAKE_TOKEN },
+        signature,
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toEqual({ query: COMMENT_MUTATION, variables: { b: 'Hi' } });
+});
+
+test('a query is sent unchanged, without asking for the signature', async () => {
+    const requests = stubFetch(Response.json({ data: { issue: { description: 'D' } } }));
+    const query = 'query($id: String!) { issue(id: $id) { description } }';
+    const signature = mock(() => Promise.resolve(SIGNATURE));
+
+    const result = await runQuery([query, '--vars', '{"id":"X-1"}'], '', { ...SIGNED, signature });
+
+    expect(result.exitCode).toBe(0);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toEqual({ query, variables: { id: 'X-1' } });
+    expect(signature).not.toHaveBeenCalled();
+});
+
+test('a signed comment ends with a rule and the product’s line, with no extra request', async () => {
+    const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
+
+    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', SIGNED);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toBe(`${JSON.stringify({ commentCreate: { success: true } })}\n`);
+    expect(result.stderr).toBe('');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toEqual({
+        query: COMMENT_MUTATION,
+        variables: { b: `Hi\n\n---\n\n${SIGNATURE}` },
+    });
+});
+
+test('an issue created without a description is signed too', async () => {
+    const requests = stubFetch(Response.json({ data: { issueCreate: { success: true } } }));
+    const query = 'mutation { issueCreate(input: { teamId: "t", title: "T" }) { success } }';
+
+    const result = await runQuery([query], '', SIGNED);
+
+    expect(result.exitCode).toBe(0);
+    expect(requests[0]?.body).toEqual({
+        query: print(
+            parse(
+                `mutation { issueCreate(input: { teamId: "t", title: "T", description: ${JSON.stringify(SIGNATURE)} }) { success } }`,
+            ),
+        ),
+    });
+});
+
 test('defineLinearApiCommands registers `linear auth` with auth only', () => {
     const paths = (options: LinearApiCommandsOptions) =>
         defineLinearApiCommands(options).flatMap(command => (command.paths ?? []).map(path => path.join(' ')));
@@ -232,8 +304,10 @@ function createAuth(stored: Record<string, string>) {
     });
 }
 
-function stubFetch(response: Response): RecordedRequest[] {
+/** Answers each request with the next response, the last one repeated. */
+function stubFetch(...responses: [Response, ...Response[]]): RecordedRequest[] {
     const requests: RecordedRequest[] = [];
+    const queue = [...responses];
     globalThis.fetch = Object.assign(
         (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
             const headers = new Headers(init?.headers);
@@ -242,7 +316,8 @@ function stubFetch(response: Response): RecordedRequest[] {
                 headers: Object.fromEntries(headers.entries()),
                 body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
             });
-            return Promise.resolve(response);
+            const response = queue.length > 1 ? queue.shift() : queue[0];
+            return Promise.resolve(response ?? responses[0]);
         },
         { preconnect: originalFetch.preconnect },
     );
@@ -262,7 +337,6 @@ async function runQuery(args: string[], stdin = '', options?: LinearApiCommandsO
     });
 
     const container = createContainer();
-    container.set(EnvVariables, {});
 
     const cli = new Cli<CommandContext>({ binaryName: 'healed', enableColors: false });
     cli.register(defineLinearQueryCommand(options ?? { prefix: 'linear', linear: { apiToken: FAKE_TOKEN } }));

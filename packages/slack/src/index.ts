@@ -16,7 +16,6 @@ export * from './components/slackSection.js';
 export * from './types.js';
 export * from './utils/assertNoBroadcastMention.js';
 export * from './utils/blocksToMarkdown.js';
-export * from './utils/compareSlackTimestamps.js';
 export * from './utils/extractSlackMessageBody.js';
 export * from './utils/fetchSlackDirectory.js';
 export * from './utils/joinLines.js';

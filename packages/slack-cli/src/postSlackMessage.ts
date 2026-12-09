@@ -22,8 +22,8 @@ export interface PostSlackMessageParams {
      *  its own channel, so a second, possibly contradicting destination is not accepted. */
     target: string | undefined;
     body: string;
-    /** Slack user id of the developer the agent is writing on behalf of, from `auth.test`. */
-    ownerId: string;
+    /** The product's signature line (the `signature` option); none when the message is not signed. */
+    signature: string | undefined;
     /** A permalink into an existing thread, from `--thread`. Posting becomes a reply there instead
      *  of a new top-level message. */
     thread: string | undefined;
@@ -31,17 +31,13 @@ export interface PostSlackMessageParams {
 }
 
 /**
- * A message that is already in Slack. Carries the ids `send` needs to arm a `--wait` on it without
- * re-parsing a permalink — and stays a success even when `permalink` is missing, because by the time
- * the permalink is looked up the message has already reached a human.
+ * A message that is already in Slack. Stays a success even when `permalink` is missing, because by
+ * the time the permalink is looked up the message has already reached a human.
  */
 export interface PostedSlackMessage {
     outcome: 'posted';
     channelId: string;
-    /** ts of the posted message itself — the baseline a `--wait` on it starts from. */
     ts: string;
-    /** ts anchoring the thread the message belongs to: the parent's when replying, its own otherwise. */
-    threadTs: string;
     /** Absent when `chat.getPermalink` failed after the message was already delivered. */
     permalink: string | undefined;
 }
@@ -63,14 +59,14 @@ export type PostSlackMessageResult =
  * the result is `posted` no matter what follows — see {@link resolvePermalink}.
  */
 export async function postSlackMessage(params: PostSlackMessageParams): Promise<PostSlackMessageResult> {
-    const { client, target, body, ownerId, thread, taskLink } = params;
+    const { client, target, body, signature, thread, taskLink } = params;
 
     const destination = await resolveDestination({ client, target, thread });
     if (destination.outcome !== 'resolved') {
         return destination;
     }
 
-    const message = tryBuildSlackMessage({ body, ownerId, isReply: destination.isReply, taskLink });
+    const message = tryBuildSlackMessage({ body, signature, isReply: destination.isReply, taskLink });
     if (message.outcome !== 'built') {
         return message;
     }
@@ -95,7 +91,6 @@ export async function postSlackMessage(params: PostSlackMessageParams): Promise<
         outcome: 'posted',
         channelId: destination.channelId,
         ts: posted.ts,
-        threadTs: destination.threadTs ?? posted.ts,
         permalink: await resolvePermalink(client, destination.channelId, posted.ts),
     };
 }

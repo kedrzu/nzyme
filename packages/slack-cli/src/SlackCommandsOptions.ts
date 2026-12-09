@@ -23,6 +23,13 @@ export interface SlackCommandsOptions {
      * `edit` link it from the footer of a thread's opening message. Unset, no footer links a task.
      */
     taskLink?: () => Promise<SlackTaskLink | undefined>;
+    /**
+     * Returns the line `send` and `edit` put at the start of a message's text and in its footer, or
+     * `undefined` to leave the message unsigned. The product owns the wording; `ResolveAgentCommand`
+     * (`@nzyme/cli-core`) names the agent and model to build it from. Unset, or returning `undefined`,
+     * nothing is signed.
+     */
+    signature?: () => Promise<string | undefined>;
 }
 
 /** What every Slack command is defined with. */
@@ -31,4 +38,5 @@ export interface SlackCommandParams {
     prefix: string;
     auth: Injectable<SlackAuthShape>;
     taskLink?: () => Promise<SlackTaskLink | undefined>;
+    signature?: () => Promise<string | undefined>;
 }

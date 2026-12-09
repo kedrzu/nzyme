@@ -7,7 +7,7 @@ Accepted
 ## Context
 
 A product CLI carried a set of Slack commands for agents: sign in, read, search, look up channels and
-people, and send, edit and wait for replies as the developer, through their own user token. A second
+people, and send and edit as the developer, through their own user token. A second
 product needs the same commands. Only the configuration differs between them: the Slack app, the secret
 holding the sign-in, the command names and where a task link comes from.
 

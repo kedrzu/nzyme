@@ -2,6 +2,7 @@ import type { WebClient } from '@slack/web-api';
 
 import { parseSlackPermalink } from '@nzyme/slack/utils/parseSlackPermalink.js';
 
+import { isAgentSlackMessage } from './isAgentSlackMessage.js';
 import type { SlackTaskLink } from './SlackCommandsOptions.js';
 import { tryBuildSlackMessage } from './tryBuildSlackMessage.js';
 
@@ -19,9 +20,10 @@ export interface EditSlackMessageParams {
     permalink: string;
     /** The whole new body: an edit replaces what the message said, it never patches part of it. */
     body: string;
-    /** Slack user id of the developer the agent is writing on behalf of, from `auth.test`. Doubles
-     *  as the authorship half of the recognition in {@link editSlackMessage}. */
+    /** Slack user id of the token owner, from `auth.test` — see {@link isAgentSlackMessage}. */
     ownerId: string;
+    /** The product's signature line (the `signature` option); none when the message is not signed. */
+    signature: string | undefined;
     /** The branch's Linear task, when one exists — resolved by the caller exactly as for `send`, so
      *  the footer link comes from the branch doing the EDIT. Accepted rather than resolved here so
      *  this stays free of git, like `postSlackMessage`. */
@@ -50,13 +52,9 @@ export type EditSlackMessageResult =
  * than a thrown error, mirroring `postSlackMessage` so the command handles all of them through one
  * switch.
  *
- * A message counts as the agent's own on two metadata conditions and no text matching at all: it was
- * written by the token owner (`user`), and it went out through the API rather than from a Slack
- * client (`app_id` is present — a hand-typed message has none). Both are set by Slack, so the
- * footer's wording may change without making older messages unrecognisable, and matching on the
- * marker text would be brittle anyway — Slack stores the emoji as `:robot_face:`. Either condition failing means `chat.update` is
- * never called: the token is the developer's personal one, so without the check the agent could
- * rewrite sentences he typed himself.
+ * Only a message {@link isAgentSlackMessage} recognises by its authorship is rewritten; any other
+ * means `chat.update` is never called: the token is the developer's personal one, so without the
+ * check the agent could rewrite sentences he typed himself.
  *
  * The footer is rebuilt from scratch through the same `buildSlackMessage` the posting path uses,
  * never carried over from the message being replaced — a footer read back out of old blocks would
@@ -64,7 +62,7 @@ export type EditSlackMessageResult =
  * avoids.
  */
 export async function editSlackMessage(params: EditSlackMessageParams): Promise<EditSlackMessageResult> {
-    const { client, permalink, body, ownerId, taskLink } = params;
+    const { client, permalink, body, ownerId, signature, taskLink } = params;
 
     const link = parseSlackPermalink(permalink);
     if (!link) {
@@ -82,7 +80,7 @@ export async function editSlackMessage(params: EditSlackMessageParams): Promise<
         return { outcome: 'message_not_found' };
     }
 
-    if (message.user !== ownerId || !message.app_id) {
+    if (!isAgentSlackMessage(message, ownerId)) {
         return { outcome: 'not_agent_message' };
     }
 
@@ -91,7 +89,7 @@ export async function editSlackMessage(params: EditSlackMessageParams): Promise<
     // short footer, since the message that opened the thread already said where to reply.
     const isReply = message.thread_ts != null && message.thread_ts !== message.ts;
 
-    const rebuilt = tryBuildSlackMessage({ body, ownerId, isReply, taskLink });
+    const rebuilt = tryBuildSlackMessage({ body, signature, isReply, taskLink });
     if (rebuilt.outcome !== 'built') {
         return rebuilt;
     }

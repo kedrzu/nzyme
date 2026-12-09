@@ -5,7 +5,6 @@ import { SlackSignInRequiredError } from './SlackSignInRequiredError.js';
 
 /**
  * The closed exit-code set every `slack` command returns. Durable across the whole command group —
- * `send`/`wait` return {@link SLACK_EXIT_CODE.WAIT_TIMED_OUT} themselves, and
  * {@link resolveSlackFailure} returns {@link SLACK_EXIT_CODE.INVALID_ARGUMENTS} for a caller-fault
  * Slack rejection (see {@link CALLER_FAULT_SLACK_ERRORS}) in addition to the caller-detected cases
  * below.
@@ -15,8 +14,8 @@ export const SLACK_EXIT_CODE = {
     SUCCESS: 0,
     /** Not the caller's fault: missing token, revoked/invalid token, or Slack unreachable. */
     UNAVAILABLE: 1,
-    /** A wait deadline elapsed with no reply. */
-    WAIT_TIMED_OUT: 2,
+    /** `auth` got no answer from Slack's sign-in callback before its deadline. */
+    TIMED_OUT: 2,
     /** Fix your arguments: target not resolved/ambiguous, broadcast refused, empty body, or a
      *  target Slack itself rejected (not joined, archived, unknown id), or a message Slack refuses
      *  to change. */

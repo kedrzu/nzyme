@@ -12,12 +12,24 @@ import type { LinearCommandsOptions } from './defineLinearCommands.js';
  * same config and `prefix` as {@link LinearCommandsOptions}) or the person's OAuth sign-in (`auth`,
  * the unit from `defineLinearAuth`, which also adds the `auth` command that signs in).
  */
-export type LinearApiCommandsOptions =
-    | Pick<LinearCommandsOptions, 'linear' | 'prefix'>
-    | {
-          prefix?: string;
-          auth: Injectable<LinearAuthShape>;
-      };
+export type LinearApiCommandsOptions = LinearApiSignatureOptions &
+    (
+        | Pick<LinearCommandsOptions, 'linear' | 'prefix'>
+        | {
+              prefix?: string;
+              auth: Injectable<LinearAuthShape>;
+          }
+    );
+
+/** How the Linear API commands sign what an agent writes. */
+export interface LinearApiSignatureOptions {
+    /**
+     * Returns the line `query` appends to the text a mutation writes, or `undefined` to leave the text
+     * alone. The product owns the wording; `ResolveAgentCommand` (`@nzyme/cli-core`) names the agent and
+     * model to build it from. Called only for a mutation that writes text; unset, nothing is signed.
+     */
+    signature?: () => Promise<string | undefined>;
+}
 
 /**
  * Defines the commands that give an agent direct, token-cheap access to the Linear GraphQL API:

@@ -14,6 +14,7 @@ const PARENT_TS = '1776941500.100000';
 const REPLY_PERMALINK = `${PERMALINK}?thread_ts=${PARENT_TS}`;
 
 const OWNER_ID = 'U0APV67CQKT';
+const SIGNATURE = '🤖 Written by Claude Opus 5.5';
 /** Any `app_id` proves the message went out through the API; the check is presence, never equality
  *  with a hard-coded id — `auth.test` on a user token reports no app id to compare against. */
 const APP_ID = 'A0B2N94Q1DF';
@@ -52,7 +53,7 @@ beforeEach(() => {
 });
 
 function edit(permalink = PERMALINK, body = NEW_BODY) {
-    return editSlackMessage({ client, permalink, body, ownerId: OWNER_ID, taskLink: TASK_LINK });
+    return editSlackMessage({ client, permalink, body, ownerId: OWNER_ID, signature: SIGNATURE, taskLink: TASK_LINK });
 }
 
 /** The footer of what `chat.update` was last given — always the last block. `ChatUpdateArguments` is
@@ -74,7 +75,7 @@ describe('editSlackMessage', () => {
             {
                 channel: CHANNEL_ID,
                 ts: TS,
-                text: `🤖 AI agent writing on behalf of <@${OWNER_ID}>\n${NEW_BODY}`,
+                text: `${SIGNATURE}\n${NEW_BODY}`,
                 blocks: [
                     { type: 'markdown', text: NEW_BODY },
                     { type: 'divider' },
@@ -84,7 +85,7 @@ describe('editSlackMessage', () => {
                             {
                                 type: 'mrkdwn',
                                 text:
-                                    `🤖 AI agent writing on behalf of <@${OWNER_ID}> · ` +
+                                    `${SIGNATURE} · ` +
                                     'Reply in this thread, that is the only place the agent reads. · ' +
                                     '<https://linear.app/healed/issue/HLD-530|HLD-530>',
                             },
@@ -113,7 +114,7 @@ describe('editSlackMessage', () => {
         expect(updateCalls[0]?.ts).toBe(TS);
         expect(updatedFooter()).toEqual({
             type: 'context',
-            elements: [{ type: 'mrkdwn', text: `🤖 AI agent writing on behalf of <@${OWNER_ID}>` }],
+            elements: [{ type: 'mrkdwn', text: SIGNATURE }],
         });
     });
 
@@ -138,7 +139,7 @@ describe('editSlackMessage', () => {
                 {
                     type: 'mrkdwn',
                     text:
-                        `🤖 AI agent writing on behalf of <@${OWNER_ID}> · ` +
+                        `${SIGNATURE} · ` +
                         'Reply in this thread, that is the only place the agent reads. · ' +
                         '<https://linear.app/healed/issue/HLD-530|HLD-530>',
                 },

@@ -2,6 +2,7 @@ import type { WebClient } from '@slack/web-api';
 
 import { Command } from '@nzyme/cli-core/Command.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
+import { assert } from '@nzyme/utils/assert.js';
 
 import { createSlackClient } from './createSlackClient.js';
 import type { SlackAuthShape } from './defineSlackAuth.js';
@@ -43,6 +44,14 @@ export abstract class SlackCommand extends Command {
     /** A client acting as the developer, on a token fresh for this call. */
     protected createClient(): Promise<WebClient> {
         return createSlackClient(this.container.resolve(this.slackAuth));
+    }
+
+    /** Slack user id of the token owner, from `auth.test` on the given client — what
+     *  `isAgentSlackMessage` recognises the agent's own messages by. */
+    protected async resolveOwnerId(client: Pick<WebClient, 'auth'>): Promise<string> {
+        const identity = await client.auth.test();
+        assert(identity.user_id, 'auth.test succeeded without a user_id in its response');
+        return identity.user_id;
     }
 
     /**

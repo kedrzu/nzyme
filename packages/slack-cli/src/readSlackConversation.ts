@@ -157,10 +157,8 @@ async function readHistory(params: ReadHistoryParams): Promise<ConversationPage>
 }
 
 /** The shape of a single message shared by `conversations.history` and `conversations.replies`
- *  responses — enough to build a `SlackMessageRecord`, once its permalink is fetched separately.
- *  Exported so `watchSlackThread` can convert the one message it matches without duplicating this
- *  shape or the conversion below. */
-export interface SlackConversationMessage {
+ *  responses — enough to build a `SlackMessageRecord`, once its permalink is fetched separately. */
+interface SlackConversationMessage {
     ts?: string;
     user?: string;
     username?: string;
@@ -196,10 +194,8 @@ async function toConversationPage(params: ToConversationPageParams): Promise<Con
     };
 }
 
-/** Fetches the one permalink a matched message needs and builds its `SlackMessageRecord` — the same
- *  conversion `readHistory`/`readThread` apply to a whole page, exported for `watchSlackThread` to
- *  reuse on the single message it finds. */
-export async function toSlackMessageRecord(
+/** Fetches the permalink a message needs and builds its `SlackMessageRecord`. */
+async function toSlackMessageRecord(
     client: SlackReadClient,
     channelId: string,
     message: SlackConversationMessage,

@@ -1,7 +1,6 @@
 import { Option } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
-import { assert } from '@nzyme/utils/assert.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
 
 import { fetchSlackDirectory } from '@nzyme/slack/utils/fetchSlackDirectory.js';
@@ -26,6 +25,12 @@ import {
 interface SlackSendWaitOptions {
     pollIntervalMs: number;
     timeoutMs: number;
+}
+
+/** Everything `--wait` needs, resolved before the message is posted. */
+interface SlackSendArmedWait extends SlackSendWaitOptions {
+    /** Slack user id of the token owner, from `auth.test`. */
+    ownerId: string;
 }
 
 /**
@@ -101,6 +106,9 @@ export function defineSlackSendCommand(params: SlackCommandParams): CommandClass
             const body = await readStdinBody(this.context.stdin);
 
             const client = await this.createClient();
+            // Resolved before posting: a failure here must leave nothing posted, never a message whose
+            // wait was not armed — a retry would then post the same question twice.
+            const armedWait = waitOptions && { ...waitOptions, ownerId: await this.resolveOwnerId(client) };
             const [taskLink, signature] = await Promise.all([params.taskLink?.(), params.signature?.()]);
             const result = await postSlackMessage({
                 client,
@@ -112,11 +120,11 @@ export function defineSlackSendCommand(params: SlackCommandParams): CommandClass
             });
 
             const reportCode = this.report(result);
-            if (result.outcome !== 'posted' || !waitOptions) {
+            if (result.outcome !== 'posted' || !armedWait) {
                 return reportCode;
             }
 
-            return await this.waitForReply(result, waitOptions);
+            return await this.waitForReply(result, armedWait);
         }
 
         private resolveWaitOptions(): SlackSendWaitOptions | undefined {
@@ -141,18 +149,15 @@ export function defineSlackSendCommand(params: SlackCommandParams): CommandClass
          *  ts — reusing `watchSlackThread` exactly as `wait` does. Takes the ids straight off the
          *  posted message, so a failed permalink lookup still leaves the wait armed. Every Slack call
          *  builds its own client: the wait can outlive the token the posting client carries. */
-        private async waitForReply(posted: PostedSlackMessage, options: SlackSendWaitOptions): Promise<SlackExitCode> {
-            const identity = await (await this.createClient()).auth.test();
-            assert(identity.user_id, 'auth.test succeeded without a user_id in its response');
-
+        private async waitForReply(posted: PostedSlackMessage, options: SlackSendArmedWait): Promise<SlackExitCode> {
             const result = await watchSlackThread({
                 getClient: () => this.createClient(),
                 channelId: posted.channelId,
                 threadTs: posted.threadTs,
                 baselineTs: posted.ts,
-                ownerId: identity.user_id,
+                ownerId: options.ownerId,
                 pollIntervalMs: options.pollIntervalMs,
-                timeoutMs: options.timeoutMs,
+                deadline: Date.now() + options.timeoutMs,
             });
 
             switch (result.outcome) {

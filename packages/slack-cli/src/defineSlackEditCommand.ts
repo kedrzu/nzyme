@@ -1,7 +1,6 @@
 import { Option } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
-import { assert } from '@nzyme/utils/assert.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
 
 import type { EditSlackMessageResult } from './editSlackMessage.js';
@@ -56,15 +55,14 @@ export function defineSlackEditCommand(params: SlackCommandParams): CommandClass
             const body = await readStdinBody(this.context.stdin);
 
             const client = await this.createClient();
-            const identity = await client.auth.test();
-            assert(identity.user_id, 'auth.test succeeded without a user_id in its response');
+            const ownerId = await this.resolveOwnerId(client);
 
             const [taskLink, signature] = await Promise.all([params.taskLink?.(), params.signature?.()]);
             const result = await editSlackMessage({
                 client,
                 permalink: this.permalink,
                 body,
-                ownerId: identity.user_id,
+                ownerId,
                 signature,
                 taskLink,
             });

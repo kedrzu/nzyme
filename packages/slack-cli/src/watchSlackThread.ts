@@ -17,12 +17,12 @@ export const DEFAULT_POLL_INTERVAL_SECONDS = 60;
 export const DEFAULT_TIMEOUT_SECONDS = 8 * 60 * 60;
 
 /**
- * Bounds a single `conversations.replies` poll. `createSlackClient` already sets a 10s per-call
+ * Bounds a single attempt of {@link pollSlackUntil}. `createSlackClient` already sets a 10s per-call
  * timeout with 2 retries, but a wait loop that runs unattended for up to 8 hours must not be able to
  * hang on one request even if that configuration ever changes underneath it — this is a second,
  * independent bound. Generous enough to outlast the SDK's own retries (up to ~3 attempts at 10s).
  */
-const POLL_CALL_TIMEOUT_MS = 45_000;
+const ATTEMPT_TIMEOUT_MS = 45_000;
 
 /**
  * Slack error codes that mean the token itself is no longer usable — nothing later in the wait can
@@ -48,7 +48,8 @@ export interface WatchSlackThreadParams {
     /** Slack user id of the token owner, from `auth.test`: the agent's own messages are never a reply. */
     ownerId: string;
     pollIntervalMs: number;
-    timeoutMs: number;
+    /** Wall-clock instant (`Date.now()` milliseconds) the wait gives up at — see {@link pollSlackUntil}. */
+    deadline: number;
 }
 
 export type WatchSlackThreadResult = { outcome: 'replied'; message: SlackMessageRecord } | { outcome: 'timed_out' };
@@ -64,35 +65,55 @@ export function parseWaitSecondsToMs(value: string): number | undefined {
     return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
 }
 
+/** Arguments of {@link pollSlackUntil}. */
+export interface PollSlackUntilParams<T> {
+    /** One bounded attempt; `undefined` means "nothing yet, try again". */
+    attempt: () => Promise<T | undefined>;
+    pollIntervalMs: number;
+    /** Wall-clock instant (`Date.now()` milliseconds) to give up at. */
+    deadline: number;
+}
+
 /**
- * Polls a thread for the first reply posted after `baselineTs` (`selectReplies`: anything but the
- * agent's own messages) — what `wait` and `send --wait` both block on. The deadline is computed once as a wall-clock instant and re-read from `Date.now()`
- * on every iteration, never accumulated from sleeps: a laptop that suspends for the night wakes up,
- * finds the deadline already past, and reports timed out immediately rather than having silently
- * "waited" through the suspend and then some.
+ * Repeats `attempt` every `pollIntervalMs` until it returns a value or `deadline` passes — the loop
+ * behind every step of a wait that has to survive hours unattended. The deadline is a wall-clock
+ * instant re-read from `Date.now()` on every iteration, never accumulated from sleeps: a laptop that
+ * suspends for the night wakes up, finds the deadline already past, and reports timed out immediately
+ * rather than having silently "waited" through the suspend and then some.
  *
  * A transport failure (dropped connection, DNS hiccup, a slow Slack) is swallowed and retried on the
  * next iteration — it must never be mistaken for "no reply arrived". Only a fatal auth failure
- * (revoked/invalid/expired token, or a sign-in the auth (`defineSlackAuth`) says is needed) aborts the
- * wait, by rethrowing so the caller's own `resolveSlackFailure` handling reports it.
+ * (revoked/invalid/expired token, or a sign-in the auth (`defineSlackAuth`) says is needed) aborts,
+ * by rethrowing so the command's own `resolveSlackFailure` handling reports it. Each attempt is bounded
+ * by its own timeout on top of the client's per-call one, so no single attempt can hang the loop.
  */
-export async function watchSlackThread(params: WatchSlackThreadParams): Promise<WatchSlackThreadResult> {
-    const { pollIntervalMs, timeoutMs } = params;
-    const deadline = Date.now() + timeoutMs;
+export async function pollSlackUntil<T>(params: PollSlackUntilParams<T>): Promise<T | undefined> {
+    const { attempt, pollIntervalMs, deadline } = params;
 
     for (;;) {
-        const reply = await pollForReply(params);
-        if (reply) {
-            return { outcome: 'replied', message: reply };
+        const value = await tryAttempt(attempt);
+        if (value !== undefined) {
+            return value;
         }
 
         const remainingMs = deadline - Date.now();
         if (remainingMs <= 0) {
-            return { outcome: 'timed_out' };
+            return undefined;
         }
 
         await Bun.sleep(Math.min(pollIntervalMs, remainingMs));
     }
+}
+
+/**
+ * Polls a thread for the first reply posted after `baselineTs` (`selectReplies`: anything but the
+ * agent's own messages) — what `wait` and `send --wait` both block on, through {@link pollSlackUntil}.
+ */
+export async function watchSlackThread(params: WatchSlackThreadParams): Promise<WatchSlackThreadResult> {
+    const { pollIntervalMs, deadline } = params;
+
+    const reply = await pollSlackUntil({ attempt: () => pollForReply(params), pollIntervalMs, deadline });
+    return reply ? { outcome: 'replied', message: reply } : { outcome: 'timed_out' };
 }
 
 type PollForReplyParams = Pick<
@@ -100,27 +121,28 @@ type PollForReplyParams = Pick<
     'getClient' | 'channelId' | 'threadTs' | 'baselineTs' | 'ownerId'
 >;
 
-/** One bounded poll, on a client carrying a token fresh for this poll. Returns the earliest reply
- *  found, or `undefined` for "nothing yet" — which covers both a genuinely empty page and a swallowed
- *  transient error, deliberately indistinguishable to the caller since both mean "keep waiting". */
+/** One poll, on a client carrying a token fresh for this poll. Returns the earliest reply found, or
+ *  `undefined` for "nothing yet". */
 async function pollForReply(params: PollForReplyParams): Promise<SlackMessageRecord | undefined> {
     const { getClient, channelId, threadTs, baselineTs, ownerId } = params;
 
+    const client = await getClient();
+    const response = await client.conversations.replies({ channel: channelId, ts: threadTs, oldest: baselineTs });
+
+    // `oldest` already asks Slack to exclude the baseline itself, but the comparison is redone
+    // locally with `selectReplies` rather than trusted blindly — the one place that decides
+    // "is this a reply" stays the numerically-correct, unit-tested one.
+    const reply = selectReplies({ messages: withDefinedTs(response.messages ?? []), baselineTs, ownerId })[0];
+    return reply && (await toSlackMessageRecord(client, channelId, reply));
+}
+
+/** One attempt bounded by {@link ATTEMPT_TIMEOUT_MS}; a transient failure comes back as `undefined`,
+ *  deliberately indistinguishable from "nothing yet" since both mean "keep waiting". */
+async function tryAttempt<T>(attempt: () => Promise<T | undefined>): Promise<T | undefined> {
     try {
-        const client = await getClient();
-
-        // `conversations.replies` takes no AbortSignal, so the call can only be abandoned on
-        // timeout, not truly cancelled — still enough to stop the loop from hanging on it.
-        const response = await withTimeout({
-            timeoutMs: POLL_CALL_TIMEOUT_MS,
-            operation: client.conversations.replies({ channel: channelId, ts: threadTs, oldest: baselineTs }),
-        });
-
-        // `oldest` already asks Slack to exclude the baseline itself, but the comparison is redone
-        // locally with `selectReplies` rather than trusted blindly — the one place that decides
-        // "is this a reply" stays the numerically-correct, unit-tested one.
-        const reply = selectReplies({ messages: withDefinedTs(response.messages ?? []), baselineTs, ownerId })[0];
-        return reply && (await toSlackMessageRecord(client, channelId, reply));
+        // A Slack SDK call takes no AbortSignal, so an attempt can only be abandoned on timeout, not
+        // truly cancelled — still enough to stop the loop from hanging on it.
+        return await withTimeout({ timeoutMs: ATTEMPT_TIMEOUT_MS, operation: attempt() });
     } catch (error) {
         if (isFatalAuthError(error) || error instanceof SlackSignInRequiredError) {
             throw error;

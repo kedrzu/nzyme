@@ -1,7 +1,6 @@
 import { Option } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
-import { assert } from '@nzyme/utils/assert.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
 
 import { compareSlackTimestamps } from '@nzyme/slack/utils/compareSlackTimestamps.js';
@@ -21,6 +20,7 @@ import {
     DEFAULT_POLL_INTERVAL_SECONDS,
     DEFAULT_TIMEOUT_SECONDS,
     parseWaitSecondsToMs,
+    pollSlackUntil,
     watchSlackThread,
 } from './watchSlackThread.js';
 
@@ -101,32 +101,44 @@ export function defineSlackWaitCommand(params: SlackCommandParams): CommandClass
                 return SLACK_EXIT_CODE.INVALID_ARGUMENTS;
             }
 
-            const client = await this.createClient();
-            const identity = await client.auth.test();
-            assert(identity.user_id, 'auth.test succeeded without a user_id in its response');
-            const ownerId = identity.user_id;
-
+            const deadline = Date.now() + timeoutMs;
             const threadTs = parsed.threadTs ?? parsed.ts;
-            const baselineTs =
-                this.after ??
-                (await resolveOwnMessageBaseline({
-                    client,
-                    channelId: parsed.channelId,
-                    threadTs,
-                    floorTs: parsed.ts,
-                    ownerId,
-                }));
+            const { after } = this;
 
-            // Every Slack call from here on builds its own client: the wait can outlive the token `client`
-            // carries, so it is not reused once the wait starts.
+            // Arming is part of the wait: a transient failure while learning who the owner is or where
+            // the baseline lies is retried exactly like a failed poll, within the same deadline, so a
+            // dropped connection right at the start never ends a wait meant to survive hours.
+            const armed = await pollSlackUntil({
+                attempt: async () => {
+                    const client = await this.createClient();
+                    const ownerId = await this.resolveOwnerId(client);
+                    const baselineTs =
+                        after ??
+                        (await resolveOwnMessageBaseline({
+                            client,
+                            channelId: parsed.channelId,
+                            threadTs,
+                            floorTs: parsed.ts,
+                            ownerId,
+                        }));
+                    return { ownerId, baselineTs };
+                },
+                pollIntervalMs,
+                deadline,
+            });
+            if (!armed) {
+                return await this.report({ outcome: 'timed_out' });
+            }
+
+            // Every poll builds its own client: the wait can outlive the token the arming client carried.
             const result = await watchSlackThread({
                 getClient: () => this.createClient(),
                 channelId: parsed.channelId,
                 threadTs,
-                baselineTs,
-                ownerId,
+                baselineTs: armed.baselineTs,
+                ownerId: armed.ownerId,
                 pollIntervalMs,
-                timeoutMs,
+                deadline,
             });
 
             return await this.report(result);

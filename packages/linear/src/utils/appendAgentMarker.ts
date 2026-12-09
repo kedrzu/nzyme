@@ -55,9 +55,9 @@ interface TextField {
  * the text is a literal in the document or comes from the variables. An `issueCreate` or
  * `projectCreate` with no text gets the signature line alone as its text, so an issue or a project an
  * agent created always says so; an update without one writes no text and is left alone. A project's
- * short `description` is never signed: `content` is its body. Text that already ends with a signature (its last non-empty line starts
- * with `AGENT_SIGNATURE_PREFIX`) is left as is, so re-sending an update never stacks signatures; a
- * signature quoted mid-text does not count. A text taken from a variable's default value in the
+ * short `description` is never signed: `content` is its body. Text that already ends with a signature
+ * (its last non-empty line starts with `AGENT_SIGNATURE_PREFIX`) is left as is, so re-sending an update
+ * never stacks signatures; a signature quoted mid-text does not count. A text taken from a variable's default value in the
  * document is left alone too, since writing the variable would replace that default. Queries and a
  * document that does not parse are passed through untouched.
  * @util

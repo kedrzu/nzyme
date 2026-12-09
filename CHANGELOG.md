@@ -1,3 +1,55 @@
+## 0.20.0 (2026-12-09)
+
+### 🚀 Features
+
+- ⚠️  **cli:** replace depcheck with knip for unused dependencies ([#367](https://github.com/kedrzu/nzyme/pull/367))
+- **cli-core:** add prompt helpers on @inquirer/prompts and drop enquirer ([#377](https://github.com/kedrzu/nzyme/pull/377))
+- **gmail-cli:** add a standalone gmail binary configured by .gmail-cli.json ([#383](https://github.com/kedrzu/nzyme/pull/383))
+- **linear:** sign in to Linear through OAuth instead of a personal API key ([#340](https://github.com/kedrzu/nzyme/pull/340))
+- **linear:** use the OAuth sign-in in the task commands and survive a concurrent token refresh ([#342](https://github.com/kedrzu/nzyme/pull/342))
+- **linear:** lead task PR titles with the task and give every stack node the full title ([#360](https://github.com/kedrzu/nzyme/pull/360))
+- **linear:** refuse a branch and pull request for an issue outside the configured teams ([#361](https://github.com/kedrzu/nzyme/pull/361))
+- ⚠️  **logging:** remove logging-ui and the websocket logger transport ([#353](https://github.com/kedrzu/nzyme/pull/353))
+- ⚠️  **logging:** flat scalar log payloads and lint rules for payloads and messages ([#351](https://github.com/kedrzu/nzyme/pull/351))
+- **outline:** sync an Outline workspace with a local Markdown folder from Claude Code hooks ([#321](https://github.com/kedrzu/nzyme/pull/321))
+- **outline:** create and share collections from the cli ([#339](https://github.com/kedrzu/nzyme/pull/339))
+- ⚠️  **project-utils:** signal only the checkout's own port listeners ([#350](https://github.com/kedrzu/nzyme/pull/350))
+- **pulumi:** add --diff to preview to show each resource's property changes ([#347](https://github.com/kedrzu/nzyme/pull/347))
+- **pulumi:** hide disabled stacks with no deployed resources from list ([#348](https://github.com/kedrzu/nzyme/pull/348))
+- **rollup-utils:** chain upstream source maps with upstreamSourcemapsPlugin ([#352](https://github.com/kedrzu/nzyme/pull/352))
+- ⚠️  **typography:** sanitize text without spaces instead of guessing it is an ID ([#379](https://github.com/kedrzu/nzyme/pull/379))
+- **vite-img:** add an image import plugin with blurred inline thumbnails and a Picture component ([#376](https://github.com/kedrzu/nzyme/pull/376))
+- **vite-img:** add a Nuxt module, per-format quality and aspect crops ([#381](https://github.com/kedrzu/nzyme/pull/381))
+- **vue:** add MarkdownRenderer for mdast trees ([#355](https://github.com/kedrzu/nzyme/pull/355))
+- **vue-forms:** add useYearInput, a native year picker on touch and a typed year elsewhere ([#365](https://github.com/kedrzu/nzyme/pull/365))
+
+### 🩹 Fixes
+
+- **eslint:** let no-module-state accept fixtures from playwright/test ([#373](https://github.com/kedrzu/nzyme/pull/373))
+- **github-cli:** fast-forward a base branch held by another worktree inside that worktree ([#364](https://github.com/kedrzu/nzyme/pull/364))
+- **lastfm-cli:** pace requests from their real start, and update packages 2026-12-07 ([#369](https://github.com/kedrzu/nzyme/pull/369))
+- **linear:** lead task PR titles with the tracker's current ID, not the branch's ([#363](https://github.com/kedrzu/nzyme/pull/363))
+- ⚠️  **outline:** treat a user's e-mail as optional, as Outline hides it ([#341](https://github.com/kedrzu/nzyme/pull/341))
+- **typography:** leave URLs, e-mails and codes untouched in any text ([#380](https://github.com/kedrzu/nzyme/pull/380))
+- **vite-img:** keep the shared image cache out of .git ([#382](https://github.com/kedrzu/nzyme/pull/382))
+- **vue:** reject markdown paths that normalise to a protocol-relative URL ([#357](https://github.com/kedrzu/nzyme/pull/357))
+- **vue-forms:** focus moving between the inputs of one field no longer blurs it ([#344](https://github.com/kedrzu/nzyme/pull/344))
+- **vue-forms:** keep a trailing space from ending a US ZIP code in a dangling hyphen ([#358](https://github.com/kedrzu/nzyme/pull/358))
+- **vue-utils:** keep a stale load from overwriting a newer one in useDataSource ([#356](https://github.com/kedrzu/nzyme/pull/356))
+
+### ⚠️  Breaking Changes
+
+- **typography:** sanitize text without spaces instead of guessing it is an ID  ([#379](https://github.com/kedrzu/nzyme/pull/379))
+- **cli:** replace depcheck with knip for unused dependencies  ([#367](https://github.com/kedrzu/nzyme/pull/367))
+- **logging:** flat scalar log payloads and lint rules for payloads and messages  ([#351](https://github.com/kedrzu/nzyme/pull/351))
+- **logging:** remove logging-ui and the websocket logger transport  ([#353](https://github.com/kedrzu/nzyme/pull/353))
+- **project-utils:** signal only the checkout's own port listeners  ([#350](https://github.com/kedrzu/nzyme/pull/350))
+- **outline:** treat a user's e-mail as optional, as Outline hides it  ([#341](https://github.com/kedrzu/nzyme/pull/341))
+
+### ❤️ Thank You
+
+- Michał Kędrzyński
+
 ## 0.19.0 (2026-11-23)
 
 ### 🚀 Features

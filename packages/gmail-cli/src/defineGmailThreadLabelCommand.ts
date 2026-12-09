@@ -11,6 +11,8 @@ import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import type { PlannedChange } from './labelRules.js';
 import { planThreadChange, RuleViolation } from './labelRules.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /** Gmail's own labels: addressed by name, never created. */
 const SYSTEM_LABELS = immutable([
@@ -41,13 +43,13 @@ export function defineGmailThreadLabelCommand(params: GmailCommandParams): Comma
     const groups = Object.entries(rules?.groups ?? {});
 
     return class GmailThreadLabelCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'thread', 'label']];
+        static override paths = [commandPath(prefix, 'thread', 'label')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: "Change a thread's labels under the project's label rules",
             details: `
                 \`--add\` and \`--remove\` take label names, matched case-insensitively; a user label
-                must exist (\`${prefix} labels create\`). \`--set group=label\` puts the thread in one
+                must exist (\`${commandLine(prefix, 'labels create')}\`). \`--set group=label\` puts the thread in one
                 label of an exclusive group and takes it out of the group's others, creating the label
                 when missing; \`--set group=\` clears the group. Groups:
                 ${groups.length ? groups.map(([group, members]) => `${group} (${members.join(', ')})`).join('; ') : 'none defined'}.
@@ -64,10 +66,16 @@ export function defineGmailThreadLabelCommand(params: GmailCommandParams): Comma
                 Nothing deletes a thread for good or empties the Trash.
             `,
             examples: [
-                ['Add a label', `${prefix} thread label 18c2f0a1b2c3d4e5 --add Clients/Acme`],
-                ['Move a thread to the Trash', `${prefix} thread label 18c2f0a1b2c3d4e5 --add TRASH`],
-                ['Mark a thread as spam', `${prefix} thread label 18c2f0a1b2c3d4e5 --add SPAM`],
-                ['Restore a thread from the Trash', `${prefix} thread label 18c2f0a1b2c3d4e5 --remove TRASH`],
+                ['Add a label', `$0 ${commandLine(prefix, 'thread label 18c2f0a1b2c3d4e5 --add Clients/Acme')}`],
+                [
+                    'Move a thread to the Trash',
+                    `$0 ${commandLine(prefix, 'thread label 18c2f0a1b2c3d4e5 --add TRASH')}`,
+                ],
+                ['Mark a thread as spam', `$0 ${commandLine(prefix, 'thread label 18c2f0a1b2c3d4e5 --add SPAM')}`],
+                [
+                    'Restore a thread from the Trash',
+                    `$0 ${commandLine(prefix, 'thread label 18c2f0a1b2c3d4e5 --remove TRASH')}`,
+                ],
             ],
         });
 

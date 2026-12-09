@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/gmail-cli",
-    "version": "0.19.0",
+    "version": "0.20.0",
     "description": "Agent-facing Gmail commands: search and read threads as Markdown, Markdown drafts with attachments, label rules, no sending or permanent deletion",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
@@ -8,8 +8,12 @@
         "type": "git",
         "url": "git+https://github.com/kedrzu/nzyme.git"
     },
+    "bin": {
+        "gmail": "bin/gmail.js"
+    },
     "files": [
-        "dist"
+        "dist",
+        "bin"
     ],
     "type": "module",
     "sideEffects": false,
@@ -33,7 +37,9 @@
         "@joplin/turndown-plugin-gfm": "^1.0.68",
         "@nzyme/cli-core": "workspace:*",
         "@nzyme/google-auth": "workspace:*",
+        "@nzyme/ioc": "workspace:*",
         "@nzyme/node-utils": "workspace:*",
+        "@nzyme/secrets": "workspace:*",
         "@nzyme/utils": "workspace:*",
         "email-forward-parser": "^1.7.2",
         "email-reply-parser": "^2.3.5",
@@ -42,7 +48,6 @@
         "turndown": "^7.2.2"
     },
     "devDependencies": {
-        "@nzyme/secrets": "workspace:*",
         "@nzyme/tsconfig": "workspace:*",
         "@types/bun": "^1.4.5",
         "@types/node": "^26.6.6",

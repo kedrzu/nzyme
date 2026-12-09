@@ -6,6 +6,7 @@ import { formatGmailMessage } from './formatGmailMessage.js';
 import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { readLabelNames } from './readLabelNames.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /**
  * Defines `<prefix> message <id> [--raw]`: one message as Markdown under its header block.
@@ -15,7 +16,7 @@ export function defineGmailMessageCommand(params: GmailCommandParams): CommandCl
     const { prefix } = params;
 
     return class GmailMessageCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'message']];
+        static override paths = [commandPath(prefix, 'message')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'Read one message as Markdown',

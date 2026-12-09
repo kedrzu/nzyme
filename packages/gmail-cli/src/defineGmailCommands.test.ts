@@ -71,6 +71,20 @@ test('--help lists every Gmail command', async () => {
     ]);
 });
 
+test('an empty prefix registers the commands at the root, with no double space in the sign-in hint', async () => {
+    const gmail = fake({});
+
+    const help = await run(gmail, ['--help'], { prefix: '' });
+    const search = await run(gmail, ['search', 'is:unread'], { prefix: '', signedIn: false });
+
+    const listed = [...help.stdout.matchAll(/^\s+nzyme ([a-z]+(?: [a-z]+)?)\b/gm)].map(match => match[1]);
+    expect(listed).toContain('search');
+    expect(listed).toContain('auth');
+    expect(listed).toContain('draft create');
+    expect(search.exitCode).toBe(1);
+    expect(search.errors).toContain('`nzyme auth`');
+});
+
 test('search ANDs the view with the query and lists threads newest first, one line each', async () => {
     const gmail = fake({
         messages: [
@@ -503,6 +517,8 @@ test('malformed options are refused when the commands are defined', () => {
 
 interface RunOptions {
     stdin?: string;
+    prefix?: string;
+    signedIn?: boolean;
 }
 
 function fake(options: Omit<FakeGmailOptions, 'email'>) {
@@ -514,9 +530,10 @@ function fake(options: Omit<FakeGmailOptions, 'email'>) {
 function run(gmail: ReturnType<typeof startFakeGmail>, args: string[], options: RunOptions = {}) {
     const store = createMemoryStore({
         id: 'only',
-        data: { ...CLIENT_KEYS, [TOKENS.name]: tokensValue(EMAIL) },
+        data: options.signedIn === false ? CLIENT_KEYS : { ...CLIENT_KEYS, [TOKENS.name]: tokensValue(EMAIL) },
     });
     const commands = defineGmailCommands({
+        prefix: options.prefix,
         auth: testAuthOptions({
             store: store.store,
             tokens: TOKENS,

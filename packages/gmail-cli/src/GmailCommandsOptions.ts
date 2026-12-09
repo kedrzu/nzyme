@@ -6,7 +6,7 @@ import type { GmailLabelRules } from './labelRules.js';
 
 /** Options of {@link defineGmailCommands}. */
 export interface GmailCommandsOptions {
-    /** The command path prefix, space-separated. Default `gmail`. */
+    /** The command path prefix, space-separated; empty registers the commands at the root. Default `gmail`. */
     prefix?: string;
     /**
      * The secrets provider, the declared token secret, the OAuth client provider, and the accounts the

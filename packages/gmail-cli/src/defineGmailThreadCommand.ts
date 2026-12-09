@@ -6,6 +6,8 @@ import { formatGmailMessage } from './formatGmailMessage.js';
 import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { readLabelNames } from './readLabelNames.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /**
  * Defines `<prefix> thread <id> [--raw]`: every message of the thread as Markdown, oldest first, each
@@ -16,7 +18,7 @@ export function defineGmailThreadCommand(params: GmailCommandParams): CommandCla
     const { prefix } = params;
 
     return class GmailThreadCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'thread']];
+        static override paths = [commandPath(prefix, 'thread')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'Read a thread as Markdown',
@@ -24,7 +26,7 @@ export function defineGmailThreadCommand(params: GmailCommandParams): CommandCla
                 Prints each message under a \`key: value\` header block (from, to, cc, date, labels by
                 name, attachments by part id), then its body as Markdown with quoted replies and
                 signatures stripped. \`--raw\` prints the original HTML or text instead. Save an
-                attachment with \`${prefix} attachment save <messageId> <partId>\`.
+                attachment with \`${commandLine(prefix, 'attachment save <messageId> <partId>')}\`.
             `,
         });
 

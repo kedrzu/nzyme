@@ -7,6 +7,8 @@ import { assert } from '@nzyme/utils/assert.js';
 import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { protectedLabels } from './labelRules.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /**
  * Defines `<prefix> labels cleanup <prefix> [--dry-run]`: deletes the user labels whose name starts
@@ -19,7 +21,7 @@ export function defineGmailLabelsCleanupCommand(params: GmailCommandParams): Com
     const kept = protectedLabels(rules).map(name => name.toLowerCase());
 
     return class GmailLabelsCleanupCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'labels', 'cleanup']];
+        static override paths = [commandPath(prefix, 'labels', 'cleanup')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'Delete the empty labels under a prefix',
@@ -30,7 +32,7 @@ export function defineGmailLabelsCleanupCommand(params: GmailCommandParams): Com
                 Prints one line per label: \`deleted\`, \`would delete\` with \`--dry-run\`, or
                 \`skipped\` with the reason.
             `,
-            examples: [['See what would go', `${prefix} labels cleanup Projects/2024 --dry-run`]],
+            examples: [['See what would go', `$0 ${commandLine(prefix, 'labels cleanup Projects/2024 --dry-run')}`]],
         });
 
         labelPrefix = Option.String({ name: 'prefix' });

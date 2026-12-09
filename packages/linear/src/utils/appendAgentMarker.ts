@@ -1,5 +1,12 @@
 import { Kind, OperationTypeNode, parse, print, visit } from 'graphql';
-import type { DocumentNode, FieldNode, ObjectFieldNode, ObjectValueNode, StringValueNode } from 'graphql';
+import type {
+    DocumentNode,
+    FieldNode,
+    ObjectFieldNode,
+    ObjectValueNode,
+    OperationDefinitionNode,
+    StringValueNode,
+} from 'graphql';
 
 import { AGENT_SIGNATURE_PREFIX } from '@nzyme/node-utils/readAgentSignature.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
@@ -49,8 +56,9 @@ interface TextField {
  * description, so an issue an agent created always says so; an `issueUpdate` without one writes no
  * text and is left alone. Text that already ends with a signature (its last non-empty line starts
  * with `AGENT_SIGNATURE_PREFIX`) is left as is, so re-sending an update never stacks signatures; a
- * signature quoted mid-text does not count. Queries and a document that does not parse are passed
- * through untouched.
+ * signature quoted mid-text does not count. A text taken from a variable's default value in the
+ * document is left alone too, since writing the variable would replace that default. Queries and a
+ * document that does not parse are passed through untouched.
  * @util
  */
 export async function appendAgentMarker(params: AppendAgentMarkerParams): Promise<AppendAgentMarkerResult> {
@@ -140,7 +148,7 @@ function collectTargets(document: DocumentNode, variables: Record<string, unknow
             if (selection.kind !== Kind.FIELD) {
                 continue;
             }
-            const target = findTarget(selection, variables);
+            const target = findTarget(selection, definition, variables);
             if (target) {
                 targets.push(target);
             }
@@ -151,7 +159,11 @@ function collectTargets(document: DocumentNode, variables: Record<string, unknow
 }
 
 /** Where the unmarked text of a mutation field sits, if it is one of the fields that write text. */
-function findTarget(field: FieldNode, variables: Record<string, unknown> | undefined): MarkTarget | undefined {
+function findTarget(
+    field: FieldNode,
+    operation: OperationDefinitionNode,
+    variables: Record<string, unknown> | undefined,
+): MarkTarget | undefined {
     const textField = getTextField(field.name.value);
     if (!textField) {
         return undefined;
@@ -186,13 +198,25 @@ function findTarget(field: FieldNode, variables: Record<string, unknown> | undef
             return whenAbsent ? { kind: 'literal', node: text } : undefined;
         case Kind.VARIABLE: {
             const variable = text.value.name.value;
-            return variables && needsMarker(variables[variable], whenAbsent)
+            // An unsent variable with a default takes its text from the document; writing it would drop that text.
+            if (!variables || (!Object.hasOwn(variables, variable) && hasDefaultValue(operation, variable))) {
+                return undefined;
+            }
+            return needsMarker(variables[variable], whenAbsent)
                 ? { kind: 'variable', path: [variable], whenAbsent }
                 : undefined;
         }
         default:
             return undefined;
     }
+}
+
+function hasDefaultValue(operation: OperationDefinitionNode, variable: string): boolean {
+    return (
+        operation.variableDefinitions?.some(
+            definition => definition.variable.name.value === variable && definition.defaultValue != null,
+        ) ?? false
+    );
 }
 
 /** The input field holding the text a mutation writes. `bodyData` (ProseMirror JSON) is never touched. */

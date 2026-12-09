@@ -85,6 +85,31 @@ test('a signature quoted mid-text does not count: the text gets its own', async 
     expect(result.variables).toEqual({ b: `${quoted}${LINE}` });
 });
 
+test('a text left to its variable default in the document is not overridden', async () => {
+    const resolveSignature = mock(() => Promise.resolve(SIGNATURE));
+    const cases: [string, Record<string, unknown> | undefined][] = [
+        ['mutation($d: String = "Plan") { issueCreate(input: { teamId: "t", description: $d }) { success } }', {}],
+        ['mutation($b: String = "Hi") { commentCreate(input: { issueId: "1", body: $b }) { success } }', { x: 1 }],
+        [
+            'mutation($d: String = "Plan") { issueCreate(input: { teamId: "t", description: $d }) { success } }',
+            undefined,
+        ],
+    ];
+
+    for (const [query, variables] of cases) {
+        const result = await appendAgentMarker({ query, variables, resolveSignature });
+
+        expect(result).toEqual({ query, variables });
+    }
+    expect(resolveSignature).not.toHaveBeenCalled();
+
+    // A value sent for that variable is the agent's text, and is signed as usual.
+    const sent = await mark('mutation($b: String = "Hi") { commentCreate(input: { body: $b }) { success } }', {
+        b: 'Bye',
+    });
+    expect(sent.variables).toEqual({ b: `Bye${LINE}` });
+});
+
 test('queries, updates and comments without text, bodyData and unparsable documents pass through without a lookup', async () => {
     const cases: [string, Record<string, unknown> | undefined][] = [
         ['{ issue(id: "X-1") { description } }', undefined],

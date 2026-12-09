@@ -8,6 +8,8 @@ import { assert } from '@nzyme/utils/assert.js';
 import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { getHeader } from './utils/getHeader.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /** Drafts read when filtering by thread, which Gmail cannot do itself. */
 const THREAD_SCAN = 100;
@@ -21,7 +23,7 @@ export function defineGmailDraftListCommand(params: GmailCommandParams): Command
     const { prefix } = params;
 
     return class GmailDraftListCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'draft', 'list']];
+        static override paths = [commandPath(prefix, 'draft', 'list')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'List drafts',
@@ -29,7 +31,7 @@ export function defineGmailDraftListCommand(params: GmailCommandParams): Command
                 Prints one tab-separated line per draft, newest first: its id, thread, date,
                 recipients, subject, and \`reply\` or \`new\`. \`--query\` filters with Gmail search
                 syntax, \`--thread\` keeps the drafts of one thread. Read one with
-                \`${prefix} draft get <id>\`.
+                \`${commandLine(prefix, 'draft get <id>')}\`.
             `,
         });
 

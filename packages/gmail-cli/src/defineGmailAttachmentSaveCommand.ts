@@ -12,6 +12,8 @@ import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { extractAttachments } from './gmailContent.js';
 import { formatFileSize } from './utils/formatFileSize.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /**
  * Defines `<prefix> attachment save <messageId> <partId>`: writes the attachment to
@@ -23,16 +25,16 @@ export function defineGmailAttachmentSaveCommand(params: GmailCommandParams): Co
     const { prefix } = params;
 
     return class GmailAttachmentSaveCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'attachment', 'save']];
+        static override paths = [commandPath(prefix, 'attachment', 'save')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'Save an attachment to disk',
             details: `
                 Downloads the attachment to the attachments directory, one folder per message, and
                 prints the saved path; the path can be attached to a draft as is. The part id comes
-                from the \`attachment:\` lines of \`${prefix} thread\` or \`${prefix} message\`.
+                from the \`attachment:\` lines of \`${commandLine(prefix, 'thread')}\` or \`${commandLine(prefix, 'message')}\`.
             `,
-            examples: [['Save the second part', `${prefix} attachment save 18c2f0a1b2c3d4e5 2`]],
+            examples: [['Save the second part', `$0 ${commandLine(prefix, 'attachment save 18c2f0a1b2c3d4e5 2')}`]],
         });
 
         messageId = Option.String({ name: 'messageId' });

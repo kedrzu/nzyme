@@ -8,6 +8,8 @@ import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { draftBodyToMarkdown, extractAttachments } from './gmailContent.js';
 import { formatFileSize } from './utils/formatFileSize.js';
 import { getHeader } from './utils/getHeader.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /**
  * Defines `<prefix> draft get <id>`: the draft under a `key: value` header block, its body as the
@@ -18,7 +20,7 @@ export function defineGmailDraftGetCommand(params: GmailCommandParams): CommandC
     const { prefix } = params;
 
     return class GmailDraftGetCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'draft', 'get']];
+        static override paths = [commandPath(prefix, 'draft', 'get')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'Read a draft as Markdown',
@@ -26,7 +28,7 @@ export function defineGmailDraftGetCommand(params: GmailCommandParams): CommandC
                 Prints a \`key: value\` header block (draft, message and thread ids, recipients,
                 subject, one \`attachment: <filename> <mimeType> <size>\` line each, \`inline\` for an
                 embedded image), then the body as Markdown without the signature and the quote, ready
-                to edit and pass to \`${prefix} draft update <id> --body-file\`.
+                to edit and pass to \`${commandLine(prefix, 'draft update <id> --body-file')}\`.
             `,
         });
 

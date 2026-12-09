@@ -8,6 +8,8 @@ import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { RuleViolation, viewQuery } from './labelRules.js';
 import { getHeader } from './utils/getHeader.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 /** Pages of 100 messages read at most before giving up on filling `--limit` threads. */
 const MAX_PAGES = 5;
@@ -22,7 +24,7 @@ export function defineGmailSearchCommand(params: GmailCommandParams): CommandCla
     const views = Object.keys(labels?.views ?? {});
 
     return class GmailSearchCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'search']];
+        static override paths = [commandPath(prefix, 'search')];
         static override usage = Command.Usage({
             category: 'Gmail',
             description: 'Search email threads with Gmail search syntax',
@@ -32,9 +34,11 @@ export function defineGmailSearchCommand(params: GmailCommandParams): CommandCla
                 query excludes. \`--view\` runs one of the project's named queries
                 (${views.length ? views.join(', ') : 'none defined'}), ANDed with the query. Prints one
                 tab-separated line per thread: id, date, sender, subject and message count. Read a
-                thread with \`${prefix} thread <id>\`.
+                thread with \`${commandLine(prefix, 'thread <id>')}\`.
             `,
-            examples: [['Unread mail from one sender', `${prefix} search "is:unread from:jan@example.com"`]],
+            examples: [
+                ['Unread mail from one sender', `$0 ${commandLine(prefix, 'search "is:unread from:jan@example.com"')}`],
+            ],
         });
 
         query = Option.String({ required: false, name: 'query' });

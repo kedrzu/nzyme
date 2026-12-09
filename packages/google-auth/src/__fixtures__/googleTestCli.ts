@@ -26,6 +26,7 @@ import type { GoogleClientCredentials, GoogleClientProvider } from '../GoogleCli
 import type { GoogleCommandParams } from '../GoogleCommandParams.js';
 import { GoogleEndpoints } from '../GoogleEndpoints.js';
 import type { GoogleService } from '../GoogleService.js';
+import { commandLine } from '../utils/commandLine.js';
 
 export const CLIENT_ID = 'client-id-test.apps.googleusercontent.com';
 export const CLIENT_SECRET = 'client-secret-sentinel-5d1f';
@@ -351,7 +352,7 @@ function defineWhoamiCommand(params: GoogleCommandParams): CommandClass {
                 auth,
                 service: params.service,
                 account: this.account,
-                signInCommand: `${this.cli.binaryName} ${params.prefix} auth`,
+                signInCommand: commandLine(this.cli.binaryName, params.prefix, 'auth'),
             });
             this.context.stdout.write(`${await params.service.resolveEmail(client, auth.endpoints.apiRootUrl)}\n`);
         }

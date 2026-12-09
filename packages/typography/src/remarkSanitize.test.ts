@@ -336,6 +336,38 @@ it('should not sanitize the visible URL of an autolink', () => {
     }
 });
 
+it('should not sanitize link text that is a written-out address', () => {
+    const ast = parseWithSanitize('Opt out at [healed.care/privacy-choices](route:privacyChoices) any time');
+
+    const paragraph = ast.children[0];
+    if (paragraph && paragraph.type === 'paragraph') {
+        const link = paragraph.children[1];
+        if (link && link.type === 'link') {
+            expect(link.children[0]).toMatchObject({ type: 'text', value: 'healed.care/privacy-choices' });
+        } else {
+            throw new Error('Expected link node');
+        }
+    } else {
+        throw new Error('Expected paragraph node');
+    }
+});
+
+it('should sanitize link text that is prose', () => {
+    const ast = parseWithSanitize('[a well-known page](https://example.com)');
+
+    const paragraph = ast.children[0];
+    if (paragraph && paragraph.type === 'paragraph') {
+        const link = paragraph.children[0];
+        if (link && link.type === 'link') {
+            expect(link.children[0]).toMatchObject({ type: 'text', value: 'a\u00a0well‑known page' });
+        } else {
+            throw new Error('Expected link node');
+        }
+    } else {
+        throw new Error('Expected paragraph node');
+    }
+});
+
 it('should handle code blocks without sanitizing their content', () => {
     const ast = parseWithSanitize('Some text here\n\n```\ncode with    spaces\n```');
 
@@ -377,4 +409,28 @@ it('should handle inline code without sanitizing its content', () => {
     } else {
         throw new Error('Expected paragraph node');
     }
+});
+
+it('should not sanitize a bare address or code outside a link', () => {
+    const ast = parseWithSanitize(
+        'Lab portal:\nhttps://lab-portal.example.com/result_2345-7\n\njan_kowalski@clinic-mail.com\n\nCode **2345-7**',
+    );
+
+    const [portal, email, code] = ast.children;
+    expect(portal).toMatchObject({
+        type: 'paragraph',
+        children: [
+            { type: 'text' },
+            { type: 'break' },
+            { type: 'text', value: 'https://lab-portal.example.com/result_2345-7' },
+        ],
+    });
+    expect(email).toMatchObject({
+        type: 'paragraph',
+        children: [{ type: 'text', value: 'jan_kowalski@clinic-mail.com' }],
+    });
+    expect(code).toMatchObject({
+        type: 'paragraph',
+        children: [{ type: 'text' }, { type: 'strong', children: [{ type: 'text', value: '2345-7' }] }],
+    });
 });

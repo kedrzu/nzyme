@@ -8,7 +8,7 @@ import { sanitizeText } from './sanitizeText.js';
 /**
  * A unified plugin that postprocesses the markdown AST by:
  * - Converting newlines to break nodes
- * - Sanitizing text content, except the visible URL of an autolink (`<https://…>`, a bare `www.…` or e-mail)
+ * - Sanitizing text content with `sanitizeText`, which leaves addresses and codes copyable
  * - Unwrapping redundant paragraphs
  */
 export const remarkSanitize: Plugin<[], Root> = () => {
@@ -19,13 +19,9 @@ export const remarkSanitize: Plugin<[], Root> = () => {
         }
 
         // Visit all nodes including the root's children
-        visit(tree, (node, _index, parent) => {
+        visit(tree, node => {
             // Sanitize text content
             if (node.type === 'text') {
-                if (parent?.type === 'link' && parent.url.endsWith(node.value)) {
-                    return;
-                }
-
                 node.value = sanitizeText(node.value);
             }
             // Unwrap redundant paragraphs only in list items

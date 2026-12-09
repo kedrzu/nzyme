@@ -314,6 +314,9 @@
     "packages/gmail-cli": {
       "name": "@nzyme/gmail-cli",
       "version": "0.19.0",
+      "bin": {
+        "gmail": "bin/gmail.js",
+      },
       "dependencies": {
         "@googleapis/gmail": "^22.1.0",
         "@joplin/turndown-plugin-gfm": "^1.0.68",

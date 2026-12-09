@@ -8,19 +8,19 @@ import { fetchSlackDirectory } from '@nzyme/slack/utils/fetchSlackDirectory.js';
 import { parseSlackPermalink } from '@nzyme/slack/utils/parseSlackPermalink.js';
 
 import { formatSlackMessages } from './formatSlackMessages.js';
-import type { SlackReadClient } from './readSlackConversation.js';
-import type { SlackTimestampedMessage } from './selectReplies.js';
+import { pollSlackUntil } from './pollSlackUntil.js';
+import type { SlackConversationMessage, SlackReadClient } from './readSlackConversation.js';
 import { selectOwnMessageBaseline } from './selectReplies.js';
 import { SlackCommand } from './SlackCommand.js';
 import type { SlackCommandParams } from './SlackCommandsOptions.js';
 import { SLACK_EXIT_CODE } from './slackExitCodes.js';
 import type { SlackExitCode } from './slackExitCodes.js';
 import type { WatchSlackThreadResult } from './watchSlackThread.js';
+import { withDefinedTs } from './withDefinedTs.js';
 import {
     DEFAULT_POLL_INTERVAL_SECONDS,
     DEFAULT_TIMEOUT_SECONDS,
     parseWaitSecondsToMs,
-    pollSlackUntil,
     watchSlackThread,
 } from './watchSlackThread.js';
 
@@ -191,7 +191,7 @@ interface ResolveOwnMessageBaselineParams {
 async function resolveOwnMessageBaseline(params: ResolveOwnMessageBaselineParams): Promise<string> {
     const { client, channelId, threadTs, floorTs, ownerId } = params;
 
-    const messages: SlackTimestampedMessage[] = [];
+    const messages: (SlackConversationMessage & { ts: string })[] = [];
     let cursor: string | undefined;
 
     do {
@@ -203,16 +203,10 @@ async function resolveOwnMessageBaseline(params: ResolveOwnMessageBaselineParams
             // regardless; asking for the maximum only keeps the common thread down to one call.
             limit: 999,
         });
-        messages.push(...toTimestampedMessages(response.messages ?? []));
+        messages.push(...withDefinedTs(response.messages ?? []));
         cursor = response.response_metadata?.next_cursor || undefined;
     } while (cursor);
 
     const baselineTs = selectOwnMessageBaseline({ messages, threadRootTs: threadTs, ownerId });
     return compareSlackTimestamps(baselineTs, floorTs) > 0 ? baselineTs : floorTs;
-}
-
-function toTimestampedMessages(messages: { ts?: string; user?: string; app_id?: string }[]): SlackTimestampedMessage[] {
-    return messages
-        .filter((message): message is { ts: string; user?: string; app_id?: string } => message.ts != null)
-        .map(message => ({ ts: message.ts, user: message.user, app_id: message.app_id }));
 }

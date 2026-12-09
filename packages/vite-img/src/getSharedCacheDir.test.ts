@@ -15,6 +15,9 @@ beforeAll(async () => {
     git(dir, 'init', '--quiet', main);
     git(main, '-c', 'user.name=test', '-c', 'user.email=test@test', 'commit', '--quiet', '--allow-empty', '-m', 'init');
     git(main, 'worktree', 'add', '--quiet', '--detach', join(dir, 'worktree'));
+    const superproject = join(dir, 'superproject');
+    git(dir, 'init', '--quiet', superproject);
+    git(superproject, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', main, 'app');
 });
 
 afterAll(async () => {
@@ -26,6 +29,10 @@ test('a worktree and a subdirectory of the main checkout share the main checkout
 
     expect(getSharedCacheDir(join(dir, 'worktree'))).toBe(expected);
     expect(getSharedCacheDir(join(dir, 'main'))).toBe(expected);
+});
+
+test('a submodule checkout, whose git dir sits under .git/modules, has no shared cache', () => {
+    expect(getSharedCacheDir(join(dir, 'superproject', 'app'))).toBeUndefined();
 });
 
 test('outside a git repository there is no shared cache', () => {

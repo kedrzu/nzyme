@@ -19,7 +19,14 @@ beforeAll(async () => {
     git(dir, 'init', '--quiet', superproject);
     git(superproject, '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', main, 'app');
     await mkdir(join(dir, 'separate', '.git'), { recursive: true });
-    git(dir, 'init', '--quiet', '--separate-git-dir', join(dir, 'separate', '.git', 'repo'), join(dir, 'separate-work'));
+    git(
+        dir,
+        'init',
+        '--quiet',
+        '--separate-git-dir',
+        join(dir, 'separate', '.git', 'repo'),
+        join(dir, 'separate-work'),
+    );
 });
 
 afterAll(async () => {

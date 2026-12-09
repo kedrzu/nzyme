@@ -1,10 +1,12 @@
 import { execFile } from 'node:child_process';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
+import { readStringField } from '@nzyme/utils/readStringField.js';
 
 import { findLastJsonLine } from './findLastJsonLine.js';
+import { isFile } from './isFile.js';
 
 /** How long `paseo inspect` may take before the model is given up on — it must never hold up a write. */
 const PASEO_TIMEOUT_MS = 5000;
@@ -101,7 +103,7 @@ function selectCodexModel(entry: unknown): string | undefined {
     if (readField(entry, 'type') !== 'turn_context') {
         return undefined;
     }
-    return readString(readField(entry, 'payload'), 'model');
+    return readStringField(readField(entry, 'payload'), 'model');
 }
 
 /** The model of the last answer in the session's transcript, `projects/<project>/<session id>.jsonl`. */
@@ -121,14 +123,6 @@ async function readClaudeModel(configDir: string, sessionId: string): Promise<st
     }
 }
 
-async function isFile(path: string): Promise<boolean> {
-    try {
-        return (await stat(path)).isFile();
-    } catch {
-        return false;
-    }
-}
-
 /**
  * The model of an answer, from its `message.model`. A `"model"` found anywhere else in the line is not
  * this agent's: a tool call starting a subagent carries the subagent's model in its input.
@@ -137,7 +131,7 @@ function selectClaudeModel(entry: unknown): string | undefined {
     if (readField(entry, 'type') !== 'assistant') {
         return undefined;
     }
-    const model = readString(readField(entry, 'message'), 'model');
+    const model = readStringField(readField(entry, 'message'), 'model');
     return model === CLAUDE_SYNTHETIC_MODEL ? undefined : model;
 }
 
@@ -160,7 +154,7 @@ function readPaseoAgentModel(paseoCli: string, agentId: string): Promise<string 
 
 function parsePaseoModel(output: string): string | undefined {
     try {
-        return readString(JSON.parse(output), 'Model');
+        return readStringField(JSON.parse(output), 'Model');
     } catch {
         return undefined;
     }
@@ -168,10 +162,4 @@ function parsePaseoModel(output: string): string | undefined {
 
 function readField(value: unknown, key: string): unknown {
     return isPlainObject(value) ? value[key] : undefined;
-}
-
-/** A non-empty string field of a parsed JSON value. */
-function readString(value: unknown, key: string): string | undefined {
-    const field = readField(value, key);
-    return typeof field === 'string' && field !== '' ? field : undefined;
 }

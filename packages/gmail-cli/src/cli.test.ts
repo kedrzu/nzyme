@@ -7,6 +7,7 @@ import { afterEach, expect, test } from 'bun:test';
 import packageJson from '../package.json' with { type: 'json' };
 
 const CLI = path.join(import.meta.dir, 'cli.ts');
+const BIN = path.join(import.meta.dir, '..', 'bin', 'gmail.js');
 const SENTINEL = 'client-secret-sentinel-0f9e';
 const tmpDirs: string[] = [];
 
@@ -73,6 +74,17 @@ test('a command with no config or a malformed one fails naming the file or the s
     }
 });
 
+test('the published bin runs the built entry', async () => {
+    const dir = await tempDir();
+
+    const help = await runCli(dir, dir, ['--help'], {}, [BIN]);
+    const version = await runCli(dir, dir, ['--version'], {}, [BIN]);
+
+    expect(help.exitCode).toBe(0);
+    expect(help.stdout).toContain('gmail search');
+    expect(version.stdout.trim()).toBe(packageJson.version);
+});
+
 function config(views: Record<string, string>) {
     return JSON.stringify({ clientId: 'id.apps.googleusercontent.com', clientSecret: SENTINEL, labels: { views } });
 }
@@ -83,11 +95,17 @@ async function tempDir() {
     return dir;
 }
 
-/** Runs the entry as a real process with `home` as HOME and no inherited `GMAIL_CLI_CONFIG`. */
-async function runCli(home: string, cwd: string, args: string[], env: Record<string, string> = {}) {
+/** Runs `entry` (the source entry by default) as a real process with `home` as HOME and no inherited `GMAIL_CLI_CONFIG`. */
+async function runCli(
+    home: string,
+    cwd: string,
+    args: string[],
+    env: Record<string, string> = {},
+    entry = ['--conditions=source', CLI],
+) {
     const inherited = { ...process.env };
     delete inherited.GMAIL_CLI_CONFIG;
-    const child = Bun.spawn([process.execPath, '--conditions=source', CLI, ...args], {
+    const child = Bun.spawn([process.execPath, ...entry, ...args], {
         cwd,
         env: { ...inherited, HOME: home, ...env },
         stdin: 'ignore',

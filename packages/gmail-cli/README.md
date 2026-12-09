@@ -14,6 +14,55 @@ package is built this way: `docs/decisions/google-clis-on-official-sdks-with-tok
 bun add @nzyme/gmail-cli @nzyme/cli-core
 ```
 
+## Standalone binary
+
+A repo with no CLI of its own runs the commands through the `gmail` binary, under Bun:
+
+```bash
+bunx @nzyme/gmail-cli search "is:unread"   # anywhere
+bun add -d @nzyme/gmail-cli                # or install it, then:
+bun gmail search "is:unread"
+```
+
+The commands are the ones [below](#commands), without the `gmail` prefix of a product CLI: `gmail auth`,
+`gmail search`, `gmail thread <id>`.
+
+### `.gmail-cli.json`
+
+The binary reads the nearest `.gmail-cli.json` from the working directory upwards, normally the one at the
+project root. `GMAIL_CLI_CONFIG=<path>` names another file instead. There is no per-user file: each
+project chooses its client, accounts and labels.
+
+```json
+{
+    "clientId": "123-abc.apps.googleusercontent.com",
+    "clientSecret": "GOCSPX-…",
+    "accounts": ["*@acme.com"],
+    "labels": { "groups": { "status": ["AI/Done", "AI/Triage"] }, "views": { "todo": "-label:AI/Done" } },
+    "reply": { "locale": "pl", "timeZone": "Europe/Warsaw" }
+}
+```
+
+|Key|Meaning|
+|-|-|
+|`clientId`, `clientSecret`|Required. The Desktop-app OAuth client ([`@nzyme/google-auth`](../google-auth#the-google-cloud-app))|
+|`accounts`|Optional, as the [`auth.accounts` option](../google-auth#options): every signed-in account when unset|
+|`labels`|Optional [label rules](#label-rules)|
+|`reply`|Optional, as the [`reply` option](#options)|
+
+An unknown key is an error, so a misspelt rule is not silently dropped. `--help` and `--version` work without
+the file; every other command fails naming the directories searched or the problem in the file.
+
+A Desktop client's secret is not confidential in Google's model, so the file may be committed when the
+team shares one client; gitignore it otherwise.
+
+### Tokens
+
+Refresh tokens are kept in the OS keychain (`Bun.secrets`: the macOS Keychain, libsecret on Linux, the
+Windows Credential Manager), in the scope `gmail-cli/<clientId>`. Projects with the same client share their
+sign-ins, and a token is never refreshed with a client that did not issue it. **The user runs `gmail auth`,
+not the agent.**
+
 ## Register
 
 Spread the commands into the product CLI's `execute` (its `packages/cli`,

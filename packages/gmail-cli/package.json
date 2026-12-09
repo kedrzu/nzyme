@@ -8,8 +8,12 @@
         "type": "git",
         "url": "git+https://github.com/kedrzu/nzyme.git"
     },
+    "bin": {
+        "gmail": "bin/gmail.js"
+    },
     "files": [
-        "dist"
+        "dist",
+        "bin"
     ],
     "type": "module",
     "sideEffects": false,

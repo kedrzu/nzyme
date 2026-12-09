@@ -42,14 +42,15 @@ interface TextField {
 }
 
 /**
- * Appends the agent's signature line, after a Markdown horizontal rule, to every text a mutation writes to Linear — `body` of
- * `commentCreate`/`commentUpdate`, `description` of `issueCreate`/`issueUpdate` (aliased or not) —
- * whether the text is a literal in the document or comes from the variables. An `issueCreate` with no
- * description gets the signature line alone as its description, so an issue an agent created always says so;
- * an `issueUpdate` without one writes no text and is left alone. Text that already holds
- * already ends with a signature (its last non-empty line starts with `AGENT_SIGNATURE_PREFIX`) is left
- * as is, so re-sending an update never stacks signatures; a signature quoted mid-text does not count. Queries and
- * a document that does not parse are passed through untouched.
+ * Appends the agent's signature line, after a Markdown horizontal rule, to every text a mutation
+ * writes to Linear — `body` of `commentCreate`/`commentUpdate`, `description` of
+ * `issueCreate`/`issueUpdate` (aliased or not) — whether the text is a literal in the document or
+ * comes from the variables. An `issueCreate` with no description gets the signature line alone as its
+ * description, so an issue an agent created always says so; an `issueUpdate` without one writes no
+ * text and is left alone. Text that already ends with a signature (its last non-empty line starts
+ * with `AGENT_SIGNATURE_PREFIX`) is left as is, so re-sending an update never stacks signatures; a
+ * signature quoted mid-text does not count. Queries and a document that does not parse are passed
+ * through untouched.
  * @util
  */
 export async function appendAgentMarker(params: AppendAgentMarkerParams): Promise<AppendAgentMarkerResult> {

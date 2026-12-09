@@ -1,6 +1,7 @@
 import { Option } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
+import { assert } from '@nzyme/utils/assert.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
 
 import { compareSlackTimestamps } from '@nzyme/slack/utils/compareSlackTimestamps.js';
@@ -9,8 +10,8 @@ import { parseSlackPermalink } from '@nzyme/slack/utils/parseSlackPermalink.js';
 
 import { formatSlackMessages } from './formatSlackMessages.js';
 import type { SlackReadClient } from './readSlackConversation.js';
-import type { SlackTimestampedMessage } from './selectMessagesAfter.js';
-import { selectOwnMessageBaseline } from './selectMessagesAfter.js';
+import type { SlackTimestampedMessage } from './selectReplies.js';
+import { selectOwnMessageBaseline } from './selectReplies.js';
 import { SlackCommand } from './SlackCommand.js';
 import type { SlackCommandParams } from './SlackCommandsOptions.js';
 import { SLACK_EXIT_CODE } from './slackExitCodes.js';
@@ -42,10 +43,11 @@ export function defineSlackWaitCommand(params: SlackCommandParams): CommandClass
                 'Takes the permalink of a thread, typically what `send` just printed. Polls conversations.replies ' +
                 `every --poll seconds (default ${DEFAULT_POLL_INTERVAL_SECONDS}) for anything posted after the ` +
                 `baseline, up to --timeout seconds (default ${DEFAULT_TIMEOUT_SECONDS}, 8h). Without --after, the ` +
-                "baseline is the last message the tool itself posted into the thread — never the thread's opening " +
+                "baseline is the last message the agent itself posted into the thread — never the thread's opening " +
                 'message — so re-arming a wait after a restart never mistakes a follow-up the agent already sent ' +
-                'for the reply that is still pending. A reply is anything posted after the baseline, including one ' +
-                'you type yourself directly in Slack: that is how you steer a conversation your agent is having. ' +
+                'for the reply that is still pending. A reply is anything posted after the baseline except what the ' +
+                'agent posts itself (sent through the API from your account), including one you type yourself ' +
+                'directly in Slack: that is how you steer a conversation your agent is having. ' +
                 'Exits 0 and prints the reply when one arrives, 2 if the deadline elapses with none, 1 on a fatal ' +
                 'failure such as a revoked token — a dropped connection or a sleeping laptop never ends the wait.',
             examples: [
@@ -59,7 +61,8 @@ export function defineSlackWaitCommand(params: SlackCommandParams): CommandClass
 
         target = Option.String();
         after = Option.String('--after', {
-            description: "Baseline ts already observed by the caller, instead of the thread's last tool-posted message",
+            description:
+                "Baseline ts already observed by the caller, instead of the thread's last agent-posted message",
         });
         poll = Option.String('--poll', String(DEFAULT_POLL_INTERVAL_SECONDS), {
             description: `Seconds between polls (default ${DEFAULT_POLL_INTERVAL_SECONDS})`,
@@ -99,6 +102,10 @@ export function defineSlackWaitCommand(params: SlackCommandParams): CommandClass
             }
 
             const client = await this.createClient();
+            const identity = await client.auth.test();
+            assert(identity.user_id, 'auth.test succeeded without a user_id in its response');
+            const ownerId = identity.user_id;
+
             const threadTs = parsed.threadTs ?? parsed.ts;
             const baselineTs =
                 this.after ??
@@ -107,7 +114,7 @@ export function defineSlackWaitCommand(params: SlackCommandParams): CommandClass
                     channelId: parsed.channelId,
                     threadTs,
                     floorTs: parsed.ts,
-                    signature: await params.signature?.(),
+                    ownerId,
                 }));
 
             // Every Slack call from here on builds its own client: the wait can outlive the token `client`
@@ -117,6 +124,7 @@ export function defineSlackWaitCommand(params: SlackCommandParams): CommandClass
                 channelId: parsed.channelId,
                 threadTs,
                 baselineTs,
+                ownerId,
                 pollIntervalMs,
                 timeoutMs,
             });
@@ -152,15 +160,14 @@ interface ResolveOwnMessageBaselineParams {
     /** ts of the message the caller's permalink names. The baseline never resolves earlier than this:
      *  it is the message the caller pointed at, and the one `send` prints is our own by construction. */
     floorTs: string;
-    /** The product's signature line; with none, no message is recognisably ours and the floor is the
-     *  baseline. */
-    signature: string | undefined;
+    /** Slack user id of the token owner, from `auth.test`. */
+    ownerId: string;
 }
 
 /**
- * Without `--after`, a re-armed `wait` baselines on the last message in the thread the tool itself
- * posted — see `selectOwnMessageBaseline` for why that is judged by the agent signature, not the Slack
- * author id, and why that is what keeps a re-arm from mistaking an earlier follow-up for the reply.
+ * Without `--after`, a re-armed `wait` baselines on the last message in the thread the agent itself
+ * posted — see `selectOwnMessageBaseline` for how that is recognised and why that is what keeps a
+ * re-arm from mistaking an earlier follow-up for the reply.
  *
  * Pages the whole thread rather than reading one page: `conversations.replies` returns messages
  * oldest-first, 100 per page by default, so in a thread longer than a page our own message is not on
@@ -170,10 +177,7 @@ interface ResolveOwnMessageBaselineParams {
  * else's reply cannot baseline behind what the caller asked to wait on.
  */
 async function resolveOwnMessageBaseline(params: ResolveOwnMessageBaselineParams): Promise<string> {
-    const { client, channelId, threadTs, floorTs, signature } = params;
-    if (signature == null) {
-        return floorTs;
-    }
+    const { client, channelId, threadTs, floorTs, ownerId } = params;
 
     const messages: SlackTimestampedMessage[] = [];
     let cursor: string | undefined;
@@ -191,12 +195,12 @@ async function resolveOwnMessageBaseline(params: ResolveOwnMessageBaselineParams
         cursor = response.response_metadata?.next_cursor || undefined;
     } while (cursor);
 
-    const baselineTs = selectOwnMessageBaseline({ messages, threadRootTs: threadTs, signature });
+    const baselineTs = selectOwnMessageBaseline({ messages, threadRootTs: threadTs, ownerId });
     return compareSlackTimestamps(baselineTs, floorTs) > 0 ? baselineTs : floorTs;
 }
 
-function toTimestampedMessages(messages: { ts?: string; text?: string }[]): SlackTimestampedMessage[] {
+function toTimestampedMessages(messages: { ts?: string; user?: string; app_id?: string }[]): SlackTimestampedMessage[] {
     return messages
-        .filter((message): message is { ts: string; text?: string } => message.ts != null)
-        .map(message => ({ ts: message.ts, text: message.text }));
+        .filter((message): message is { ts: string; user?: string; app_id?: string } => message.ts != null)
+        .map(message => ({ ts: message.ts, user: message.user, app_id: message.app_id }));
 }

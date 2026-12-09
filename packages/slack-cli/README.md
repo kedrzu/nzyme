@@ -99,7 +99,7 @@ command can resolve it from the root container; a dependency it resolves cannot 
 |`auth`|required|The unit `defineSlackAuth` returned|
 |`prefix`|`slack`|The command path prefix, space-separated|
 |`taskLink`|none|Resolves the task the work belongs to (`{ id, url }`), or `undefined`; the footer of a thread's opening message links it|
-|`signature`|none|A plain callback returning the line `send` and `edit` lead a message's text and footer with, or `undefined` for none; the product words it. `wait` without `--after` finds the agent's own last message by that line leading its text (Slack's `:shortcode:` echo of a leading emoji accepted). Unset or `undefined`, nothing is signed and `wait` baselines on the message its permalink names|
+|`signature`|none|A plain callback returning the line `send` and `edit` lead a message's text and footer with, or `undefined` for none; the product words it. Unset or `undefined`, nothing is signed. `wait` never reads it: it recognises the agent's own messages by authorship (posted by the token owner through the API)|
 
 ## The Slack app
 

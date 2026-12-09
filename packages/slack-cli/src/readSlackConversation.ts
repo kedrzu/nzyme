@@ -163,6 +163,8 @@ async function readHistory(params: ReadHistoryParams): Promise<ConversationPage>
 export interface SlackConversationMessage {
     ts?: string;
     user?: string;
+    /** Set when the message went out through the API — see `isAgentSlackMessage`. */
+    app_id?: string;
     username?: string;
     bot_profile?: { name?: string };
     text?: string;

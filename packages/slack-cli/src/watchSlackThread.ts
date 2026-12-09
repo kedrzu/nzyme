@@ -8,7 +8,7 @@ import { SlackSignInRequiredError } from './SlackSignInRequiredError.js';
 import type { SlackMessageRecord } from './formatSlackMessages.js';
 import type { SlackConversationMessage, SlackReadClient } from './readSlackConversation.js';
 import { toSlackMessageRecord } from './readSlackConversation.js';
-import { selectMessagesAfter } from './selectMessagesAfter.js';
+import { selectReplies } from './selectReplies.js';
 
 /** Default poll interval for `wait` and `send --wait`, overridable with `--poll`. */
 export const DEFAULT_POLL_INTERVAL_SECONDS = 60;
@@ -45,6 +45,8 @@ export interface WatchSlackThreadParams {
     threadTs: string;
     /** A message counts as a reply only once its ts compares strictly after this one. */
     baselineTs: string;
+    /** Slack user id of the token owner, from `auth.test`: the agent's own messages are never a reply. */
+    ownerId: string;
     pollIntervalMs: number;
     timeoutMs: number;
 }
@@ -63,8 +65,8 @@ export function parseWaitSecondsToMs(value: string): number | undefined {
 }
 
 /**
- * Polls a thread for the first message posted after `baselineTs` — what `wait` and `send --wait`
- * both block on. The deadline is computed once as a wall-clock instant and re-read from `Date.now()`
+ * Polls a thread for the first reply posted after `baselineTs` (`selectReplies`: anything but the
+ * agent's own messages) — what `wait` and `send --wait` both block on. The deadline is computed once as a wall-clock instant and re-read from `Date.now()`
  * on every iteration, never accumulated from sleeps: a laptop that suspends for the night wakes up,
  * finds the deadline already past, and reports timed out immediately rather than having silently
  * "waited" through the suspend and then some.
@@ -93,13 +95,16 @@ export async function watchSlackThread(params: WatchSlackThreadParams): Promise<
     }
 }
 
-type PollForReplyParams = Pick<WatchSlackThreadParams, 'getClient' | 'channelId' | 'threadTs' | 'baselineTs'>;
+type PollForReplyParams = Pick<
+    WatchSlackThreadParams,
+    'getClient' | 'channelId' | 'threadTs' | 'baselineTs' | 'ownerId'
+>;
 
 /** One bounded poll, on a client carrying a token fresh for this poll. Returns the earliest reply
  *  found, or `undefined` for "nothing yet" — which covers both a genuinely empty page and a swallowed
  *  transient error, deliberately indistinguishable to the caller since both mean "keep waiting". */
 async function pollForReply(params: PollForReplyParams): Promise<SlackMessageRecord | undefined> {
-    const { getClient, channelId, threadTs, baselineTs } = params;
+    const { getClient, channelId, threadTs, baselineTs, ownerId } = params;
 
     try {
         const client = await getClient();
@@ -112,9 +117,9 @@ async function pollForReply(params: PollForReplyParams): Promise<SlackMessageRec
         });
 
         // `oldest` already asks Slack to exclude the baseline itself, but the comparison is redone
-        // locally with `selectMessagesAfter` rather than trusted blindly — the one place that decides
+        // locally with `selectReplies` rather than trusted blindly — the one place that decides
         // "is this a reply" stays the numerically-correct, unit-tested one.
-        const reply = selectMessagesAfter(withDefinedTs(response.messages ?? []), baselineTs)[0];
+        const reply = selectReplies({ messages: withDefinedTs(response.messages ?? []), baselineTs, ownerId })[0];
         return reply && (await toSlackMessageRecord(client, channelId, reply));
     } catch (error) {
         if (isFatalAuthError(error) || error instanceof SlackSignInRequiredError) {

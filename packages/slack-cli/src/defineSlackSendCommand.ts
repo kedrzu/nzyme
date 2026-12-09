@@ -1,6 +1,7 @@
 import { Option } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
+import { assert } from '@nzyme/utils/assert.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
 
 import { fetchSlackDirectory } from '@nzyme/slack/utils/fetchSlackDirectory.js';
@@ -141,11 +142,15 @@ export function defineSlackSendCommand(params: SlackCommandParams): CommandClass
          *  posted message, so a failed permalink lookup still leaves the wait armed. Every Slack call
          *  builds its own client: the wait can outlive the token the posting client carries. */
         private async waitForReply(posted: PostedSlackMessage, options: SlackSendWaitOptions): Promise<SlackExitCode> {
+            const identity = await (await this.createClient()).auth.test();
+            assert(identity.user_id, 'auth.test succeeded without a user_id in its response');
+
             const result = await watchSlackThread({
                 getClient: () => this.createClient(),
                 channelId: posted.channelId,
                 threadTs: posted.threadTs,
                 baselineTs: posted.ts,
+                ownerId: identity.user_id,
                 pollIntervalMs: options.pollIntervalMs,
                 timeoutMs: options.timeoutMs,
             });

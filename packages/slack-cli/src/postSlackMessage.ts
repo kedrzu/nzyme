@@ -31,17 +31,13 @@ export interface PostSlackMessageParams {
 }
 
 /**
- * A message that is already in Slack. Carries the ids `send` needs to arm a `--wait` on it without
- * re-parsing a permalink — and stays a success even when `permalink` is missing, because by the time
- * the permalink is looked up the message has already reached a human.
+ * A message that is already in Slack. Stays a success even when `permalink` is missing, because by
+ * the time the permalink is looked up the message has already reached a human.
  */
 export interface PostedSlackMessage {
     outcome: 'posted';
     channelId: string;
-    /** ts of the posted message itself — the baseline a `--wait` on it starts from. */
     ts: string;
-    /** ts anchoring the thread the message belongs to: the parent's when replying, its own otherwise. */
-    threadTs: string;
     /** Absent when `chat.getPermalink` failed after the message was already delivered. */
     permalink: string | undefined;
 }
@@ -95,7 +91,6 @@ export async function postSlackMessage(params: PostSlackMessageParams): Promise<
         outcome: 'posted',
         channelId: destination.channelId,
         ts: posted.ts,
-        threadTs: destination.threadTs ?? posted.ts,
         permalink: await resolvePermalink(client, destination.channelId, posted.ts),
     };
 }

@@ -1,7 +1,7 @@
 # @nzyme/slack-cli
 
 Slack commands for agents, acting as the developer through their own user token: read and search
-conversations, look up channels and people, and send, edit and wait for replies as a marked agent. An
+conversations, look up channels and people, and send and edit as a marked agent. An
 agent calls a CLI command, so no tool schema sits in its context in every session. Every message the
 agent writes can carry a signature line, when the product passes a `signature` callback; the product
 words the line, typically from the agent and model `ResolveAgentCommand` (`@nzyme/cli-core`) names.
@@ -99,7 +99,7 @@ command can resolve it from the root container; a dependency it resolves cannot 
 |`auth`|required|The unit `defineSlackAuth` returned|
 |`prefix`|`slack`|The command path prefix, space-separated|
 |`taskLink`|none|Resolves the task the work belongs to (`{ id, url }`), or `undefined`; the footer of a thread's opening message links it|
-|`signature`|none|A plain callback returning the line `send` and `edit` lead a message's text and footer with, or `undefined` for none; the product words it. Unset or `undefined`, nothing is signed. `wait` never reads it: it recognises the agent's own messages by authorship (posted by the token owner through the API)|
+|`signature`|none|A plain callback returning the line `send` and `edit` lead a message's text and footer with, or `undefined` for none; the product words it. Unset or `undefined`, nothing is signed.|
 
 ## The Slack app
 
@@ -130,9 +130,8 @@ If the port of the redirect URI is taken, `auth` says so before it opens the bro
 |`slack search <query>`|Search messages across the channels and DMs the token can see; `--limit`|
 |`slack channels [query]`|Search channels by name, purpose and topic; `--limit`|
 |`slack people [query]`|Search people by name, handle, email and title; `--limit`|
-|`slack send [target]`|Post a Markdown body from stdin to a person, a channel, or `--thread <permalink>`; `--wait`, `--poll`, `--timeout`|
+|`slack send [target]`|Post a Markdown body from stdin to a person, a channel, or `--thread <permalink>`|
 |`slack edit <permalink>`|Rewrite a message the agent posted, body from stdin|
-|`slack wait <permalink>`|Block until the thread gets a reply; `--after`, `--poll`, `--timeout`|
 
 `edit` refuses any message the agent did not post through the API: the token is the developer's, so
 without the check the agent could rewrite what the developer typed.
@@ -143,5 +142,5 @@ without the check the agent could rewrite what the developer typed.
 |-|-|
 |0|Done, including a result with no matches|
 |1|Not the caller's fault: no sign-in, a revoked or expired token, Slack unreachable|
-|2|A wait's deadline passed with no reply, or the sign-in got no answer within 5 minutes|
+|2|The sign-in got no answer within 5 minutes|
 |3|Fix the arguments: a target not found or ambiguous, a broadcast mention, an empty body, or a request Slack rejected as the caller's mistake (not joined, archived, unknown id, a message it will not edit)|

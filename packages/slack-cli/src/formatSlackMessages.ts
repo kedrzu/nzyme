@@ -2,7 +2,7 @@ import { assertNever } from '@nzyme/utils/assertNever.js';
 
 import type { SlackPersonEntry } from '@nzyme/slack/utils/fetchSlackDirectory.js';
 
-/** One rendered message, in the shape shared by `search`, `read` and (later) `wait` — enough to
+/** One rendered message, in the shape shared by `search` and `read` — enough to
  *  identify who sent it, read the full body, and jump straight to it in Slack. */
 export interface SlackMessageRecord {
     ts: string;
@@ -17,7 +17,7 @@ export interface SlackMessageRecord {
 }
 
 /**
- * How many messages a `search`/`read`/`wait` result left out beyond what it returned.
+ * How many messages a `search`/`read` result left out beyond what it returned.
  * `search.messages` reports an exact total, so its caller always knows `exact`; `conversations.history`
  * / `conversations.replies` only ever say whether more exist, not how many, so their caller reports
  * `atLeast` — and since a read always keeps the newest messages, what an `atLeast` left out is

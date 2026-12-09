@@ -27,7 +27,7 @@ export interface SlackCommandsOptions {
      * Returns the line `send` and `edit` put at the start of a message's text and in its footer, or
      * `undefined` to leave the message unsigned. The product owns the wording; `ResolveAgentCommand`
      * (`@nzyme/cli-core`) names the agent and model to build it from. Unset, or returning `undefined`,
-     * nothing is signed. `wait` never reads it: it recognises the agent's own messages by authorship.
+     * nothing is signed.
      */
     signature?: () => Promise<string | undefined>;
 }

@@ -69,7 +69,7 @@ export function defineSlackAuthCommand(params: SlackCommandParams): CommandClass
                     this.context.stderr.write(
                         `No answer from Slack within 5 minutes — run \`${prefix} auth\` again.\n`,
                     );
-                    return SLACK_EXIT_CODE.WAIT_TIMED_OUT;
+                    return SLACK_EXIT_CODE.TIMED_OUT;
                 case 'denied':
                     this.context.stderr.write(`Slack did not authorize the app (${result.error}).\n`);
                     return SLACK_EXIT_CODE.UNAVAILABLE;

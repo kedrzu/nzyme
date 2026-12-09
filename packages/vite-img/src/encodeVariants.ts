@@ -50,6 +50,12 @@ export function resolveEncodings(quality: ImgQuality = {}) {
     };
 }
 
+/** An aspect ratio the source is cover-cropped to about the centre, e.g. 4:5. */
+export interface Aspect {
+    width: number;
+    height: number;
+}
+
 /** A fixed output size, cover-cropped about the centre. */
 export interface FixedSize {
     width: number;
@@ -66,6 +72,8 @@ export interface EncodeVariantsParams {
     sizes: string | undefined;
     /** One variant of exactly this size instead of a ladder of widths. */
     size: FixedSize | undefined;
+    /** Crops the source to this aspect first; every variant and the thumbnail come from the crop. */
+    aspect?: Aspect;
     /** The settings of each format, from {@link resolveEncodings}. */
     encodings: Encodings;
     cache: EncodeCache;
@@ -81,7 +89,7 @@ export interface EncodedVariant {
 
 /** Everything {@link encodeVariants} produced for one image. */
 export interface EncodedImage {
-    /** Intrinsic size after EXIF orientation, or the fixed size. */
+    /** Intrinsic size after EXIF orientation and the aspect crop, or the fixed size. */
     width: number;
     height: number;
     /** AVIF and WebP (empty for a fixed size), then the fallback format, each ascending by width. */
@@ -99,7 +107,7 @@ export interface EncodedImage {
  * @throws Error when a fixed size is larger than the source in either dimension.
  */
 export async function encodeVariants(params: EncodeVariantsParams): Promise<EncodedImage> {
-    const { source, name, sizes, size, encodings, cache } = params;
+    const { source, name, sizes, size, aspect, encodings, cache } = params;
     const metadata = await sharp(source).metadata();
     const { width: sourceWidth, height: sourceHeight } = metadata.autoOrient;
     const fallbackFormat = metadata.hasAlpha && !(await sharp(source).stats()).isOpaque ? 'png' : 'jpeg';
@@ -111,9 +119,10 @@ export async function encodeVariants(params: EncodeVariantsParams): Promise<Enco
         );
     }
 
-    const width = size?.width ?? sourceWidth;
-    const height = size?.height ?? sourceHeight;
-    const widths = size ? [size.width] : planWidths(sizes, sourceWidth);
+    const crop = aspect && !size ? coverCrop(sourceWidth, sourceHeight, aspect) : undefined;
+    const width = size?.width ?? crop?.width ?? sourceWidth;
+    const height = size?.height ?? crop?.height ?? sourceHeight;
+    const widths = size ? [size.width] : planWidths(sizes, width);
     const formats: VariantFormat[] = size ? [fallbackFormat] : ['avif', 'webp', fallbackFormat];
 
     const variants = await Promise.all(
@@ -121,9 +130,14 @@ export async function encodeVariants(params: EncodeVariantsParams): Promise<Enco
     );
 
     const thumbnailWidth = Math.min(THUMBNAIL_WIDTH, width);
-    const thumbnailResize: ResizeOptions = size
-        ? { width: thumbnailWidth, height: Math.max(1, Math.round((thumbnailWidth * height) / width)), fit: 'cover' }
-        : { width: thumbnailWidth };
+    const thumbnailResize: ResizeOptions =
+        (size ?? crop)
+            ? {
+                  width: thumbnailWidth,
+                  height: Math.max(1, Math.round((thumbnailWidth * height) / width)),
+                  fit: 'cover',
+              }
+            : { width: thumbnailWidth };
     const thumbnailOptions = { thumbnail: thumbnailResize, encoding: THUMBNAIL_ENCODING };
     const thumbnailPath = await cache.getOrCreate(
         createCacheKey({ source, options: thumbnailOptions, sharpVersion }),
@@ -135,9 +149,7 @@ export async function encodeVariants(params: EncodeVariantsParams): Promise<Enco
     return { width, height, variants, fallbackFormat, thumbnail };
 
     async function encodeVariant(format: VariantFormat, variantWidth: number): Promise<EncodedVariant> {
-        const resize: ResizeOptions = size
-            ? { width: size.width, height: size.height, fit: 'cover', position: 'centre' }
-            : { width: variantWidth, withoutEnlargement: true };
+        const resize = variantResize(variantWidth);
         const options = { format, resize, encoding: encodings[format] };
         const key = createCacheKey({ source, options, sharpVersion });
         const path = await cache.getOrCreate(
@@ -147,6 +159,26 @@ export async function encodeVariants(params: EncodeVariantsParams): Promise<Enco
         );
         return { format, width: variantWidth, path };
     }
+
+    function variantResize(variantWidth: number): ResizeOptions {
+        if (size) {
+            return { width: size.width, height: size.height, fit: 'cover', position: 'centre' };
+        }
+        if (crop) {
+            // Every width is at most the crop's, so the cover never enlarges.
+            const variantHeight = Math.max(1, Math.round((variantWidth * height) / width));
+            return { width: variantWidth, height: variantHeight, fit: 'cover', position: 'centre' };
+        }
+        return { width: variantWidth, withoutEnlargement: true };
+    }
+}
+
+/** The largest region of the given aspect that fits the source, which a centred cover crop keeps. */
+function coverCrop(sourceWidth: number, sourceHeight: number, aspect: Aspect): FixedSize {
+    if (sourceWidth * aspect.height > sourceHeight * aspect.width) {
+        return { width: Math.round((sourceHeight * aspect.width) / aspect.height), height: sourceHeight };
+    }
+    return { width: sourceWidth, height: Math.round((sourceWidth * aspect.height) / aspect.width) };
 }
 
 function encode(image: Sharp, format: VariantFormat, encodings: Encodings): Promise<Buffer> {

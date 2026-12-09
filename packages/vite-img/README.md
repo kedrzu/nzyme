@@ -60,6 +60,10 @@ format of each image a page imports, while the browser must pick one variant fro
 - `photo.jpg?img` — every width of the default ladder (320 to 2560 px, step ×1.25), capped at the source width.
 - `photo.jpg?sizes=(min-width: 1024px) 480px, 100vw&img` — the widths the `sizes` attribute needs at 1×, 2× and 3×.
 - `photo.jpg?size=72x72&img` — one fixed size, cover-cropped about the centre.
+- `photo.jpg?sizes=280px&aspect=14:9&img` — `aspect=<W>:<H>` cover-crops the source about the centre first; every
+  variant and the thumbnail come from the crop, and `width`/`height` are the crop's. It combines with `sizes` (or
+  the default ladder), not with `size`. Use it for a slot whose box has a fixed aspect unlike the source's, so no
+  variant carries pixels the box hides.
 
 ## Widths from `sizes`
 

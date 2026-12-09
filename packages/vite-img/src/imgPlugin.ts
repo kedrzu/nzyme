@@ -9,7 +9,7 @@ import { immutable } from '@nzyme/utils/immutable.js';
 
 import { EncodeCache } from './EncodeCache.js';
 import { encodeVariants, resolveEncodings } from './encodeVariants.js';
-import type { EncodedImage, FixedSize, ImgQuality, VariantFormat } from './encodeVariants.js';
+import type { Aspect, EncodedImage, FixedSize, ImgQuality, VariantFormat } from './encodeVariants.js';
 
 /** Options of {@link imgPlugin}. */
 export interface ImgPluginOptions {
@@ -26,6 +26,7 @@ export interface ImgPluginOptions {
 const IMG_QUERY_RE = /[?&]img$/;
 const DEFAULT_SIZES = '100vw';
 const FIXED_SIZE_RE = /^([1-9]\d*)x([1-9]\d*)$/;
+const ASPECT_RE = /^([1-9]\d*):([1-9]\d*)$/;
 
 const MIME_TYPES = immutable({
     avif: 'image/avif',
@@ -38,11 +39,12 @@ const MIME_TYPES = immutable({
 interface ImgQuery {
     sizes: string | undefined;
     size: FixedSize | undefined;
+    aspect: Aspect | undefined;
 }
 
 /**
  * Vite plugin turning `photo.jpg?img`, `photo.jpg?sizes=<sizes attribute>&img` and `photo.jpg?size=<W>x<H>&img`
- * imports into an `ImageAsset`: AVIF, WebP and a JPEG/PNG fallback at the widths the `sizes` need, plus
+ * imports (each but `size` optionally with `aspect=<W>:<H>`, a centred cover crop) into an `ImageAsset`: AVIF, WebP and a JPEG/PNG fallback at the widths the `sizes` need, plus
  * an inline thumbnail. Variants are encoded into a disk cache and imported from there with `?no-inline`, so
  * Vite's asset pipeline hashes, emits and serves them, and server and client builds share their URLs.
  * Add `@nzyme/vite-img/client` to `types` for the import's type.
@@ -93,7 +95,7 @@ export function imgPlugin(options: ImgPluginOptions = {}): Plugin {
             }
 
             const [path, query] = splitQuery(id);
-            const { sizes, size } = parseQuery(query, path);
+            const { sizes, size, aspect } = parseQuery(query, path);
             this.addWatchFile(path);
 
             let source: Buffer;
@@ -109,6 +111,7 @@ export function imgPlugin(options: ImgPluginOptions = {}): Plugin {
                     name: basename(path, extname(path)).toLowerCase(),
                     sizes,
                     size,
+                    aspect,
                     encodings,
                     cache: getCache(),
                 });
@@ -149,6 +152,7 @@ function parseQuery(query: string, path: string): ImgQuery {
     const params = new URLSearchParams(query.replaceAll('+', '%2B'));
     let sizes: string | undefined;
     let size: FixedSize | undefined;
+    let aspect: Aspect | undefined;
 
     for (const [key, value] of params) {
         switch (key) {
@@ -163,9 +167,12 @@ function parseQuery(query: string, path: string): ImgQuery {
             case 'size':
                 size = parseFixedSize(value, path);
                 break;
+            case 'aspect':
+                aspect = parseAspect(value, path);
+                break;
             default:
                 throw new Error(
-                    `Unknown query parameter "${key}" in the image import of ${path}: only "sizes" and "size" are allowed before "img"`,
+                    `Unknown query parameter "${key}" in the image import of ${path}: only "sizes", "size" and "aspect" are allowed before "img"`,
                 );
         }
     }
@@ -174,7 +181,11 @@ function parseQuery(query: string, path: string): ImgQuery {
         throw new Error(`The image import of ${path} has both "sizes" and "size": a fixed size takes no sizes`);
     }
 
-    return { sizes, size };
+    if (aspect && size) {
+        throw new Error(`The image import of ${path} has both "aspect" and "size": a fixed size sets its own aspect`);
+    }
+
+    return { sizes, size, aspect };
 }
 
 function parseFixedSize(value: string, path: string): FixedSize {
@@ -185,14 +196,25 @@ function parseFixedSize(value: string, path: string): FixedSize {
     return { width: Number(match[1]), height: Number(match[2]) };
 }
 
+function parseAspect(value: string, path: string): Aspect {
+    const match = ASPECT_RE.exec(value);
+    if (!match) {
+        throw new Error(`Invalid "aspect=${value}" in the image import of ${path}: expected <width>:<height>`);
+    }
+    return { width: Number(match[1]), height: Number(match[2]) };
+}
+
 /** The canonical query of a resolved id: one module per image and options, whatever Vite added to the request. */
-function formatQuery({ sizes, size }: ImgQuery): string {
+function formatQuery({ sizes, size, aspect }: ImgQuery): string {
     const params = new URLSearchParams();
     if (sizes !== undefined) {
         params.set('sizes', sizes);
     }
     if (size) {
         params.set('size', `${size.width}x${size.height}`);
+    }
+    if (aspect) {
+        params.set('aspect', `${aspect.width}:${aspect.height}`);
     }
     params.append('img', '');
     // `URLSearchParams` writes spaces as `+`, which `parseQuery` reads as a literal plus.

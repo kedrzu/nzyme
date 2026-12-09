@@ -19,7 +19,8 @@ import photo from './photo.jpg?sizes=${SIZES}&img';
 import alpha from './alpha.png?img';
 import opaque from './opaque.png?img';
 import cover from './photo.jpg?size=300x100&img';
-export { photo, alpha, opaque, cover };
+import square from './photo.jpg?sizes=200px&aspect=1:1&img';
+export { photo, alpha, opaque, cover, square };
 `;
 const BUILD_TIMEOUT = 120_000;
 
@@ -28,10 +29,17 @@ interface Images {
     alpha: ImageAsset;
     opaque: ImageAsset;
     cover: ImageAsset;
+    square: ImageAsset;
 }
 
-const IMAGE_NAMES = ['photo', 'alpha', 'opaque', 'cover'] as const;
-const SOURCES = { photo: 'photo.jpg', alpha: 'alpha.png', opaque: 'opaque.png', cover: 'photo.jpg' } as const;
+const IMAGE_NAMES = ['photo', 'alpha', 'opaque', 'cover', 'square'] as const;
+const SOURCES = {
+    photo: 'photo.jpg',
+    alpha: 'alpha.png',
+    opaque: 'opaque.png',
+    cover: 'photo.jpg',
+    square: 'photo.jpg',
+} as const;
 
 interface SrcsetEntry {
     url: string;
@@ -167,11 +175,26 @@ describe('imgPlugin build', () => {
         BUILD_TIMEOUT,
     );
 
+    test('an aspect crops the source about the centre before every variant and the thumbnail', async () => {
+        const { square } = client;
+        expect([square.width, square.height]).toEqual([600, 600]);
+        for (const { srcset } of [...square.sources, square.fallback]) {
+            for (const { url, width } of parseSrcset(srcset)) {
+                const metadata = await sharp(await readFile(join(root, 'dist/client', url))).metadata();
+                expect([metadata.width, metadata.height]).toEqual([width, width]);
+            }
+        }
+        const thumbnail = await sharp(Buffer.from(square.thumbnail.split(',')[1] ?? '', 'base64')).metadata();
+        expect(thumbnail.width).toBe(thumbnail.height);
+    });
+
     test.each([
         ['photo.jpg?width=100&img', 'Unknown query parameter "width"'],
         ['photo.jpg?size=100&img', 'Invalid "size=100"'],
         ['photo.jpg?size=100x100&sizes=50vw&img', 'has both "sizes" and "size"'],
         ['photo.jpg?size=1600x100&img', 'Fixed size 1600x100 is larger than the 800x600 source'],
+        ['photo.jpg?aspect=4x5&img', 'Invalid "aspect=4x5"'],
+        ['photo.jpg?size=100x100&aspect=1:1&img', 'has both "aspect" and "size"'],
     ])('rejects %s', async (specifier, message) => {
         await writeFile(join(root, 'invalid.js'), `export { default } from './${specifier}';`);
 

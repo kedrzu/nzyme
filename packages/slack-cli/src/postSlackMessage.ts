@@ -22,8 +22,8 @@ export interface PostSlackMessageParams {
      *  its own channel, so a second, possibly contradicting destination is not accepted. */
     target: string | undefined;
     body: string;
-    /** Slack user id of the developer the agent is writing on behalf of, from `auth.test`. */
-    ownerId: string;
+    /** The agent's signature (`readAgentSignature`). */
+    signature: string;
     /** A permalink into an existing thread, from `--thread`. Posting becomes a reply there instead
      *  of a new top-level message. */
     thread: string | undefined;
@@ -63,14 +63,14 @@ export type PostSlackMessageResult =
  * the result is `posted` no matter what follows — see {@link resolvePermalink}.
  */
 export async function postSlackMessage(params: PostSlackMessageParams): Promise<PostSlackMessageResult> {
-    const { client, target, body, ownerId, thread, taskLink } = params;
+    const { client, target, body, signature, thread, taskLink } = params;
 
     const destination = await resolveDestination({ client, target, thread });
     if (destination.outcome !== 'resolved') {
         return destination;
     }
 
-    const message = tryBuildSlackMessage({ body, ownerId, isReply: destination.isReply, taskLink });
+    const message = tryBuildSlackMessage({ body, signature, isReply: destination.isReply, taskLink });
     if (message.outcome !== 'built') {
         return message;
     }

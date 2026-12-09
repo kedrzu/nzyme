@@ -9,11 +9,11 @@ describe('extractSlackMessageBody', () => {
     // whole question unreadable in the thread the agent is waiting on.
     test('falls back to text when the blocks are the shape send posts', () => {
         const body = extractSlackMessageBody({
-            text: '🤖 AI agent writing on behalf of <@U0APV67CQKT>\nDoes the retention control cover it?',
+            text: '🤖 Written by Claude Opus 5.5\nDoes the retention control cover it?',
             blocks: [{ type: 'rich_text' }, { type: 'divider' }, { type: 'context' }],
         });
 
-        expect(body).toBe('🤖 AI agent writing on behalf of <@U0APV67CQKT>\nDoes the retention control cover it?');
+        expect(body).toBe('🤖 Written by Claude Opus 5.5\nDoes the retention control cover it?');
     });
 
     test('renders a block-built message from its blocks, dividers included', () => {

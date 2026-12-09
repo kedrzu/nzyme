@@ -2,9 +2,11 @@ import type { WebClient } from '@slack/web-api';
 
 import { Command } from '@nzyme/cli-core/Command.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
+import { readAgentSignature } from '@nzyme/node-utils/readAgentSignature.js';
 
 import { createSlackClient } from './createSlackClient.js';
 import type { SlackAuthShape } from './defineSlackAuth.js';
+import { PASEO_AGENT_ID, PASEO_CLI } from './env.js';
 import { resolveSlackFailure } from './slackExitCodes.js';
 import type { SlackExitCode } from './slackExitCodes.js';
 
@@ -43,6 +45,14 @@ export abstract class SlackCommand extends Command {
     /** A client acting as the developer, on a token fresh for this call. */
     protected createClient(): Promise<WebClient> {
         return createSlackClient(this.container.resolve(this.slackAuth));
+    }
+
+    /** The signature every message the agent writes carries, naming its model when Paseo knows it. */
+    protected readAgentSignature(): Promise<string> {
+        return readAgentSignature({
+            agentId: this.container.resolve(PASEO_AGENT_ID),
+            paseoCli: this.container.resolve(PASEO_CLI),
+        });
     }
 
     /**

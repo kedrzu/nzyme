@@ -1,33 +1,19 @@
 import { Kind, OperationTypeNode, parse, print, visit } from 'graphql';
 import type { DocumentNode, FieldNode, ObjectFieldNode, ObjectValueNode, StringValueNode } from 'graphql';
 
+import { AGENT_SIGNATURE_PREFIX } from '@nzyme/node-utils/readAgentSignature.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
-
-/**
- * The start of the line that tells a reader an agent, not the person, wrote a Linear text — the same
- * words as Slack's `SLACK_AGENT_MARKER`, so both channels read alike. Text already holding it is
- * never marked again.
- */
-const LINEAR_AGENT_MARKER = '🤖 AI agent writing on behalf of';
-
-/** Who the marker names. */
-export interface AgentAuthor {
-    /** The person the agent writes for — the credential's owner. */
-    personName: string;
-    /** The agent's model, when known. */
-    model?: string;
-}
 
 /** Arguments of {@link appendAgentMarker}. */
 export interface AppendAgentMarkerParams {
     query: string;
     variables: Record<string, unknown> | undefined;
     /**
-     * Looks up who the marker names. Called only when some text needs marking, so a query or a
-     * mutation with no text costs no lookup; `undefined` leaves the request unchanged.
+     * Builds the signature line (`readAgentSignature`). Called only when some text needs marking, so a
+     * query or a mutation with no text costs no lookup.
      */
-    resolveAuthor: () => Promise<AgentAuthor | undefined>;
+    resolveSignature: () => Promise<string>;
 }
 
 /** The request to send: the inputs themselves when nothing was marked. */
@@ -56,12 +42,13 @@ interface TextField {
 }
 
 /**
- * Appends the agent marker line to every text a mutation writes to Linear — `body` of
+ * Appends the agent's signature line, after a Markdown horizontal rule, to every text a mutation writes to Linear — `body` of
  * `commentCreate`/`commentUpdate`, `description` of `issueCreate`/`issueUpdate` (aliased or not) —
  * whether the text is a literal in the document or comes from the variables. An `issueCreate` with no
- * description gets the marker line as its description, so an issue an agent created always says so;
+ * description gets the signature line alone as its description, so an issue an agent created always says so;
  * an `issueUpdate` without one writes no text and is left alone. Text that already holds
- * {@link LINEAR_AGENT_MARKER} is left as is, so re-sending an update never stacks markers. Queries and
+ * already ends with a signature (its last non-empty line starts with `AGENT_SIGNATURE_PREFIX`) is left
+ * as is, so re-sending an update never stacks signatures; a signature quoted mid-text does not count. Queries and
  * a document that does not parse are passed through untouched.
  * @util
  */
@@ -81,12 +68,7 @@ export async function appendAgentMarker(params: AppendAgentMarkerParams): Promis
         return unchanged;
     }
 
-    const author = await params.resolveAuthor();
-    if (!author) {
-        return unchanged;
-    }
-
-    const line = formatMarkerLine(author);
+    const line = await params.resolveSignature();
     const literals = new Set<ObjectFieldNode>();
     const missingFields = new Map<ObjectValueNode, string>();
     const markedVariables = variables ? structuredClone(variables) : undefined;
@@ -232,12 +214,18 @@ function needsMarker(text: unknown, whenAbsent: boolean): boolean {
     if (text == null || text === '') {
         return whenAbsent;
     }
-    return typeof text === 'string' && !text.includes(LINEAR_AGENT_MARKER);
+    return typeof text === 'string' && !endsWithSignature(text);
 }
 
-/** The text with the marker line after it, or the line alone when there is no text. */
+/** Only the last line counts, so a comment quoting another agent's comment still gets its own signature. */
+function endsWithSignature(text: string): boolean {
+    const lastLine = text.trimEnd().split('\n').at(-1) ?? '';
+    return lastLine.trimStart().startsWith(AGENT_SIGNATURE_PREFIX);
+}
+
+/** The text, a horizontal rule and the signature line; the line alone when there is no text. */
 function withMarker(text: unknown, line: string): string {
-    return typeof text === 'string' && text !== '' ? `${text}\n\n${line}` : line;
+    return typeof text === 'string' && text !== '' ? `${text}\n\n---\n\n${line}` : line;
 }
 
 function readLiteral(node: ObjectFieldNode): string | undefined {
@@ -247,9 +235,4 @@ function readLiteral(node: ObjectFieldNode): string | undefined {
 /** A plain string prints the value back exactly; a block string would be re-indented. */
 function markerString(value: string): StringValueNode {
     return { kind: Kind.STRING, value, block: false };
-}
-
-function formatMarkerLine(author: AgentAuthor): string {
-    const model = author.model ? ` (${author.model})` : '';
-    return `${LINEAR_AGENT_MARKER} ${author.personName}${model}`;
 }

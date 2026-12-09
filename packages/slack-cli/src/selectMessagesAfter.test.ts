@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
-import { SLACK_AGENT_MARKER } from './buildSlackFooter.js';
 import { selectMessagesAfter, selectOwnMessageBaseline } from './selectMessagesAfter.js';
 import type { SlackTimestampedMessage } from './selectMessagesAfter.js';
 
-const AGENT_TEXT = `${SLACK_AGENT_MARKER} <@U0APV67CQKT>\nSome question`;
+const AGENT_TEXT = '🤖 Written by Claude Opus 5.5\nSome question';
 // What Slack ACTUALLY returns in `text` when this same message is read back via
 // conversations.replies (verified live 2026-09-21): the marker's leading emoji comes back as its
 // `:robot_face:` shortcode, not the literal emoji `buildSlackMessage` sent. A check against the
@@ -97,6 +96,23 @@ describe('selectOwnMessageBaseline', () => {
         // And feeding that baseline back into selectMessagesAfter must not resurrect the follow-up
         // itself as "the reply" — it is exactly at the baseline, not after it.
         expect(selectMessagesAfter(messages, baseline)).toEqual([]);
+    });
+
+    // A person can write the same words; only the signature leading the text marks the agent's message.
+    test('a person writing "written by" is not taken for the agent', () => {
+        const opening = message('1700000000.000000', AGENT_TEXT_AS_ECHOED_BY_SLACK);
+        const replies = [
+            message('1700000010.000000', 'Written by Frank, so ask him'),
+            message('1700000020.000000', 'The spec was :robot_face: Written by Claude, I think'),
+        ];
+
+        expect(selectOwnMessageBaseline([opening, ...replies], opening.ts)).toBe(opening.ts);
+    });
+
+    test('the signature as sent, with the literal emoji, is recognised too', () => {
+        const messages = [message('1700000000.000000', HUMAN_TEXT), message('1700000010.000000', AGENT_TEXT)];
+
+        expect(selectOwnMessageBaseline(messages, '1699999999.000000')).toBe('1700000010.000000');
     });
 
     test('an actual reply posted after the own follow-up is still detected', () => {

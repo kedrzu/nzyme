@@ -2,12 +2,11 @@ import { parse, print } from 'graphql';
 import { expect, mock, test } from 'bun:test';
 
 import { appendAgentMarker } from './appendAgentMarker.js';
-import type { AgentAuthor } from './appendAgentMarker.js';
 
-const LINE = '\n\n🤖 AI agent writing on behalf of Ada Lovelace (claude-opus-5-5)';
-const AUTHOR: AgentAuthor = { personName: 'Ada Lovelace', model: 'claude-opus-5-5' };
+const SIGNATURE = '🤖 Written by Claude Opus 5.5';
+const LINE = `\n\n---\n\n${SIGNATURE}`;
 
-test('an inline comment body gets the marker line, printed back as an exact string', async () => {
+test('an inline comment body gets a rule and the signature, printed back as an exact string', async () => {
     const result = await mark(
         'mutation { commentCreate(input: { issueId: "X-1", body: "Done.\\nSee PR." }) { success } }',
     );
@@ -63,15 +62,27 @@ test('every matching field is marked, aliases included, and a variable shared by
     expect(readLiteral(result.query)).toBe(`D${LINE}`);
 });
 
-test('text already holding the marker is left alone and costs no lookup', async () => {
-    const resolveAuthor = mock(() => Promise.resolve(AUTHOR));
+test('text already ending with a signature is left alone and costs no lookup', async () => {
     const query = 'mutation($b: String!) { commentCreate(input: { issueId: "1", body: $b }) { success } }';
-    const variables = { b: `Hi\n\n🤖 AI agent writing on behalf of Ada Lovelace` };
 
-    const result = await appendAgentMarker({ query, variables, resolveAuthor });
+    for (const b of [`Hi${LINE}`, `Hi\n\n🤖 Written by an AI agent\n\n`]) {
+        const resolveSignature = mock(() => Promise.resolve(SIGNATURE));
 
-    expect(result).toEqual({ query, variables });
-    expect(resolveAuthor).not.toHaveBeenCalled();
+        const result = await appendAgentMarker({ query, variables: { b }, resolveSignature });
+
+        expect(result).toEqual({ query, variables: { b } });
+        expect(resolveSignature).not.toHaveBeenCalled();
+    }
+});
+
+test('a signature quoted mid-text does not count: the text gets its own', async () => {
+    const quoted = `> Plan agreed.\n> 🤖 Written by GPT 5.4\n\nThanks, starting now.`;
+
+    const result = await mark('mutation($b: String!) { commentCreate(input: { body: $b }) { success } }', {
+        b: quoted,
+    });
+
+    expect(result.variables).toEqual({ b: `${quoted}${LINE}` });
 });
 
 test('queries, updates and comments without text, bodyData and unparsable documents pass through without a lookup', async () => {
@@ -87,17 +98,17 @@ test('queries, updates and comments without text, bodyData and unparsable docume
     ];
 
     for (const [query, variables] of cases) {
-        const resolveAuthor = mock(() => Promise.resolve(AUTHOR));
+        const resolveSignature = mock(() => Promise.resolve(SIGNATURE));
 
-        const result = await appendAgentMarker({ query, variables, resolveAuthor });
+        const result = await appendAgentMarker({ query, variables, resolveSignature });
 
         expect(result).toEqual({ query, variables });
-        expect(resolveAuthor).not.toHaveBeenCalled();
+        expect(resolveSignature).not.toHaveBeenCalled();
     }
 });
 
-test('an issue created without a description gets the marker line alone as its description', async () => {
-    const marker = LINE.trimStart();
+test('an issue created without a description gets the signature alone, with no rule, as its description', async () => {
+    const marker = SIGNATURE;
 
     const inline = await mark('mutation { issueCreate(input: { teamId: "t", title: "T" }) { success } }');
     const inlineNull = await mark('mutation { issueCreate(input: { teamId: "t", description: null }) { success } }');
@@ -121,26 +132,8 @@ test('an issue created without a description gets the marker line alone as its d
     expect(boundVariable.variables).toEqual({ d: marker });
 });
 
-test('without a model the marker names the person only; without an author nothing changes', async () => {
-    const query = 'mutation($b: String!) { commentCreate(input: { issueId: "1", body: $b }) { success } }';
-
-    const noModel = await appendAgentMarker({
-        query,
-        variables: { b: 'Hi' },
-        resolveAuthor: () => Promise.resolve({ personName: 'Ada Lovelace' }),
-    });
-    const noAuthor = await appendAgentMarker({
-        query,
-        variables: { b: 'Hi' },
-        resolveAuthor: () => Promise.resolve(undefined),
-    });
-
-    expect(noModel.variables).toEqual({ b: 'Hi\n\n🤖 AI agent writing on behalf of Ada Lovelace' });
-    expect(noAuthor.variables).toEqual({ b: 'Hi' });
-});
-
 function mark(query: string, variables?: Record<string, unknown>) {
-    return appendAgentMarker({ query, variables, resolveAuthor: () => Promise.resolve(AUTHOR) });
+    return appendAgentMarker({ query, variables, resolveSignature: () => Promise.resolve(SIGNATURE) });
 }
 
 /** The value of the one string literal named `body` or `description` in a printed document. */

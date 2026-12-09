@@ -259,80 +259,56 @@ test('run by an agent, a query is sent unchanged with no extra request', async (
     expect(requests[0]?.body).toEqual({ query, variables: { id: 'X-1' } });
 });
 
-test('run by an agent, a comment gets the marker with the person and the model, and stdout only the data', async () => {
-    const requests = stubFetch(
-        Response.json({ data: { viewer: { name: 'Ada Lovelace' } } }),
-        Response.json({ data: { commentCreate: { success: true } } }),
-    );
+test('run by an agent, a comment ends with a rule and the model signature, with no extra request', async () => {
+    const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
 
     const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', undefined, agentEnv());
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toBe(`${JSON.stringify({ commentCreate: { success: true } })}\n`);
     expect(result.stderr).toBe('');
-    expect(requests).toHaveLength(2);
-    expect(requests[0]?.body).toEqual({ query: '{ viewer { name } }' });
-    expect(requests[0]?.headers.authorization).toBe(FAKE_TOKEN);
-    expect(requests[1]?.body).toEqual({
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toEqual({
         query: COMMENT_MUTATION,
-        variables: { b: 'Hi\n\n🤖 AI agent writing on behalf of Ada Lovelace (claude-opus-5-5)' },
+        variables: { b: 'Hi\n\n---\n\n🤖 Written by Claude Opus 5.5' },
     });
 });
 
 test('a Paseo agent that is not Claude Code (Codex) is an agent too', async () => {
-    const requests = stubFetch(
-        Response.json({ data: { viewer: { name: 'Ada Lovelace' } } }),
-        Response.json({ data: { issueCreate: { success: true } } }),
-    );
+    const requests = stubFetch(Response.json({ data: { issueCreate: { success: true } } }));
     const query = 'mutation { issueCreate(input: { teamId: "t", title: "T" }) { success } }';
 
     const result = await runQuery([query], '', undefined, { PASEO_AGENT_ID: 'agent-1', PASEO_CLI: fakePaseo });
 
     expect(result.exitCode).toBe(0);
-    expect(requests).toHaveLength(2);
-    expect(requests[1]?.body).toEqual({
+    expect(requests[0]?.body).toEqual({
         query: print(
             parse(
-                'mutation { issueCreate(input: { teamId: "t", title: "T", description: "🤖 AI agent writing on behalf of Ada Lovelace (claude-opus-5-5)" }) { success } }',
+                'mutation { issueCreate(input: { teamId: "t", title: "T", description: "🤖 Written by Claude Opus 5.5" }) { success } }',
             ),
         ),
     });
 });
 
-test('run by an agent without Paseo, the marker names the person without a model', async () => {
+test('run by an agent with no Paseo or a failing one, the write still goes out, signed by an AI agent', async () => {
     const envs: Record<string, string>[] = [
         { CLAUDECODE: '1' },
         { ...agentEnv(), PASEO_CLI: join(fakePaseoDir, 'missing') },
+        { ...agentEnv(), PASEO_AGENT_ID: 'unknown-agent' },
     ];
     for (const env of envs) {
-        const requests = stubFetch(
-            Response.json({ data: { viewer: { name: 'Ada Lovelace' } } }),
-            Response.json({ data: { commentCreate: { success: true } } }),
-        );
+        const requests = stubFetch(Response.json({ data: { commentCreate: { success: true } } }));
 
         const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', undefined, env);
 
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toBe(`${JSON.stringify({ commentCreate: { success: true } })}\n`);
-        expect(requests[1]?.body).toEqual({
+        expect(result.stderr).toBe('');
+        expect(requests[0]?.body).toEqual({
             query: COMMENT_MUTATION,
-            variables: { b: 'Hi\n\n🤖 AI agent writing on behalf of Ada Lovelace' },
+            variables: { b: 'Hi\n\n---\n\n🤖 Written by an AI agent' },
         });
     }
-});
-
-test('run by an agent, a failed viewer lookup sends the mutation unmarked and still succeeds', async () => {
-    const requests = stubFetch(
-        new Response('upstream exploded', { status: 500 }),
-        Response.json({ data: { commentCreate: { success: true } } }),
-    );
-
-    const result = await runQuery([COMMENT_MUTATION, '--vars', '{"b":"Hi"}'], '', undefined, agentEnv());
-
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toBe(`${JSON.stringify({ commentCreate: { success: true } })}\n`);
-    expect(result.stderr).toBe('');
-    expect(requests[1]?.body).toEqual({ query: COMMENT_MUTATION, variables: { b: 'Hi' } });
 });
 
 test('defineLinearApiCommands registers `linear auth` with auth only', () => {

@@ -3,7 +3,7 @@
 Slack commands for agents, acting as the developer through their own user token: read and search
 conversations, look up channels and people, and send, edit and wait for replies as a marked agent. An
 agent calls a CLI command, so no tool schema sits in its context in every session. Every message the
-agent writes carries an agent marker naming the developer; `@channel`, `@here` and `@everyone` are
+agent writes carries a signature naming the model that wrote it (`🤖 Written by Claude Opus 5.5`); `@channel`, `@here` and `@everyone` are
 refused.
 
 Why the package is built this way: `docs/decisions/slack-cli-with-auth-defined-once.md`.

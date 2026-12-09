@@ -155,7 +155,7 @@ interface ResolveOwnMessageBaselineParams {
 
 /**
  * Without `--after`, a re-armed `wait` baselines on the last message in the thread the tool itself
- * posted — see `selectOwnMessageBaseline` for why that is judged by the agent marker, not the Slack
+ * posted — see `selectOwnMessageBaseline` for why that is judged by the agent signature, not the Slack
  * author id, and why that is what keeps a re-arm from mistaking an earlier follow-up for the reply.
  *
  * Pages the whole thread rather than reading one page: `conversations.replies` returns messages

@@ -5,13 +5,14 @@ import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 
 import type { RunSlackCommandOptions } from './__fixtures__/slackTestCli.js';
 import { fakeSlack, resetFakeSlack, runSlackCommand } from './__fixtures__/slackTestCli.js';
-import { SLACK_AGENT_MARKER } from './buildSlackFooter.js';
 import { SLACK_EXIT_CODE } from './slackExitCodes.js';
 
 const SESSION = defineSecret('OPENSPACE_SLACK_SESSION');
 const SIGN_IN_COMMAND = 'openspace chat auth';
 const CHANNEL_ID = 'C0ANMLVNB4P';
 const TASK = { id: 'OPS-12', url: 'https://tracker.example.com/OPS-12' };
+// The test container sets no PASEO_AGENT_ID, so the model is unknown.
+const SIGNATURE = '🤖 Written by an AI agent';
 
 beforeEach(resetFakeSlack);
 
@@ -80,10 +81,10 @@ test('send marks the message as the agent’s in its text and its footer, and li
     expect(fakeSlack.posted).toHaveLength(1);
     const [posted] = fakeSlack.posted;
     expect(posted?.channel).toBe(CHANNEL_ID);
-    expect(posted?.text).toBe(`${SLACK_AGENT_MARKER} <@U0APV67CQKT>\nIs the release ready?`);
+    expect(posted?.text).toBe(`${SIGNATURE}\nIs the release ready?`);
     expect(posted?.blocks?.at(-1)).toEqual(
         footer(
-            `${SLACK_AGENT_MARKER} <@U0APV67CQKT> · Reply in this thread, that is the only place the agent reads. · ` +
+            `${SIGNATURE} · Reply in this thread, that is the only place the agent reads. · ` +
                 '<https://tracker.example.com/OPS-12|OPS-12>',
         ),
     );
@@ -98,7 +99,7 @@ test.each([
     expect(result.exitCode).toBe(SLACK_EXIT_CODE.SUCCESS);
     expect(fakeSlack.posted).toHaveLength(1);
     expect(fakeSlack.posted[0]?.blocks?.at(-1)).toEqual(
-        footer(`${SLACK_AGENT_MARKER} <@U0APV67CQKT> · Reply in this thread, that is the only place the agent reads.`),
+        footer(`${SIGNATURE} · Reply in this thread, that is the only place the agent reads.`),
     );
 });
 

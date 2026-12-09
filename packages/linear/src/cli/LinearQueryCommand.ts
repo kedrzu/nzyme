@@ -1,16 +1,16 @@
 import { Option } from '@nzyme/cli-core';
 import { Command } from '@nzyme/cli-core/Command.js';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
+import { readAgentSignature } from '@nzyme/node-utils/readAgentSignature.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 
 import { LinearSignInRequiredError } from '../auth/LinearSignInRequiredError.js';
 import { CLAUDECODE, PASEO_AGENT_ID, PASEO_CLI } from '../env.js';
 import { appendAgentMarker } from '../utils/appendAgentMarker.js';
-import type { AgentAuthor, AppendAgentMarkerResult } from '../utils/appendAgentMarker.js';
+import type { AppendAgentMarkerResult } from '../utils/appendAgentMarker.js';
 import { getCommandPaths } from '../utils/getCommandPaths.js';
 import { getLinearAuthorization } from '../utils/createLinearClient.js';
 import { getLinearConfig } from '../utils/getLinearConfig.js';
-import { readPaseoAgentModel } from '../utils/readPaseoAgentModel.js';
 import { requestLinearGraphql } from '../utils/requestLinearGraphql.js';
 import type { LinearGraphqlResponse } from '../utils/requestLinearGraphql.js';
 import type { LinearApiCommandsOptions } from './defineLinearApiCommands.js';
@@ -24,9 +24,10 @@ import type { LinearApiCommandsOptions } from './defineLinearApiCommands.js';
  * (GraphQL errors, an HTTP failure, bad arguments) goes to stderr with a non-zero exit code, so a
  * failure is never mistaken for an answer.
  *
- * Run by an agent (Claude Code's `CLAUDECODE` or Paseo's `PASEO_AGENT_ID` is set), the text a mutation writes to a comment or an
- * issue gets the agent marker line naming the person and the agent's model, so a reader can tell an
- * agent's words from the person's — added here, in code, rather than left to every agent's prompt.
+ * Run by an agent (Claude Code's `CLAUDECODE` or Paseo's `PASEO_AGENT_ID` is set), the text a
+ * mutation writes to a comment or an issue ends with the agent's signature (`🤖 Written by <model>`)
+ * after a horizontal rule, so a reader can tell an agent's words from the person's — added here, in
+ * code, rather than left to every agent's prompt.
  *
  * @__NO_SIDE_EFFECTS__
  */
@@ -42,8 +43,8 @@ export function defineLinearQueryCommand(options: LinearApiCommandsOptions): Com
             details:
                 'Pass `-` as the query to read it from stdin, which avoids shell quoting for multi-line documents. ' +
                 'Exits 1 when Linear returns errors, even if partial data came with them. Discover the schema with ' +
-                'the schema command. Run by an agent, comment bodies and issue descriptions it writes get a line ' +
-                'saying an AI agent wrote them on behalf of the person; do not add one yourself.',
+                'the schema command. Run by an agent, comment bodies and issue descriptions it writes end ' +
+                'with a "🤖 Written by <model>" line; do not add one yourself.',
             examples: [
                 ['Who am I', `${name} '{ viewer { name } }' 2>/dev/null`],
                 [
@@ -80,7 +81,7 @@ export function defineLinearQueryCommand(options: LinearApiCommandsOptions): Com
                 throw error;
             }
 
-            const request = await this.markAgentText({ query, variables }, authorization);
+            const request = await this.markAgentText({ query, variables });
 
             let response: LinearGraphqlResponse;
             try {
@@ -119,29 +120,15 @@ export function defineLinearQueryCommand(options: LinearApiCommandsOptions): Com
             return 0;
         }
 
-        /** The request with the agent marker appended to the text it writes, when an agent runs it. */
-        private async markAgentText(
-            request: AppendAgentMarkerResult,
-            authorization: string,
-        ): Promise<AppendAgentMarkerResult> {
+        /** The request with the agent's signature appended to the text it writes, when an agent runs it. */
+        private async markAgentText(request: AppendAgentMarkerResult): Promise<AppendAgentMarkerResult> {
             // Claude Code marks its agents' shells, Paseo marks those of every agent it runs (Codex too).
-            if (!this.container.resolve(CLAUDECODE) && !this.container.resolve(PASEO_AGENT_ID)) {
+            const agentId = this.container.resolve(PASEO_AGENT_ID);
+            if (!this.container.resolve(CLAUDECODE) && !agentId) {
                 return request;
             }
-            return appendAgentMarker({ ...request, resolveAuthor: () => this.resolveAgentAuthor(authorization) });
-        }
-
-        /**
-         * The person the credential belongs to and the agent's model. A failed lookup never fails the
-         * write: no person means no marker, no model means a marker without it.
-         */
-        private async resolveAgentAuthor(authorization: string): Promise<AgentAuthor | undefined> {
-            const agentId = this.container.resolve(PASEO_AGENT_ID);
-            const [personName, model] = await Promise.all([
-                readViewerName(authorization),
-                agentId ? readPaseoAgentModel({ paseoCli: this.container.resolve(PASEO_CLI), agentId }) : undefined,
-            ]);
-            return personName == null ? undefined : { personName, model };
+            const paseoCli = this.container.resolve(PASEO_CLI);
+            return appendAgentMarker({ ...request, resolveSignature: () => readAgentSignature({ agentId, paseoCli }) });
         }
 
         /** The `Authorization` header value: the bare personal key, or `Bearer` and a fresh OAuth token. */
@@ -152,17 +139,6 @@ export function defineLinearQueryCommand(options: LinearApiCommandsOptions): Com
             return getLinearAuthorization(await getLinearConfig(options));
         }
     };
-}
-
-async function readViewerName(authorization: string): Promise<string | undefined> {
-    try {
-        const { data } = await requestLinearGraphql({ authorization, query: '{ viewer { name } }' });
-        return isPlainObject(data) && isPlainObject(data.viewer) && typeof data.viewer.name === 'string'
-            ? data.viewer.name
-            : undefined;
-    } catch {
-        return undefined;
-    }
 }
 
 function parseVariables(text: string): Record<string, unknown> | undefined {

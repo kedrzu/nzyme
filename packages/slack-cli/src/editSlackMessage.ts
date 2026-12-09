@@ -19,9 +19,11 @@ export interface EditSlackMessageParams {
     permalink: string;
     /** The whole new body: an edit replaces what the message said, it never patches part of it. */
     body: string;
-    /** Slack user id of the developer the agent is writing on behalf of, from `auth.test`. Doubles
-     *  as the authorship half of the recognition in {@link editSlackMessage}. */
+    /** Slack user id of the token owner, from `auth.test` — the authorship half of the recognition
+     *  in {@link editSlackMessage}. */
     ownerId: string;
+    /** The agent's signature (`readAgentSignature`). */
+    signature: string;
     /** The branch's Linear task, when one exists — resolved by the caller exactly as for `send`, so
      *  the footer link comes from the branch doing the EDIT. Accepted rather than resolved here so
      *  this stays free of git, like `postSlackMessage`. */
@@ -54,7 +56,7 @@ export type EditSlackMessageResult =
  * written by the token owner (`user`), and it went out through the API rather than from a Slack
  * client (`app_id` is present — a hand-typed message has none). Both are set by Slack, so the
  * footer's wording may change without making older messages unrecognisable, and matching on the
- * marker text would be brittle anyway — Slack stores the emoji as `:robot_face:`. Either condition failing means `chat.update` is
+ * signature text would be brittle anyway — Slack stores the emoji as `:robot_face:`. Either condition failing means `chat.update` is
  * never called: the token is the developer's personal one, so without the check the agent could
  * rewrite sentences he typed himself.
  *
@@ -64,7 +66,7 @@ export type EditSlackMessageResult =
  * avoids.
  */
 export async function editSlackMessage(params: EditSlackMessageParams): Promise<EditSlackMessageResult> {
-    const { client, permalink, body, ownerId, taskLink } = params;
+    const { client, permalink, body, ownerId, signature, taskLink } = params;
 
     const link = parseSlackPermalink(permalink);
     if (!link) {
@@ -91,7 +93,7 @@ export async function editSlackMessage(params: EditSlackMessageParams): Promise<
     // short footer, since the message that opened the thread already said where to reply.
     const isReply = message.thread_ts != null && message.thread_ts !== message.ts;
 
-    const rebuilt = tryBuildSlackMessage({ body, ownerId, isReply, taskLink });
+    const rebuilt = tryBuildSlackMessage({ body, signature, isReply, taskLink });
     if (rebuilt.outcome !== 'built') {
         return rebuilt;
     }

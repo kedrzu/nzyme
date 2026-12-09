@@ -1,7 +1,6 @@
 import { Option } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
-import { assert } from '@nzyme/utils/assert.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
 
 import { fetchSlackDirectory } from '@nzyme/slack/utils/fetchSlackDirectory.js';
@@ -32,7 +31,8 @@ interface SlackSendWaitOptions {
  * Defines `<prefix> send [target]`: posts one agent message — to a person (a DM is opened for you), to a channel, or as a reply into
  * an existing thread named by `--thread`. The body is standard Markdown, read from stdin so a
  * multi-line message full of backticks never has to survive shell quoting. Every message carries the
- * agent marker in its footer and in the fallback text mobile push notifications read, so nobody takes
+ * agent's signature (`🤖 Written by <model>`) in its footer and at the start of the fallback text
+ * mobile push notifications read, so nobody takes
  * the agent's words for the developer's; `@channel`, `@here` and `@everyone` are refused, since the
  * token is the developer's and a broadcast would page a whole channel in their name; and an empty body
  * is refused rather than sending a bare footer.
@@ -101,15 +101,12 @@ export function defineSlackSendCommand(params: SlackCommandParams): CommandClass
             const body = await readStdinBody(this.context.stdin);
 
             const client = await this.createClient();
-            const identity = await client.auth.test();
-            assert(identity.user_id, 'auth.test succeeded without a user_id in its response');
-
-            const taskLink = await params.taskLink?.();
+            const [taskLink, signature] = await Promise.all([params.taskLink?.(), this.readAgentSignature()]);
             const result = await postSlackMessage({
                 client,
                 target: this.target,
                 body,
-                ownerId: identity.user_id,
+                signature,
                 thread: this.thread,
                 taskLink,
             });

@@ -1,9 +1,8 @@
+import { AGENT_SIGNATURE_PREFIX } from '@nzyme/node-utils/readAgentSignature.js';
 import { compareSlackTimestamps } from '@nzyme/slack/utils/compareSlackTimestamps.js';
 
-import { SLACK_AGENT_MARKER } from './buildSlackFooter.js';
-
 /** The minimal shape `selectOwnMessageBaseline` needs from a Slack message — its timestamp, and the
- *  raw `text` field checked for the agent marker. */
+ *  raw `text` field checked for the agent signature. */
 export interface SlackTimestampedMessage {
     ts: string;
     text: string | undefined;
@@ -28,11 +27,11 @@ export function selectMessagesAfter<T extends { ts: string }>(messages: T[], bas
  * re-arm correct — if the agent had posted a follow-up after asking, baselining on the opening
  * message would make that follow-up look like the reply.
  *
- * "Posted by our own tool" is judged by the agent marker every `buildSlackMessage` stamps into the
- * top-level `text` field, NOT by the Slack author id — the agent and the developer share one Slack
+ * "Posted by our own tool" is judged by the agent signature every `buildSlackMessage` puts at the start
+ * of the top-level `text` field, NOT by the Slack author id — the agent and the developer share one Slack
  * account (`DECISIONS.md#d10`), so a reply the developer types directly in Slack's own UI carries the
  * exact same author id as a message this tool posted, and would wrongly look like our own follow-up
- * if author id were the test. The marker is the only thing that actually says "the tool wrote this".
+ * if author id were the test. The signature is the only thing that actually says "the tool wrote this".
  * Falls back to `threadRootTs` only when the tool never posted into this thread at all.
  * @__NO_SIDE_EFFECTS__
  */
@@ -52,13 +51,13 @@ export function selectOwnMessageBaseline<T extends SlackTimestampedMessage>(
     return latest ?? threadRootTs;
 }
 
+/**
+ * Whether the text starts with the agent's signature, as `buildSlackMessage` puts it there. Verified
+ * live against `conversations.replies` (2026-09-21): Slack echoes the leading `🤖` back as its
+ * `:robot_face:` shortcode, so both forms are accepted. Only the start of the text counts, so a person
+ * writing "written by Frank" is not taken for the agent.
+ */
 function isAgentPostedMessage(text: string | undefined): boolean {
-    // The stable, emoji-independent tail of `SLACK_AGENT_MARKER` — everything after its leading
-    // `🤖`. Verified live against `conversations.replies` (2026-09-21): Slack canonicalises that leading
-    // emoji into its `:robot_face:` shortcode when it echoes a message's `text` field back through the
-    // API, so matching the literal marker (emoji included) against a message READ BACK from Slack always
-    // silently fails — it only ever matched the payload we sent, never what we get back. The plain-text
-    // phrase after the emoji survives the round trip unchanged.
-    const agentMarkerText = SLACK_AGENT_MARKER.replace(/^\S+\s*/, '');
-    return text != null && text.includes(agentMarkerText);
+    const words = AGENT_SIGNATURE_PREFIX.replace(/^\S+/, '');
+    return text != null && (text.startsWith(AGENT_SIGNATURE_PREFIX) || text.startsWith(`:robot_face:${words}`));
 }

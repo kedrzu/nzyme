@@ -274,6 +274,27 @@
         "oxfmt": "0.82.0",
       },
     },
+    "packages/fireflies-cli": {
+      "name": "@nzyme/fireflies-cli",
+      "version": "0.20.0",
+      "dependencies": {
+        "@nzyme/cli-core": "workspace:*",
+        "@nzyme/ioc": "workspace:*",
+        "@nzyme/logging": "workspace:*",
+        "@nzyme/node-utils": "workspace:*",
+        "@nzyme/utils": "workspace:*",
+      },
+      "devDependencies": {
+        "@nzyme/config": "workspace:*",
+        "@nzyme/secrets": "workspace:*",
+        "@nzyme/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.5",
+        "@types/node": "^26.6.6",
+        "@typescript/native-preview": "^7.0.0-dev.20260707.2",
+        "clipanion": "^4.0.0-rc.4",
+        "oxfmt": "0.82.0",
+      },
+    },
     "packages/gdrive-cli": {
       "name": "@nzyme/gdrive-cli",
       "version": "0.20.0",
@@ -1907,6 +1928,8 @@
     "@nzyme/esm": ["@nzyme/esm@workspace:packages/esm"],
 
     "@nzyme/fetch-utils": ["@nzyme/fetch-utils@workspace:packages/fetch-utils"],
+
+    "@nzyme/fireflies-cli": ["@nzyme/fireflies-cli@workspace:packages/fireflies-cli"],
 
     "@nzyme/gdrive-cli": ["@nzyme/gdrive-cli@workspace:packages/gdrive-cli"],
 

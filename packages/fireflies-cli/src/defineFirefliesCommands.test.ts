@@ -153,6 +153,19 @@ test('transcript of an unknown meeting fails and writes nothing', async () => {
     expect(await Bun.file(path).exists()).toBe(false);
 });
 
+test('transcript of a meeting without sentences fails and writes nothing', async () => {
+    for (const sentences of [[], null]) {
+        const fake = start(() => Response.json({ data: { transcript: { ...meeting(0), sentences } } }));
+        const path = join(await tempDir(), 'untranscribed.md');
+
+        const result = await run({ args: ['fireflies', 'transcript', 'm0', '--to', path], endpoint: fake.endpoint });
+
+        expect(result.exitCode).toBe(1);
+        expect(result.errors).toContain('Meeting m0 is not transcribed yet.');
+        expect(await Bun.file(path).exists()).toBe(false);
+    }
+});
+
 test('delete sends the deletion and prints what was deleted', async () => {
     const fake = start(() => Response.json({ data: { deleteTranscript: meeting(3) } }));
 

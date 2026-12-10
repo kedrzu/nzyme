@@ -49,7 +49,7 @@ export function renderFirefliesTranscript(
     }
 
     const paragraphs = mergeSpeakerTurns(transcript.sentences ?? []);
-    blocks.push('## Transcript', ...(paragraphs.length > 0 ? paragraphs : ['_No transcript._']));
+    blocks.push('## Transcript', ...paragraphs);
 
     return blocks.join('\n\n') + '\n';
 }

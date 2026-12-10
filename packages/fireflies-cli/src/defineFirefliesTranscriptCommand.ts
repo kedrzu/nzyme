@@ -1,9 +1,10 @@
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 import { Option, UsageError } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
+import { isFile } from '@nzyme/node-utils/isFile.js';
 
 import { createFirefliesClient } from './createFirefliesClient.js';
 import type { FirefliesCommandParams } from './FirefliesCommandsOptions.js';
@@ -56,7 +57,7 @@ export function defineFirefliesTranscriptCommand(params: FirefliesCommandParams)
 
         override async run() {
             const path = resolve(this.to);
-            if (await exists(path)) {
+            if (await isFile(path)) {
                 throw new UsageError(`${path} already exists; it is not overwritten.`);
             }
 
@@ -74,6 +75,10 @@ export function defineFirefliesTranscriptCommand(params: FirefliesCommandParams)
                 throw new UsageError(`Meeting ${this.id} not found.`);
             }
 
+            if (!transcript.sentences?.some(sentence => sentence?.text?.trim())) {
+                throw new UsageError(`Meeting ${this.id} is not transcribed yet.`);
+            }
+
             const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
             await mkdir(dirname(path), { recursive: true });
             try {
@@ -89,13 +94,4 @@ export function defineFirefliesTranscriptCommand(params: FirefliesCommandParams)
             this.context.stdout.write(`${path}\n`);
         }
     };
-}
-
-async function exists(path: string) {
-    try {
-        await stat(path);
-        return true;
-    } catch {
-        return false;
-    }
 }

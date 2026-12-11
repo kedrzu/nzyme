@@ -19,6 +19,26 @@ test('disambiguates files sharing a name, so neither overwrites the other', () =
     );
 });
 
+// On a case-insensitive disk (macOS's default) the two would be one file, the second overwriting the first.
+test('disambiguates names differing only in letter case, keeping each its own case', () => {
+    expect(
+        uniqueSafeFileName({
+            name: 'Report.pdf',
+            fallback: 'x',
+            others: [{ name: 'report.pdf', fallback: 'y' }],
+            suffix: 'F1',
+        }),
+    ).toBe('Report-F1.pdf');
+    expect(
+        uniqueSafeFileName({
+            name: 'report.pdf',
+            fallback: 'y',
+            others: [{ name: 'Report.pdf', fallback: 'x' }],
+            suffix: 'F2',
+        }),
+    ).toBe('report-F2.pdf');
+});
+
 test('appends the suffix to a name without an extension', () => {
     expect(
         uniqueSafeFileName({

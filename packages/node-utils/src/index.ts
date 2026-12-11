@@ -1,6 +1,7 @@
 export * from './createPkcePair.js';
 export * from './findLastJsonLine.js';
 export * from './formatModelName.js';
+export * from './insertFileNameSuffix.js';
 export * from './isDebugging.js';
 export * from './isFile.js';
 export * from './listenForOAuthCallback.js';

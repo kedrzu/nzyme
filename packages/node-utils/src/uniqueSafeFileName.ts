@@ -1,3 +1,4 @@
+import { insertFileNameSuffix } from './insertFileNameSuffix.js';
 import { safeFileName } from './safeFileName.js';
 
 /** A file of a batch saved into one directory, by its name from the remote service. */
@@ -19,18 +20,14 @@ export interface UniqueSafeFileNameParams extends UniqueSafeFileNameFile {
 /**
  * The {@link safeFileName} of a file saved with others into one directory, unique among them: when
  * another file of the batch gets the same name, `-<suffix>` goes before the extension, so neither
- * overwrites the other, while saving the same file twice gives the same name.
+ * overwrites the other, while saving the same file twice gives the same name. Names differing only in
+ * letter case clash too: a case-insensitive disk (macOS's default) holds them as one file.
  * @util
  * @__NO_SIDE_EFFECTS__
  */
 export function uniqueSafeFileName(params: UniqueSafeFileNameParams): string {
     const name = safeFileName(params.name, params.fallback);
-    const clash = params.others.some(other => safeFileName(other.name, other.fallback) === name);
-    if (!clash) {
-        return name;
-    }
-
-    const dot = name.lastIndexOf('.');
-    const suffix = `-${params.suffix}`;
-    return dot > 0 ? name.slice(0, dot) + suffix + name.slice(dot) : name + suffix;
+    const folded = name.toLowerCase();
+    const clash = params.others.some(other => safeFileName(other.name, other.fallback).toLowerCase() === folded);
+    return clash ? insertFileNameSuffix(name, params.suffix) : name;
 }

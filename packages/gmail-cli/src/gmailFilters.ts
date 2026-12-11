@@ -10,6 +10,7 @@ import type { gmail_v1 } from '@googleapis/gmail';
 import { UsageError } from '@nzyme/cli-core';
 import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
 import { immutable } from '@nzyme/utils/immutable.js';
+import { equalIgnoreCase } from '@nzyme/utils/string/equalIgnoreCase.js';
 
 import type { GmailClient } from './createGmailClient.js';
 import { ensureLabel } from './ensureLabel.js';
@@ -157,7 +158,7 @@ function findLabelId(labels: gmail_v1.Schema$Label[], name: string): string | un
     }
 
     return (
-        labels.find(label => label.type === 'user' && label.name?.toLowerCase() === trimmed.toLowerCase())?.id ??
+        labels.find(label => label.type === 'user' && label.name != null && equalIgnoreCase(label.name, trimmed))?.id ??
         undefined
     );
 }

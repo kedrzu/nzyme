@@ -5,13 +5,13 @@ import * as path from 'node:path';
 import { Option, UsageError } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
+import { formatFileSize } from '@nzyme/utils/formatFileSize.js';
 import { assert } from '@nzyme/utils/assert.js';
 
 import { findAttachment, savedFileName } from './attachments.js';
 import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { extractAttachments } from './gmailContent.js';
-import { formatFileSize } from './utils/formatFileSize.js';
 import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
 import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 

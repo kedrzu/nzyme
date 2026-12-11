@@ -4,6 +4,7 @@ import type { SlackPersonEntry } from '@nzyme/slack/utils/fetchSlackDirectory.js
 
 import { formatSlackMessages } from './formatSlackMessages.js';
 import type { SlackMessageRecord } from './formatSlackMessages.js';
+import { toSlackFileRecords } from './slackFiles.js';
 
 function person(overrides: Partial<SlackPersonEntry> = {}): SlackPersonEntry {
     return {
@@ -25,6 +26,7 @@ function record(overrides: Partial<SlackMessageRecord> = {}): SlackMessageRecord
         authorId: 'U02FR4NK1',
         authorFallbackName: undefined,
         body: 'Hello there',
+        files: [],
         permalink: 'https://sigma-health.slack.com/archives/C0123ABCDE/p1700000000000000',
         ...overrides,
     };
@@ -54,6 +56,31 @@ describe('formatSlackMessages', () => {
             omission: { kind: 'none' },
         });
         expect(block).toContain('] U0UNKNOWN1\n');
+    });
+
+    test('lists each attached file between the body and the permalink, by the kind Slack reports', () => {
+        const files = toSlackFileRecords([
+            {
+                id: 'F0123ABCDEF',
+                name: 'OpenLoop API.pdf',
+                pretty_type: 'PDF',
+                size: 1_572_864,
+                url_private_download: 'https://files.slack.com/f',
+            },
+            { id: 'F0123ABCDEG', name: 'Stripe setup', is_external: true, external_url: 'https://docs.google.com/d/1' },
+            { id: 'F0123ABCDEH', mode: 'tombstone' },
+        ]);
+
+        const [block] = formatSlackMessages([record({ files })], { people: [person()], omission: { kind: 'none' } });
+
+        expect(block).toBe(
+            '[2023-11-14 22:13:20] Frank Miller\n' +
+                'Hello there\n' +
+                '📎 OpenLoop API.pdf (PDF, 1.5 MB) — file F0123ABCDEF\n' +
+                '📎 Stripe setup (external link, not downloadable) — https://docs.google.com/d/1\n' +
+                '📎 (deleted file F0123ABCDEH)\n' +
+                'https://sigma-health.slack.com/archives/C0123ABCDE/p1700000000000000',
+        );
     });
 
     test('prints "(no permalink)" rather than fabricating one when Slack returned none', () => {

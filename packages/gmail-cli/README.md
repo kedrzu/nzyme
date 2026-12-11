@@ -159,7 +159,7 @@ several accounts are usable. `gmail auth` and `gmail accounts` are the shared co
 |`gmail draft get <id>`|Read a draft as Markdown|
 |`gmail draft discard <id>`|Move a draft to the Trash|
 |`gmail filters list`|List the filters, labels by name; only with [`filters`](#filters)|
-|`gmail filters create`|Create a filter that adds and removes labels; only with [`filters`](#filters)|
+|`gmail filters create`|Create a filter that adds and removes labels: `--from`, `--query`, `--add`, `--remove`; only with [`filters`](#filters)|
 |`gmail filters delete <id>`|Delete a filter; only with [`filters`](#filters)|
 
 ### Filters
@@ -169,11 +169,10 @@ commands are not registered and sign-in asks only for `gmail.modify`, so existin
 tokens. With it, `gmail auth` also asks for `gmail.settings.basic`. An account signed in before keeps
 working for every other command; the filter commands refuse it and name the `gmail auth --login-hint <email>` command that signs it in again.
 
-`filters create` takes criteria, ANDed, at least one: `--from`, `--to`, `--subject`, `--query`,
-`--negated-query`, `--has-attachment`, `--exclude-chats` (not enough on its own), `--larger` or
-`--smaller` (bytes, or `200K`, `5M`). The action is `--add` and `--remove` label names, as in
-`thread label`: `--remove INBOX` archives, `--remove UNREAD` marks as read. A user label to add must
-exist unless `--create-labels` is passed; a label to remove must always exist. An identical filter is
+`filters create` takes `--from`, `--query` (Gmail search syntax, so `to:`, `subject:`, `has:attachment`,
+`larger:` and negation go there) or both, ANDed. The action is `--add` and `--remove` label names, as in
+`thread label`: `--remove INBOX` archives, `--remove UNREAD` marks as read. Every label must exist; a
+missing one is an error that points to `labels create`. An identical filter is
 reported as existing, not created again. Gmail applies a filter to new mail only, and the label rules do
 not govern filters.
 
@@ -195,6 +194,8 @@ not govern filters.
   SPAM is refused (so no filter bins mail, marks it as spam or keeps it out of Spam), as are SENT, DRAFT
   and CHAT. Every check runs before Gmail is called. `filters.create` has one caller, held by a source
   scan, and the fake API fails on a forwarding or TRASH/SPAM filter and on any other settings write.
-  Forwarding and the vacation auto-reply, which the settings scope could reach, are in the forbidden
-  calls the scan looks for.
+  The writes the settings scope (`gmail.settings.basic`) could reach — the vacation auto-reply, which
+  sends mail, the send-as addresses and signatures, and the IMAP, POP and language settings — are in the
+  forbidden calls the scan looks for. Forwarding settings need a scope the CLI never asks for; a
+  forwarding filter is held by the create command, which has no forward option, and by the fake API.
 - An account the project's `auth.accounts` excludes is listed as `not allowed` and cannot be used.

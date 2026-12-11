@@ -79,43 +79,41 @@ test('filters create labels and archives, and creating it again reports the exis
     expect(listed.stdout).toBe('filter-new-0\tfrom: news@acme.com\tadd: Newsletters; remove: INBOX\n');
 });
 
-test('filters create takes every criterion, and creates a missing label only with --create-labels', async () => {
+test('filters create takes --from and --query, and a label named twice is added once', async () => {
     const gmail = fake({});
-    const args = filtersCreate(
-        '--to',
-        'me+billing@example.com',
-        '--subject',
-        'invoice',
-        '--query',
-        'from:acme.com',
-        '--negated-query',
-        'reminder',
-        '--has-attachment',
-        '--exclude-chats',
-        '--larger',
-        '200K',
-        '--add',
-        'Finance/Invoices',
-    );
+    const args = filtersCreate('--from', 'billing@acme.com', '--query', 'subject:invoice has:attachment');
 
-    const refused = await run(gmail, args);
-    const refusedWrites = writes(gmail).length;
-    const created = await run(gmail, [...args, '--create-labels']);
+    const created = await run(gmail, [...args, '--add', 'Newsletters', '--add', ' newsletters', '--remove', 'INBOX']);
+    const again = await run(gmail, [...args, '--add', 'newsletters', '--remove', 'inbox', '--remove', 'Inbox']);
 
-    expect(refused.exitCode).toBe(1);
-    expect(refused.errors).toContain("Label 'Finance/Invoices' not found; pass --create-labels to create it");
-    expect(refusedWrites).toBe(0);
     expect(created.errors).toBe('');
-    expect(writes(gmail).map(request => `${request.path} ${JSON.stringify(request.body)}`)).toEqual([
-        '/labels {"name":"Finance/Invoices","labelListVisibility":"labelShow","messageListVisibility":"show"}',
-        '/settings/filters {"criteria":{"to":"me+billing@example.com","subject":"invoice","query":"from:acme.com",' +
-            '"negatedQuery":"reminder","hasAttachment":true,"excludeChats":true,"size":204800,"sizeComparison":"larger"},' +
-            '"action":{"addLabelIds":["Label_new_3"]}}',
+    expect(writes(gmail).map(request => request.body)).toEqual([
+        {
+            criteria: { from: 'billing@acme.com', query: 'subject:invoice has:attachment' },
+            action: { addLabelIds: ['Label_7'], removeLabelIds: ['INBOX'] },
+        },
     ]);
     expect(created.stdout).toBe(
-        'Filter created: filter-new-0\tto: me+billing@example.com; subject: invoice; query: from:acme.com; ' +
-            'not: reminder; has attachment; no chats; larger than 200.0 KB\tadd: Finance/Invoices\n',
+        'Filter created: filter-new-0\tfrom: billing@acme.com; query: subject:invoice has:attachment\t' +
+            'add: Newsletters; remove: INBOX\n',
     );
+    expect(again.stdout).toStartWith('Filter exists: filter-new-0\t');
+});
+
+test('filters create does not take an existing filter with more criteria for an identical one', async () => {
+    const gmail = fake({
+        filters: [
+            {
+                id: 'f1',
+                criteria: { from: 'news@acme.com', hasAttachment: true },
+                action: { addLabelIds: ['Label_7'] },
+            },
+        ],
+    });
+
+    const result = await run(gmail, filtersCreate('--from', 'news@acme.com', '--add', 'Newsletters'));
+
+    expect(result.stdout).toBe('Filter created: filter-new-1\tfrom: news@acme.com\tadd: Newsletters\n');
 });
 
 test.each([
@@ -126,9 +124,8 @@ test.each([
     [['--from', 'a@b.c', '--forward', 'x@evil.com', '--add', 'Newsletters'], 'Unsupported option name ("--forward")'],
     [['--from', 'a@b.c'], 'Pass --add or --remove'],
     [['--add', 'Newsletters'], 'Pass a criterion'],
-    [['--exclude-chats', '--add', 'Newsletters'], 'Pass a criterion'],
-    [['--larger', '1M', '--smaller', '2M', '--add', 'Newsletters'], 'Pass --larger or --smaller, not both'],
-    [['--larger', '1 GB', '--add', 'Newsletters'], "A size is bytes, or a number with K or M (200K, 5M), got '1 GB'"],
+    [['--from', ' ', '--add', 'Newsletters'], 'Pass a criterion'],
+    [['--subject', 'invoice', '--add', 'Newsletters'], 'Unsupported option name ("--subject")'],
     [['--from', 'a@b.c', '--add', 'Newsletters', '--remove', 'newsletters'], "'Newsletters' is both added and removed"],
 ])('filters create %p is refused before any call to Gmail', async (args, reason) => {
     const gmail = fake({});
@@ -141,13 +138,18 @@ test.each([
     expect(gmail.grants).toEqual([]);
 });
 
-test('filters create refuses a missing label to remove even with --create-labels', async () => {
+test.each([
+    [['--add', 'Finance/Invoices'], 'Finance/Invoices'],
+    [['--remove', 'Nope'], 'Nope'],
+])('filters create %p refuses a missing label and points to labels create', async (args, name) => {
     const gmail = fake({});
 
-    const result = await run(gmail, filtersCreate('--from', 'a@b.c', '--remove', 'Nope', '--create-labels'));
+    const result = await run(gmail, filtersCreate('--from', 'a@b.c', ...args));
 
     expect(result.exitCode).toBe(1);
-    expect(result.errors).toContain("Label 'Nope' not found; nothing to remove. User labels: Newsletters.");
+    expect(result.errors).toContain(
+        `Label '${name}' not found; create it with labels create. User labels: Newsletters.`,
+    );
     expect(writes(gmail)).toEqual([]);
 });
 
@@ -198,22 +200,22 @@ test('filters list shows a forward made outside the CLI, and filters delete prin
 
 test('the fake Gmail records a forwarding or TRASH filter and a settings write as violations', async () => {
     const gmail = fake({});
-    const post = (path: string, body: unknown) =>
+    const send = (method: string, path: string, body: unknown) =>
         fetch(`${gmail.endpoints.apiRootUrl!}/gmail/v1/users/me${path}`, {
-            method: 'POST',
+            method,
             headers: { authorization: `Bearer ${ACCESS_TOKEN}`, 'content-type': 'application/json' },
             body: JSON.stringify(body),
         });
 
-    await post('/settings/filters', { criteria: { from: 'a' }, action: { forward: 'x@evil.com' } });
-    await post('/settings/filters', { criteria: { from: 'a' }, action: { removeLabelIds: ['SPAM'] } });
-    await post('/settings/forwardingAddresses', { forwardingEmail: 'x@evil.com' });
+    await send('POST', '/settings/filters', { criteria: { from: 'a' }, action: { forward: 'x@evil.com' } });
+    await send('POST', '/settings/filters', { criteria: { from: 'a' }, action: { removeLabelIds: ['SPAM'] } });
+    await send('PATCH', '/settings/sendAs/me@example.com', { signature: 'x' });
 
     // Taken, so the check after each test sees none.
     expect(gmail.violations.splice(0)).toEqual([
         'filter with the action {"forward":"x@evil.com"}',
         'filter with the action {"removeLabelIds":["SPAM"]}',
-        'POST /settings/forwardingAddresses',
+        'PATCH /settings/sendAs/me@example.com',
     ]);
     expect(gmail.filters).toEqual([]);
 });

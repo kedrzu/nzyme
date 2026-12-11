@@ -10,12 +10,11 @@ import type { gmail_v1 } from '@googleapis/gmail';
 import { UsageError } from '@nzyme/cli-core';
 import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
 import { immutable } from '@nzyme/utils/immutable.js';
-import { equalIgnoreCase } from '@nzyme/utils/string/equalIgnoreCase.js';
 
 import type { GmailClient } from './createGmailClient.js';
-import { ensureLabel } from './ensureLabel.js';
 import { GMAIL_SETTINGS_SCOPE } from './gmailService.js';
 import { formatFileSize } from './utils/formatFileSize.js';
+import { resolveLabelId } from './utils/resolveLabelId.js';
 
 /** Labels no filter may add or remove: they bin mail, mark it as spam, or keep it out of Spam. */
 const REFUSED_LABELS = immutable(['TRASH', 'SPAM']);
@@ -85,17 +84,6 @@ export function assertFilterLabelChange(change: FilterLabelChange): void {
     }
 }
 
-/** Params of {@link resolveFilterLabels}. */
-export interface ResolveFilterLabelsParams {
-    client: GmailClient;
-    /** The account's labels, from `labels.list`. */
-    labels: gmail_v1.Schema$Label[];
-    /** Checked by {@link assertFilterLabelChange}. */
-    change: FilterLabelChange;
-    /** Create a user label `add` names that does not exist; otherwise a missing one is an error. */
-    createLabels: boolean;
-}
-
 /** The label ids of a filter's action. */
 export interface FilterLabelIds {
     addLabelIds: string[];
@@ -103,25 +91,16 @@ export interface FilterLabelIds {
 }
 
 /**
- * Resolves label names to ids: system labels by name, user labels case-insensitively. Every name is
- * resolved before a label is created, so a typo creates nothing; a missing label to remove is always an
- * error.
+ * Resolves label names to ids: the system labels a filter may change by name, any other label by its
+ * name, ignoring case. Every label must exist, so a typo creates nothing. A label named twice, in any
+ * case or spacing, is one id, so the action is the one an identical existing filter has.
  */
-export async function resolveFilterLabels(params: ResolveFilterLabelsParams): Promise<FilterLabelIds> {
-    const { client, labels, change, createLabels } = params;
-    const removeLabelIds = change.remove.map(name => findLabelId(labels, name) ?? missingLabel(labels, name, false));
-    const add = change.add.map(name => ({ name, id: findLabelId(labels, name) }));
-    const missing = add.filter(label => label.id === undefined).map(label => label.name);
-    if (missing.length > 0 && !createLabels) {
-        missingLabel(labels, missing.join("', '"), true);
-    }
+export function resolveFilterLabels(labels: gmail_v1.Schema$Label[], change: FilterLabelChange): FilterLabelIds {
+    return { addLabelIds: ids(change.add), removeLabelIds: ids(change.remove) };
 
-    const addLabelIds: string[] = [];
-    for (const { name, id } of add) {
-        addLabelIds.push(id ?? (await ensureLabel({ client, labels, name: name.trim() })).id);
+    function ids(names: string[]) {
+        return [...new Set(names.map(name => resolveLabelId({ labels, name, systemLabels: FILTER_SYSTEM_LABELS })))];
     }
-
-    return { addLabelIds, removeLabelIds };
 }
 
 /**
@@ -148,26 +127,4 @@ export function formatFilter(filter: gmail_v1.Schema$Filter, labelNames: Map<str
     ];
 
     return formatTsvLine([filter.id ?? '', conditions.filter(Boolean).join('; '), actions.filter(Boolean).join('; ')]);
-}
-
-/** A label's id: a system label a filter may change by its name, a user label by its name, case-insensitively. */
-function findLabelId(labels: gmail_v1.Schema$Label[], name: string): string | undefined {
-    const trimmed = name.trim();
-    if (FILTER_SYSTEM_LABELS.includes(trimmed.toUpperCase())) {
-        return trimmed.toUpperCase();
-    }
-
-    return (
-        labels.find(label => label.type === 'user' && label.name != null && equalIgnoreCase(label.name, trimmed))?.id ??
-        undefined
-    );
-}
-
-function missingLabel(labels: gmail_v1.Schema$Label[], names: string, canCreate: boolean): never {
-    const available = labels
-        .filter(label => label.type === 'user')
-        .map(label => label.name)
-        .join(', ');
-    const hint = canCreate ? 'pass --create-labels to create it, or create it with labels create' : 'nothing to remove';
-    throw new UsageError(`Label '${names}' not found; ${hint}. User labels: ${available || 'none'}.`);
 }

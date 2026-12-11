@@ -11,6 +11,7 @@ import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import type { PlannedChange } from './labelRules.js';
 import { planThreadChange, RuleViolation } from './labelRules.js';
+import { resolveLabelId } from './utils/resolveLabelId.js';
 import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
 import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
@@ -105,8 +106,10 @@ export function defineGmailThreadLabelCommand(params: GmailCommandParams): Comma
             const plan = this.plan(set, current);
 
             // Every name resolves before anything is written: a typo creates no label.
-            const removeIds = plan.remove.map(name => labelId(labels, name));
-            const plainIds = plan.add.filter(name => !plan.setLabels.includes(name)).map(name => labelId(labels, name));
+            const removeIds = plan.remove.map(name => resolveLabelId({ labels, name, systemLabels: SYSTEM_LABELS }));
+            const plainIds = plan.add
+                .filter(name => !plan.setLabels.includes(name))
+                .map(name => resolveLabelId({ labels, name, systemLabels: SYSTEM_LABELS }));
             const setIds: string[] = [];
             for (const name of plan.setLabels) {
                 setIds.push((await ensureLabel({ client, labels, name })).id);
@@ -179,24 +182,4 @@ function parseSet(entries: string[]): Record<string, string | null> {
     }
 
     return set;
-}
-
-/** A label's id by name. System labels pass through; a user label must exist, so a typo spawns no label. */
-function labelId(labels: gmail_v1.Schema$Label[], name: string): string {
-    if (SYSTEM_LABELS.includes(name.toUpperCase())) {
-        return name.toUpperCase();
-    }
-
-    const label = labels.find(entry => entry.name?.toLowerCase() === name.toLowerCase());
-    if (label?.id) {
-        return label.id;
-    }
-
-    const available = labels
-        .filter(entry => entry.type === 'user')
-        .map(entry => entry.name)
-        .join(', ');
-    throw new UsageError(
-        `Label '${name}' not found; create it with labels create. User labels: ${available || 'none'}.`,
-    );
 }

@@ -5,27 +5,12 @@ import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
 import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
-import { immutable } from '@nzyme/utils/immutable.js';
 
 import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import type { FilterLabelIds } from './gmailFilters.js';
 import { assertFilterLabelChange, assertFiltersScope, formatFilter, resolveFilterLabels } from './gmailFilters.js';
 import { readLabelNames } from './readLabelNames.js';
-import { parseFileSize } from './utils/parseFileSize.js';
-
-/** Every criterion a filter is compared on to find an identical one. */
-const CRITERIA_KEYS = immutable([
-    'from',
-    'to',
-    'subject',
-    'query',
-    'negatedQuery',
-    'hasAttachment',
-    'excludeChats',
-    'size',
-    'sizeComparison',
-] as const);
 
 /**
  * Defines `<prefix> filters create`: creates a filter whose action only adds and removes labels. There
@@ -43,15 +28,14 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
             category: 'Gmail',
             description: 'Create a filter that adds and removes labels',
             details: `
-                Criteria: \`--from\`, \`--to\`, \`--subject\`, \`--query\` (Gmail search syntax),
-                \`--negated-query\` (mail matching it is skipped), \`--has-attachment\`,
-                \`--exclude-chats\`, \`--larger\` or \`--smaller\` (bytes, or with K or M). At least one
-                is needed; they are ANDed.
+                Criteria: \`--from\` (the sender) and \`--query\` (Gmail search syntax, which also
+                covers \`to:\`, \`subject:\`, \`has:attachment\`, \`larger:\` and \`-\` for negation). At
+                least one is needed; both are ANDed.
 
                 Action: \`--add\` and \`--remove\` take label names, matched case-insensitively; removing
-                INBOX archives, removing UNREAD marks as read. A user label to add must exist, or
-                \`--create-labels\` creates it. A filter may not forward mail, nor add or remove TRASH
-                or SPAM. Gmail applies a filter to new mail only.
+                INBOX archives, removing UNREAD marks as read. A user label must exist
+                (\`${commandLine(prefix, 'labels create')}\`). A filter may not forward mail, nor add or
+                remove TRASH or SPAM. Gmail applies a filter to new mail only.
             `,
             examples: [
                 [
@@ -59,26 +43,16 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
                     `$0 ${commandLine(prefix, 'filters create --from news@acme.com --add Newsletters --remove INBOX')}`,
                 ],
                 [
-                    'Label invoices, creating the label',
-                    `$0 ${commandLine(prefix, "filters create --subject invoice --has-attachment --add 'Finance/Invoices' --create-labels")}`,
+                    'Label invoices with an attachment',
+                    `$0 ${commandLine(prefix, "filters create --query 'subject:invoice has:attachment' --add 'Finance/Invoices'")}`,
                 ],
             ],
         });
 
         from = Option.String('--from', { description: 'The sender' });
-        to = Option.String('--to', { description: 'A recipient' });
-        subject = Option.String('--subject', { description: 'Words in the subject' });
         query = Option.String('--query', { description: 'A Gmail search the message must match' });
-        negatedQuery = Option.String('--negated-query', { description: 'A Gmail search the message must not match' });
-        hasAttachment = Option.Boolean('--has-attachment', false, { description: 'Only messages with an attachment' });
-        excludeChats = Option.Boolean('--exclude-chats', false, { description: 'Skip chat messages' });
-        larger = Option.String('--larger', { description: 'Only messages larger than this: bytes, or with K or M' });
-        smaller = Option.String('--smaller', { description: 'Only messages smaller than this: bytes, or with K or M' });
         add = Option.Array('--add', [], { description: 'A label to add; repeatable' });
         remove = Option.Array('--remove', [], { description: 'A label to remove; repeatable. INBOX archives' });
-        createLabels = Option.Boolean('--create-labels', false, {
-            description: 'Create a missing user label to add, instead of failing',
-        });
         account = Option.String('--account', { description: 'The account to act as; needed when several are usable' });
 
         override async run() {
@@ -97,7 +71,7 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
             const { gmail, call } = client;
 
             const labels = (await gmail.users.labels.list({ userId: 'me' }, call)).data.labels ?? [];
-            const action = await resolveFilterLabels({ client, labels, change, createLabels: this.createLabels });
+            const action = resolveFilterLabels(labels, change);
 
             const [existing, labelNames] = await Promise.all([
                 gmail.users.settings.filters.list({ userId: 'me' }, call),
@@ -127,42 +101,19 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
         }
 
         private criteria(): gmail_v1.Schema$FilterCriteria {
-            if (this.larger !== undefined && this.smaller !== undefined) {
-                throw new UsageError('Pass --larger or --smaller, not both.');
-            }
-
+            const from = this.from?.trim();
+            const query = this.query?.trim();
             const criteria: gmail_v1.Schema$FilterCriteria = {};
-            for (const [key, value] of [
-                ['from', this.from],
-                ['to', this.to],
-                ['subject', this.subject],
-                ['query', this.query],
-                ['negatedQuery', this.negatedQuery],
-            ] as const) {
-                if (value?.trim()) {
-                    criteria[key] = value.trim();
-                }
+            if (from) {
+                criteria.from = from;
             }
 
-            if (this.hasAttachment) {
-                criteria.hasAttachment = true;
+            if (query) {
+                criteria.query = query;
             }
 
-            if (this.excludeChats) {
-                criteria.excludeChats = true;
-            }
-
-            const size = this.larger ?? this.smaller;
-            if (size !== undefined) {
-                criteria.size = parseFileSize(size);
-                criteria.sizeComparison = this.larger === undefined ? 'smaller' : 'larger';
-            }
-
-            // Skipping chats narrows a filter but matches nothing on its own.
-            if (CRITERIA_KEYS.every(key => key === 'excludeChats' || criteria[key] === undefined)) {
-                throw new UsageError(
-                    'Pass a criterion: --from, --to, --subject, --query, --negated-query, --has-attachment, --larger or --smaller.',
-                );
+            if (!from && !query) {
+                throw new UsageError('Pass a criterion: --from or --query.');
             }
 
             return criteria;
@@ -170,7 +121,7 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
     };
 }
 
-/** Whether an existing filter has these criteria and these labels in its action, and no forward. */
+/** Whether an existing filter has exactly these criteria, no other, and these labels in its action, and no forward. */
 function isSameFilter(
     filter: gmail_v1.Schema$Filter,
     criteria: gmail_v1.Schema$FilterCriteria,
@@ -178,16 +129,18 @@ function isSameFilter(
 ) {
     const { criteria: theirCriteria = {}, action: theirAction = {} } = filter;
     return (
-        CRITERIA_KEYS.every(key => criterion(criteria[key]) === criterion(theirCriteria[key])) &&
+        sameCriteria(theirCriteria, criteria) &&
         !theirAction.forward &&
         sameIds(theirAction.addLabelIds, action.addLabelIds) &&
         sameIds(theirAction.removeLabelIds, action.removeLabelIds)
     );
 }
 
-/** A criterion as compared: unset, `null` and `false` all mean "not a condition". */
-function criterion(value: string | number | boolean | null | undefined) {
-    return value === null || value === false ? undefined : value;
+/** Whether the criteria set on an existing filter are exactly ours; unset, `null` and `false` all mean "not a condition". */
+function sameCriteria(theirs: gmail_v1.Schema$FilterCriteria, ours: gmail_v1.Schema$FilterCriteria) {
+    const oursSet = new Map(Object.entries(ours));
+    const theirsSet = Object.entries(theirs).filter(([, value]) => value != null && value !== false);
+    return theirsSet.length === oursSet.size && theirsSet.every(([key, value]) => oursSet.get(key) === value);
 }
 
 function sameIds(theirs: string[] | null | undefined, ours: string[]) {

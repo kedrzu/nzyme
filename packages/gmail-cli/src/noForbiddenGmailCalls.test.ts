@@ -5,21 +5,26 @@ import { expect, test } from 'bun:test';
 
 // The Gmail scopes allow sending and permanent deletion; only the code keeps the commands from them.
 // Trashing is allowed: the Trash keeps a message for 30 days, and nothing may empty it, which takes a
-// permanent delete. The settings scope of the filter commands would also reach forwarding and the
-// vacation auto-reply, which sends mail. Comments count too: a mention is either a call or an invitation
-// to write one.
+// permanent delete. The settings scope of the filter commands (gmail.settings.basic) also reaches the
+// vacation auto-reply, which sends mail, the send-as addresses and signatures (read, never written), and
+// the IMAP, POP and language settings. Forwarding settings need a scope the CLI never asks for, and a
+// filter that forwards is held by the create command. Comments count too: a mention is either a call or
+// an invitation to write one.
 const FORBIDDEN = [
     '.send(',
     'drafts.delete',
     'messages.delete',
     'batchDelete',
     'threads.delete',
-    'forwardingAddresses',
-    'updateAutoForwarding',
     'updateVacation',
+    'sendAs.update',
+    'sendAs.patch',
+    'updateImap',
+    'updatePop',
+    'updateLanguage',
 ];
 
-test('no Gmail source calls a method that sends mail or permanently deletes a message, thread or draft', async () => {
+test('no Gmail source calls a method that sends mail, permanently deletes a message, thread or draft, or writes a setting', async () => {
     const sources = await readSources();
 
     const found = sources.flatMap(({ file, text }) =>

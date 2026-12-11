@@ -7,7 +7,8 @@ import { expect, test } from 'bun:test';
 // Trashing is allowed: the Trash keeps a message for 30 days, and nothing may empty it, which takes a
 // permanent delete. The settings scope of the filter commands (gmail.settings.basic) also reaches the
 // vacation auto-reply, which sends mail, the send-as addresses and signatures (read, never written), and
-// the IMAP, POP and language settings. Forwarding settings need a scope the CLI never asks for, and a
+// the IMAP, POP and language settings, and the S/MIME and client-side encryption settings, whose
+// key pairs can be destroyed for good. Forwarding settings need a scope the CLI never asks for, and a
 // filter that forwards is held by the create command. Comments count too: a mention is either a call or
 // an invitation to write one.
 const FORBIDDEN = [
@@ -22,6 +23,8 @@ const FORBIDDEN = [
     'updateImap',
     'updatePop',
     'updateLanguage',
+    'smimeInfo',
+    '.cse.',
 ];
 
 test('no Gmail source calls a method that sends mail, permanently deletes a message, thread or draft, or writes a setting', async () => {

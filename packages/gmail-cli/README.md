@@ -195,7 +195,8 @@ not govern filters.
   and CHAT. Every check runs before Gmail is called. `filters.create` has one caller, held by a source
   scan, and the fake API fails on a forwarding or TRASH/SPAM filter and on any other settings write.
   The writes the settings scope (`gmail.settings.basic`) could reach — the vacation auto-reply, which
-  sends mail, the send-as addresses and signatures, and the IMAP, POP and language settings — are in the
+  sends mail, the send-as addresses and signatures, the IMAP, POP and language settings, and the S/MIME
+  and client-side encryption settings, whose key pairs can be destroyed for good — are in the
   forbidden calls the scan looks for. Forwarding settings need a scope the CLI never asks for; a
   forwarding filter is held by the create command, which has no forward option, and by the fake API.
 - An account the project's `auth.accounts` excludes is listed as `not allowed` and cannot be used.

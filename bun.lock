@@ -913,6 +913,26 @@
         "oxfmt": "0.82.0",
       },
     },
+    "packages/todoist-cli": {
+      "name": "@nzyme/todoist-cli",
+      "version": "0.20.0",
+      "dependencies": {
+        "@nzyme/cli-core": "workspace:*",
+        "@nzyme/fetch-utils": "workspace:*",
+        "@nzyme/ioc": "workspace:*",
+        "@nzyme/openapi-cli": "workspace:*",
+        "@nzyme/utils": "workspace:*",
+        "ufo": "^1.6.4",
+      },
+      "devDependencies": {
+        "@nzyme/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.5",
+        "@types/node": "^26.6.6",
+        "@typescript/native-preview": "^7.0.0-dev.20260707.2",
+        "clipanion": "^4.0.0-rc.4",
+        "oxfmt": "0.82.0",
+      },
+    },
     "packages/trace": {
       "name": "@nzyme/trace",
       "version": "0.20.0",
@@ -1993,6 +2013,8 @@
     "@nzyme/stealth-browser": ["@nzyme/stealth-browser@workspace:packages/stealth-browser"],
 
     "@nzyme/ticketmaster-cli": ["@nzyme/ticketmaster-cli@workspace:packages/ticketmaster-cli"],
+
+    "@nzyme/todoist-cli": ["@nzyme/todoist-cli@workspace:packages/todoist-cli"],
 
     "@nzyme/trace": ["@nzyme/trace@workspace:packages/trace"],
 

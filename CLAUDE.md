@@ -24,7 +24,8 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   `gmail-cli` (Gmail for agents: search, read, drafts, labels, opt-in label-only filters; never sends or permanently deletes), `gdrive-cli` (Google Drive
   for agents behind per-project permissions), `fireflies-cli` (Fireflies meetings for agents: list, write one to a
   Markdown file, delete), `ticketmaster-cli` (the Ticketmaster Discovery API: a typed client and
-  commands to find events, attractions and venues), `lastfm-cli` (a typed read-only Last.fm client and music-discovery
+  commands to find events, attractions and venues), `todoist-cli` (Todoist for agents: list, add, edit, reschedule, move,
+  close and comment on tasks; never deletes), `lastfm-cli` (a typed read-only Last.fm client and music-discovery
   commands), `spotify-cli` (Spotify for agents: taste profile, search, playlists and the queue; never removes
   anything)
 - **Private, never published:** `github-cli`, `linear`, `sentry-cli`

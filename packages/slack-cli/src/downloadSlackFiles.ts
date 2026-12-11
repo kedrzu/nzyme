@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import type { WebClient } from '@slack/web-api';
 
-import { safeFileName } from '@nzyme/node-utils/safeFileName.js';
+import { uniqueSafeFileName } from '@nzyme/node-utils/uniqueSafeFileName.js';
 import { parseSlackPermalink } from '@nzyme/slack/utils/parseSlackPermalink.js';
 import { assert } from '@nzyme/utils/assert.js';
 import { withTimeout } from '@nzyme/utils/withTimeout.js';
@@ -88,7 +88,15 @@ export async function downloadSlackFiles(params: DownloadSlackFilesParams): Prom
 
     const saved: SavedSlackFile[] = [];
     for (const file of hosted) {
-        const dest = path.join(dir, savedFileName(file, hosted));
+        const name = uniqueSafeFileName({
+            name: file.name,
+            fallback: file.id,
+            others: hosted
+                .filter(other => other.id !== file.id)
+                .map(other => ({ name: other.name, fallback: other.id })),
+            suffix: file.id,
+        });
+        const dest = path.join(dir, name);
         assert(path.dirname(dest) === dir, 'safeFileName produced a name that leaves the download directory');
 
         const content = await fetchFileContent({ ...params, file });
@@ -204,17 +212,4 @@ function assertDownloadUrl(file: SlackHostedFileRecord): string {
 
 function isHtmlFile(file: SlackHostedFileRecord): boolean {
     return /\.html?$/i.test(file.name) || file.type?.toLowerCase() === 'html';
-}
-
-/** The on-disk name, unique among the files saved together. */
-function savedFileName(file: SlackHostedFileRecord, all: SlackHostedFileRecord[]): string {
-    const name = safeFileName(file.name, file.id);
-    const clash = all.some(other => other.id !== file.id && safeFileName(other.name, other.id) === name);
-    if (!clash) {
-        return name;
-    }
-
-    const dot = name.lastIndexOf('.');
-    const suffix = `-${file.id}`;
-    return dot > 0 ? name.slice(0, dot) + suffix + name.slice(dot) : name + suffix;
 }

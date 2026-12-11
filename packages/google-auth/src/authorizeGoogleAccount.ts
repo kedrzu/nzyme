@@ -21,6 +21,8 @@ export interface GoogleAuthorizedAccount {
     email: string;
     /** Authorised as the account, with a fresh access token. */
     client: OAuth2Client;
+    /** The scopes the account granted at sign-in, so a command can ask for a newer one by name. */
+    scopes: string[];
 }
 
 /**
@@ -30,7 +32,7 @@ export interface GoogleAuthorizedAccount {
 export async function authorizeGoogleAccount(params: AuthorizeGoogleAccountParams): Promise<GoogleAuthorizedAccount> {
     const { auth, signInCommand } = params;
     const tokens = parseGoogleTokens(await auth.readTokens(), auth.secretName);
-    const { email, refreshToken } = resolveGoogleAccount({
+    const { email, refreshToken, scopes } = resolveGoogleAccount({
         tokens,
         allowed: auth.allowed,
         account: params.account,
@@ -45,5 +47,5 @@ export async function authorizeGoogleAccount(params: AuthorizeGoogleAccountParam
         signInCommand,
     });
 
-    return { email, client };
+    return { email, client, scopes };
 }

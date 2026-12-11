@@ -50,6 +50,7 @@ export function defineGmailCli(options: GmailCliOptions): CommandClass[] {
         auth: { store, tokens: GMAIL_TOKENS, client, accounts: config?.accounts },
         labels: config?.labels,
         reply: config?.reply,
+        filters: config?.filters,
     });
 
     function requireConfig() {

@@ -3,6 +3,7 @@ import type { gmail_v1 } from '@googleapis/gmail';
 import { assert } from '@nzyme/utils/assert.js';
 
 import type { GmailClient } from './createGmailClient.js';
+import { findLabel } from './utils/findLabel.js';
 
 /** A user label found or created by {@link ensureLabel}. */
 export interface EnsuredLabel {
@@ -26,7 +27,7 @@ export interface EnsureLabelParams {
 export async function ensureLabel(params: EnsureLabelParams): Promise<EnsuredLabel> {
     const { client, labels, name } = params;
     const { gmail, call } = client;
-    const existing = labels.find(label => label.name?.toLowerCase() === name.toLowerCase());
+    const existing = findLabel(labels, name);
     if (existing?.id) {
         return { id: existing.id, name: existing.name ?? name, created: false };
     }

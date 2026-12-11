@@ -32,6 +32,8 @@ export interface GmailCliConfig {
     labels?: GmailLabelRules;
     /** How the attribution line of a reply quote is written. */
     reply?: QuoteAttributionOptions;
+    /** Enables the filter commands and their scope, as the `filters` option of `defineGmailCommands`. */
+    filters?: boolean;
 }
 
 /** Arguments of {@link findGmailCliConfig}. */
@@ -139,7 +141,7 @@ function parseConfig(json: unknown, file: string): GmailCliConfig {
     };
 
     const root = object(json, 'the config');
-    noUnknown(root, ['clientId', 'clientSecret', 'accounts', 'labels', 'reply'], '');
+    noUnknown(root, ['clientId', 'clientSecret', 'accounts', 'labels', 'reply', 'filters'], '');
     const config: GmailCliConfig = {
         clientId: nonEmpty(root.clientId, 'clientId'),
         clientSecret: nonEmpty(root.clientSecret, 'clientSecret'),
@@ -191,6 +193,9 @@ function parseConfig(json: unknown, file: string): GmailCliConfig {
             reply.timeZone = string(r.timeZone, 'reply.timeZone');
         }
         config.reply = reply;
+    }
+    if (root.filters !== undefined) {
+        config.filters = typeof root.filters === 'boolean' ? root.filters : fail('filters', 'must be a boolean');
     }
     return config;
 }

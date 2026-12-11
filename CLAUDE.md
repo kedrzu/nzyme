@@ -21,7 +21,7 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   `discord-cli` (the Discord REST API through `openapi-cli`, as a bot), `outline` (an Outline API client and a two-way sync of a
   workspace with a local Markdown folder, run from Claude Code hooks), `stealth-browser` (a stealth Chrome over CDP
   for AI agents: launch, proxy, CLI), `google-auth` (Google OAuth sign-in with refresh tokens in a `secrets` store),
-  `gmail-cli` (Gmail for agents: search, read, drafts, labels; never sends or permanently deletes), `gdrive-cli` (Google Drive
+  `gmail-cli` (Gmail for agents: search, read, drafts, labels, opt-in label-only filters; never sends or permanently deletes), `gdrive-cli` (Google Drive
   for agents behind per-project permissions), `fireflies-cli` (Fireflies meetings for agents: list, write one to a
   Markdown file, delete), `ticketmaster-cli` (the Ticketmaster Discovery API: a typed client and
   commands to find events, attractions and venues), `lastfm-cli` (a typed read-only Last.fm client and music-discovery

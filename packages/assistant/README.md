@@ -38,7 +38,7 @@ await execute({
             database: MY_LEDGER,
             // Synced in this order: a long first import best last.
             sources: [
-                defineWhatsAppLedgerSource({ reader: '/path/to/wa.py', chats: 'all' }),
+                defineWhatsAppLedgerSource({ script: '/path/to/wa.py', chats: 'all' }),
                 // The sign-in the project's `gmail` commands use (`defineGoogleAuth` from `@nzyme/google-auth`).
                 defineGmailLedgerSource({ name: 'gmail-personal', auth: MY_GMAIL_AUTH }),
             ],
@@ -50,6 +50,11 @@ await execute({
 Options: `database` (any `Injectable<string>`: the file's path, created with its folder on first use),
 `sources`, `prefix` (default `ledger`). Defining throws when two sources share a name, or one is named
 `agent` (what `note` records).
+
+Each command binds `database` to `LedgerDatabasePath` in its own container, and the sources depend on
+`LedgerDatabase`, the ledger opened at that path. A source is a service resolved only by the `sync` that
+reads it, inside that source's own line: `status`, `list` and `--help` never touch a sign-in, `sync slack`
+never touches Gmail's, and a key that cannot be resolved fails its source alone.
 
 The file is opened per command run and every migration it has not had is applied then, so a schema change
 reaches every user with no step of theirs. The migrations ship in the package (`migrations/ledger/`).
@@ -71,31 +76,42 @@ reaches every user with no step of theirs. The migrations ship in the package (`
 
 - **Gmail** — `defineGmailLedgerSource({ auth, account?, name?, handledLabel?, link? })`: every message
   that reached the person, its thread the place, goes on from Gmail's `historyId`. `handledLabel` takes
-  mail with that label in as `handled` at the first sync (work done before the ledger). `api` replaces
-  `auth` with a fake.
-- **WhatsApp** — `defineWhatsAppLedgerSource({ reader, chats, name? })`, read from the macOS desktop app
-  through the `whatsapp` skill's `wa.py`: `chats: 'all'` reads every chat, or a function returns the
-  only chats read (`{ groups, people }`). `reader` may be a function in place of the script.
+  mail with that label in as `handled` at the first sync (work done before the ledger). It reads through
+  `CreateGmailSyncApiCommand`.
+- **WhatsApp** — `defineWhatsAppLedgerSource({ script, chats, name? })`, read from the macOS desktop app
+  through the `whatsapp` skill's `wa.py` (`script`), by `ReadWhatsAppCommand`: `chats: 'all'` reads every
+  chat, or a function returns the only chats read (`{ groups, people }`).
+
+Tests and evals replace what a source reads through in the root container, before running the commands:
+
+```ts
+const container = createContainer();
+container.set(CreateGmailSyncApiCommand, () => Promise.resolve(fakeMailbox));
+container.set(ReadWhatsAppCommand, ({ chat, since }) => Promise.resolve(fakePhone(chat, since)));
+await execute({ name: 'my-cli', container, commands: defineLedgerCommands({ database, sources }) });
+```
 
 ## Add a source
 
-A source is an object: a `name` (stored on its items and its cursors), a `sync` that stores what is new
-and reports it, and `countedWhole` when `status` should count it in one row (its places are too many to
-list). Store with the functions under `@nzyme/assistant/ledger/store/`. A cursor goes in `sync_state`,
-written only after everything it covers is stored; what cannot be read any more is a gap:
+`defineLedgerSource` defines one: a service scoped to the command, with a `name` (stored on its items and
+cursors), `countedWhole` when `status` should count it in one row (its places are too many to list), its
+`deps` and a `setup` returning `sync(now)`. Store with the functions under
+`@nzyme/assistant/ledger/store/`. A cursor goes in `sync_state`, written only after everything it covers is
+stored; what cannot be read any more is a gap:
 
 ```ts
-import type { LedgerSource } from '@nzyme/assistant/ledger/LedgerSource.js';
+import { LedgerDatabase } from '@nzyme/assistant/ledger/LedgerDatabase.js';
+import { defineLedgerSource } from '@nzyme/assistant/ledger/LedgerSource.js';
 import { insertLedgerItems } from '@nzyme/assistant/ledger/store/insertLedgerItems.js';
 import { readSyncState } from '@nzyme/assistant/ledger/store/readSyncState.js';
 import { writeSyncState } from '@nzyme/assistant/ledger/store/writeSyncState.js';
 
-export function defineTasksLedgerSource(options: { token: Injectable<string> }): LedgerSource {
-    return {
-        name: 'tasks',
-        async sync({ db, now, container }) {
-            const cursor = readSyncState(db, 'tasks', 'cursor');
-            const feed = await readActivity(container.resolve(options.token), cursor);
+export const TasksLedgerSource = defineLedgerSource({
+    name: 'tasks',
+    deps: { db: LedgerDatabase, token: TASKS_TOKEN, readActivity: ReadTasksActivityCommand },
+    setup: ({ db, token, readActivity }) => ({
+        async sync(now) {
+            const feed = await readActivity({ token, cursor: readSyncState(db, 'tasks', 'cursor') });
             const added = insertLedgerItems(db, feed.events.map(event => toItem(event, now)));
             writeSyncState(db, 'tasks', 'cursor', feed.cursor, now);
             return {
@@ -104,9 +120,9 @@ export function defineTasksLedgerSource(options: { token: Injectable<string> }):
                 gaps: feed.expired ? ['activity older than 7 days is no longer kept'] : [],
             };
         },
-    };
-}
+    }),
+});
 ```
 
-A thrown error is the source's `FAILED` line (its message's first line), so throw one that says what to
-do ("sign in again with …").
+A thrown error, or a dependency that cannot be resolved (`TASKS_TOKEN` not set), is the source's `FAILED`
+line (its message's first line), so throw one that says what to do ("sign in again with …").

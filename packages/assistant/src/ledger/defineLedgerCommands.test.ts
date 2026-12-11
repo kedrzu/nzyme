@@ -9,6 +9,7 @@ import { defineEnvVariable } from '@nzyme/ioc/defineEnvVariable.js';
 import { defineLedgerCommands } from './defineLedgerCommands.js';
 import type { NewLedgerItem } from './ledgerSchema.js';
 import type { LedgerSource } from './LedgerSource.js';
+import { defineLedgerSource } from './LedgerSource.js';
 import { openLedgerDatabase } from './openLedgerDatabase.js';
 import { insertLedgerItems } from './store/insertLedgerItems.js';
 
@@ -308,7 +309,7 @@ test('a source defined outside the package syncs with its own lines, gap and cur
     ]);
 });
 
-test('a failing source is reported in its line while the others still sync', async () => {
+test('a source that fails, or cannot resolve its key, is reported in its line while the others still sync', async () => {
     const result = await ledger('sync');
 
     expect(result.exitCode).toBe(0);
@@ -319,7 +320,7 @@ test('a failing source is reported in its line while the others still sync', asy
         'gmail: 0 new items of 0 messages read (the whole mailbox listed)',
         'tasks: 1 new items from cursor 0',
         'tasks: NOT SYNCED: activity before the last 7 days is no longer kept',
-        'broken: FAILED: The key is missing',
+        'broken: FAILED: Environment variable LEDGER_TEST_MISSING_KEY is not set. Caller: broken',
     ]);
 });
 
@@ -339,7 +340,8 @@ test('a source that is not configured is refused, by sync and by the filters', a
 
 test('two sources of one name, or one named agent, are refused when the commands are defined', () => {
     const database = defineEnvVariable('LEDGER_UNUSED');
-    const source = (name: string): LedgerSource => ({ name, sync: () => Promise.resolve({ lines: [] }) });
+    const source = (name: string): LedgerSource =>
+        defineLedgerSource({ name, deps: {}, setup: () => ({ sync: () => Promise.resolve({ lines: [] }) }) });
 
     expect(() => defineLedgerCommands({ database, sources: [source('gmail'), source('gmail')] })).toThrow(
         'Two ledger sources are named "gmail"',

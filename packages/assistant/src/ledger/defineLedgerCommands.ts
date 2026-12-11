@@ -8,9 +8,10 @@ import type { Injectable } from '@nzyme/ioc/Injectable.js';
 import { sumOver } from '@nzyme/utils/array/sumOver.js';
 import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
-import { defineLedgerDatabase } from './defineLedgerDatabase.js';
 import type { LedgerItem } from './ledgerSchema.js';
 import { LEDGER_OUTCOMES } from './ledgerSchema.js';
+import { LedgerBinaryName } from './LedgerBinaryName.js';
+import { LedgerDatabase, LedgerDatabasePath } from './LedgerDatabase.js';
 import type { LedgerSource } from './LedgerSource.js';
 import { countLedgerStatus } from './store/countLedgerStatus.js';
 import { findMissingItemIds } from './store/findMissingItemIds.js';
@@ -27,9 +28,15 @@ import { unlinkLedgerItems } from './store/unlinkLedgerItems.js';
 
 /** Options of {@link defineLedgerCommands}. */
 export interface LedgerCommandsOptions {
-    /** The ledger file's path: one per person, shared by all their checkouts; tests point it at a temp file. */
+    /**
+     * The ledger file's path: one per person, shared by all their checkouts; tests point it at a temp file. Bound to
+     * {@link LedgerDatabasePath} in every command's container.
+     */
     database: Injectable<string>;
-    /** What `sync` reads, in the order it reads them (a long first import best last). Names must be unique. */
+    /**
+     * What `sync` reads, in the order it reads them (a long first import best last). Names must be unique. A source is
+     * resolved only by the `sync` that reads it.
+     */
     sources: readonly LedgerSource[];
     /** The commands' first word; `ledger` by default. */
     prefix?: string;
@@ -62,13 +69,18 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
     /** What `--source` filters take: the sources, and what the agent recorded itself. */
     const filterSources = [...sourceNames, AGENT_SOURCE];
     const countedWhole = sources.filter(source => source.countedWhole).map(source => source.name);
-    const LedgerDatabase = defineLedgerDatabase(options.database);
     const syncExamples: [string, string][] = [['Sync every source', `${PREFIX} sync`]];
     if (sourceNames[0]) {
         syncExamples.push(['Sync one source', `${PREFIX} sync ${sourceNames[0]}`]);
     }
 
     abstract class LedgerCommand extends Command {
+        protected override async setup() {
+            await super.setup();
+            this.container.set(LedgerDatabasePath, options.database);
+            this.container.set(LedgerBinaryName, this.cli.binaryName);
+        }
+
         protected get db() {
             return this.container.resolve(LedgerDatabase);
         }
@@ -127,12 +139,8 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             let failed = 0;
             for (const source of selected) {
                 try {
-                    const report = await source.sync({
-                        db: this.db,
-                        now: new Date(),
-                        container: this.container,
-                        binaryName: this.cli.binaryName,
-                    });
+                    // Resolved here, inside the source's own failure line: a sign-in or key it cannot resolve fails it alone.
+                    const report = await this.container.resolve(source).sync(new Date());
                     for (const line of report.lines) {
                         this.context.stdout.write(`${source.name}: ${line}\n`);
                     }

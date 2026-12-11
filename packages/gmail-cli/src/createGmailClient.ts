@@ -22,6 +22,10 @@ export interface GmailClient {
     gmail: gmail_v1.Gmail;
     /** Pass to every call: `gmail.users.labels.list({ userId: 'me' }, call)`. */
     call: GmailCallOptions;
+    /** The scopes the account granted at sign-in. */
+    scopes: string[];
+    /** The command signing the account in, for an error that asks for a new sign-in. */
+    signInCommand: string;
 }
 
 /** Params of {@link createGmailClient}. */
@@ -46,12 +50,19 @@ export async function createGmailClient({
     binaryName,
     account,
 }: CreateGmailClientParams): Promise<GmailClient> {
-    const { email, client } = await authorizeGoogleAccount({
+    const signInCommand = commandLine(binaryName, params.prefix, 'auth');
+    const { email, client, scopes } = await authorizeGoogleAccount({
         auth,
         service: params.service,
         account,
-        signInCommand: commandLine(binaryName, params.prefix, 'auth'),
+        signInCommand,
     });
 
-    return { email, gmail: gmail({ version: 'v1', auth: client }), call: { rootUrl: auth.endpoints.apiRootUrl } };
+    return {
+        email,
+        gmail: gmail({ version: 'v1', auth: client }),
+        call: { rootUrl: auth.endpoints.apiRootUrl },
+        scopes,
+        signInCommand,
+    };
 }

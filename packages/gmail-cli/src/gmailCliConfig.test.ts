@@ -99,6 +99,7 @@ test('load: a valid file yields the config and its path', async () => {
             views: { todo: 'label:AI-Todo' },
         },
         reply: { locale: 'pl', timeZone: 'Europe/Warsaw' },
+        filters: true,
     };
     const file = await write('ok.json', config);
     expect(await loadGmailCliConfig({ cwd: nested, env: { GMAIL_CLI_CONFIG: file } })).toEqual({
@@ -119,6 +120,7 @@ test('read: wrong types name the field and the expected type, not the value', as
     expect(await readError({ ...valid, accounts: [SECRET, 5] })).toContain('accounts[1] must be a string');
     expect(await readError({ ...valid, reply: { locale: 5 } })).toContain('reply.locale must be a string');
     expect(await readError({ ...valid, labels: { groups: { s: SECRET } } })).toContain('labels.groups.s');
+    expect(await readError({ ...valid, filters: 'yes' })).toContain('filters must be a boolean');
 });
 
 test('read: unknown keys are rejected at every level', async () => {

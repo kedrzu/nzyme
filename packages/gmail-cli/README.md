@@ -1,7 +1,7 @@
 # @nzyme/gmail-cli
 
-Gmail commands for agents: search and read threads as Markdown, Markdown drafts with attachments, and
-label rules. An agent calls a CLI command, so no tool schema sits in its context in every session. No
+Gmail commands for agents: search and read threads as Markdown, Markdown drafts with attachments,
+label rules, and opt-in filters that only add and remove labels. An agent calls a CLI command, so no tool schema sits in its context in every session. No
 command sends mail or permanently deletes anything; moving to the Trash and marking as spam are allowed,
 because both are recoverable.
 
@@ -49,6 +49,7 @@ project chooses its client, accounts and labels.
 |`accounts`|Optional, as the [`auth.accounts` option](../google-auth#options): every signed-in account when unset|
 |`labels`|Optional [label rules](#label-rules)|
 |`reply`|Optional, as the [`reply` option](#options)|
+|`filters`|Optional, as the [`filters` option](#options)|
 
 An unknown key is an error, so a misspelt rule is not silently dropped. `--help` and `--version` work without
 the file; every other command fails naming the directories searched or the problem in the file.
@@ -119,6 +120,7 @@ await execute({
 |`prefix`|`gmail`|The command path prefix, space-separated|
 |`labels`|none|Label rules and views, below. Without them labels are free-form|
 |`reply`|system|`locale` and `timeZone` of the attribution line of a reply quote (`On Mon, Sep 28, 2026 … wrote:`); `pl` gets the Polish template, any other locale the English one|
+|`filters`|`false`|Registers the [filter commands](#filters) and makes `gmail auth` also ask for the `gmail.settings.basic` scope they need|
 
 ### Label rules
 
@@ -156,6 +158,24 @@ several accounts are usable. `gmail auth` and `gmail accounts` are the shared co
 |`gmail draft list`|List drafts; `--query`, `--thread`, `--limit`|
 |`gmail draft get <id>`|Read a draft as Markdown|
 |`gmail draft discard <id>`|Move a draft to the Trash|
+|`gmail filters list`|List the filters, labels by name; only with [`filters`](#filters)|
+|`gmail filters create`|Create a filter that adds and removes labels; only with [`filters`](#filters)|
+|`gmail filters delete <id>`|Delete a filter; only with [`filters`](#filters)|
+
+### Filters
+
+Off unless the project passes `filters: true` (`"filters": true` in `.gmail-cli.json`). Without it the
+commands are not registered and sign-in asks only for `gmail.modify`, so existing accounts keep their
+tokens. With it, `gmail auth` also asks for `gmail.settings.basic`. An account signed in before keeps
+working for every other command; the filter commands refuse it and name the `gmail auth --login-hint <email>` command that signs it in again.
+
+`filters create` takes criteria, ANDed, at least one: `--from`, `--to`, `--subject`, `--query`,
+`--negated-query`, `--has-attachment`, `--exclude-chats` (not enough on its own), `--larger` or
+`--smaller` (bytes, or `200K`, `5M`). The action is `--add` and `--remove` label names, as in
+`thread label`: `--remove INBOX` archives, `--remove UNREAD` marks as read. A user label to add must
+exist unless `--create-labels` is passed; a label to remove must always exist. An identical filter is
+reported as existing, not created again. Gmail applies a filter to new mail only, and the label rules do
+not govern filters.
 
 ## Safety limits
 
@@ -171,4 +191,10 @@ several accounts are usable. `gmail auth` and `gmail accounts` are the shared co
   could pipe to `--body-file -`. What the CLI does guard is the name Gmail chooses: `attachment save`
   writes under the attachments directory with the file name sanitised, so a name like `../../x` cannot
   escape it.
+- A filter only adds and removes labels: there is no forward option, and adding or removing TRASH or
+  SPAM is refused (so no filter bins mail, marks it as spam or keeps it out of Spam), as are SENT, DRAFT
+  and CHAT. Every check runs before Gmail is called. `filters.create` has one caller, held by a source
+  scan, and the fake API fails on a forwarding or TRASH/SPAM filter and on any other settings write.
+  Forwarding and the vacation auto-reply, which the settings scope could reach, are in the forbidden
+  calls the scan looks for.
 - An account the project's `auth.accounts` excludes is listed as `not allowed` and cannot be used.

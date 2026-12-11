@@ -9,6 +9,9 @@ import { defineGmailDraftDiscardCommand } from './defineGmailDraftDiscardCommand
 import { defineGmailDraftGetCommand } from './defineGmailDraftGetCommand.js';
 import { defineGmailDraftListCommand } from './defineGmailDraftListCommand.js';
 import { defineGmailDraftUpdateCommand } from './defineGmailDraftUpdateCommand.js';
+import { defineGmailFiltersCreateCommand } from './defineGmailFiltersCreateCommand.js';
+import { defineGmailFiltersDeleteCommand } from './defineGmailFiltersDeleteCommand.js';
+import { defineGmailFiltersListCommand } from './defineGmailFiltersListCommand.js';
 import { defineGmailLabelsCleanupCommand } from './defineGmailLabelsCleanupCommand.js';
 import { defineGmailLabelsCreateCommand } from './defineGmailLabelsCreateCommand.js';
 import { defineGmailLabelsListCommand } from './defineGmailLabelsListCommand.js';
@@ -17,7 +20,7 @@ import { defineGmailSearchCommand } from './defineGmailSearchCommand.js';
 import { defineGmailThreadCommand } from './defineGmailThreadCommand.js';
 import { defineGmailThreadLabelCommand } from './defineGmailThreadLabelCommand.js';
 import type { GmailCommandParams, GmailCommandsOptions } from './GmailCommandsOptions.js';
-import { gmailService } from './gmailService.js';
+import { gmailFiltersService, gmailService } from './gmailService.js';
 import { assertLabelRules } from './labelRules.js';
 
 /**
@@ -25,13 +28,14 @@ import { assertLabelRules } from './labelRules.js';
  * under the label rules, labels, saving attachments, and Markdown drafts. None can send mail or
  * permanently delete a message, thread or draft, so none can empty the Trash. Moving a thread to the
  * Trash or Spam (`thread label --add TRASH`/`SPAM`) and discarding a draft are allowed: both are
- * recoverable. Only labels no message carries are deleted.
+ * recoverable. Only labels no message carries are deleted. With `filters: true` it also defines the
+ * filter commands, whose filters only add and remove labels, and sign-in asks for their scope.
  * Export them from a plugin module or spread them into a product CLI's `execute({ commands })`. Throws
  * when the label rules are malformed.
  * @__NO_SIDE_EFFECTS__
  */
 export function defineGmailCommands(options: GmailCommandsOptions): CommandClass[] {
-    const { prefix = 'gmail', auth, labels, reply } = options;
+    const { prefix = 'gmail', auth, labels, reply, filters = false } = options;
 
     if (labels) {
         assertLabelRules(labels);
@@ -39,12 +43,12 @@ export function defineGmailCommands(options: GmailCommandsOptions): CommandClass
 
     const params: GmailCommandParams = {
         prefix,
-        service: gmailService,
+        service: filters ? gmailFiltersService : gmailService,
         auth: defineGoogleAuth(auth),
         labels,
         reply,
     };
-    return [
+    const commands = [
         defineGoogleAuthCommand(params),
         defineGoogleAccountsCommand(params),
         defineGmailSearchCommand(params),
@@ -61,4 +65,13 @@ export function defineGmailCommands(options: GmailCommandsOptions): CommandClass
         defineGmailDraftGetCommand(params),
         defineGmailDraftDiscardCommand(params),
     ];
+    if (filters) {
+        commands.push(
+            defineGmailFiltersListCommand(params),
+            defineGmailFiltersCreateCommand(params),
+            defineGmailFiltersDeleteCommand(params),
+        );
+    }
+
+    return commands;
 }

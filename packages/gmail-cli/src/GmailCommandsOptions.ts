@@ -17,6 +17,12 @@ export interface GmailCommandsOptions {
     labels?: GmailLabelRules;
     /** How the attribution line of a reply quote is written. */
     reply?: QuoteAttributionOptions;
+    /**
+     * Registers the `filters list`, `filters create` and `filters delete` commands, and makes sign-in
+     * also request the `gmail.settings.basic` scope they need. Off by default: the project keeps exactly
+     * the `gmail.modify` scope, and its accounts need no new sign-in.
+     */
+    filters?: boolean;
 }
 
 /** What every Gmail command is defined with: the Google sign-in params plus the Gmail options. */

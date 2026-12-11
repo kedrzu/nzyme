@@ -52,6 +52,10 @@ export interface FakeGmailOptions {
     drafts?: FakeGmailDraft[];
     /** The send-as addresses, with their signatures. */
     sendAs?: gmail_v1.Schema$SendAs[];
+    /** The account's filters. */
+    filters?: gmail_v1.Schema$Filter[];
+    /** The scopes a sign-in grants; the Gmail commands' own by default. */
+    scopes?: readonly string[];
 }
 
 /**
@@ -79,7 +83,8 @@ const UPLOAD_PREFIX = `/upload${USER_PREFIX}`;
  * Starts the fake. `requests` records every Gmail API call, `uploads` every draft upload, `grants`
  * every token request, and `violations` every call no Gmail command may make: sending, permanently
  * deleting a message, thread or draft (which is also how the Trash would be emptied), or deleting a
- * label that still has messages. Trashing and marking as spam are allowed: both are recoverable.
+ * label that still has messages, a filter that forwards or adds or removes TRASH or SPAM, and any other
+ * settings write. Trashing and marking as spam are allowed: both are recoverable.
  */
 export function startFakeGmail(options: FakeGmailOptions) {
     const requests: FakeGmailRequest[] = [];
@@ -88,10 +93,11 @@ export function startFakeGmail(options: FakeGmailOptions) {
     const messages = options.messages ?? [];
     const drafts = [...(options.drafts ?? [])];
     const labels = [...(options.labels ?? [])];
+    const filters = [...(options.filters ?? [])];
     let created = 0;
-    const google = startFakeGoogle({ email: options.email, scopes: gmailService.scopes, api: answer });
+    const google = startFakeGoogle({ email: options.email, scopes: options.scopes ?? gmailService.scopes, api: answer });
 
-    return { endpoints: google.endpoints, grants: google.grants, requests, uploads, violations, stop: google.stop };
+    return { endpoints: google.endpoints, grants: google.grants, requests, uploads, violations, filters, stop: google.stop };
 
     async function answer(request: Request) {
         const url = new URL(request.url);
@@ -108,7 +114,7 @@ export function startFakeGmail(options: FakeGmailOptions) {
             uploads.push(uploaded);
         }
 
-        const violation = forbiddenCall(request.method, path);
+        const violation = forbiddenCall(request.method, path, body);
         if (violation) {
             violations.push(violation);
             return Response.json({ error: { code: 403, message: violation } }, { status: 403 });
@@ -141,13 +147,28 @@ export function startFakeGmail(options: FakeGmailOptions) {
             case 'GET drafts':
                 return answerDrafts(segments[1]);
             case 'GET settings':
-                return Response.json({ sendAs: options.sendAs ?? [] });
+                return segments[1] === 'filters'
+                    ? answerFilters(request.method, segments[2], body)
+                    : Response.json({ sendAs: options.sendAs ?? [] });
+            case 'POST settings':
+            case 'DELETE settings':
+                return answerFilters(request.method, segments[2], body);
             default:
                 return notFound();
         }
     }
 
-    function forbiddenCall(method: string, path: string) {
+    function forbiddenCall(method: string, path: string, body: unknown) {
+        if (method !== 'GET' && path.startsWith('/settings/') && !path.startsWith('/settings/filters')) {
+            return `${method} ${path}`;
+        }
+
+        const action = method === 'POST' && path === '/settings/filters' ? (body as gmail_v1.Schema$Filter).action : undefined;
+        const labelIds = [...(action?.addLabelIds ?? []), ...(action?.removeLabelIds ?? [])];
+        if (action?.forward || labelIds.some(id => id === 'TRASH' || id === 'SPAM')) {
+            return `filter with the action ${JSON.stringify(action)}`;
+        }
+
         const label = method === 'DELETE' ? /^\/labels\/([^/]+)$/.exec(path)?.[1] : undefined;
         if (label !== undefined && labels.find(entry => entry.id === label)?.messagesTotal !== 0) {
             return `delete of label ${label}, which has messages`;
@@ -197,6 +218,32 @@ export function startFakeGmail(options: FakeGmailOptions) {
         }
 
         return Response.json(label);
+    }
+
+    function answerFilters(method: string, id: string | undefined, body: unknown) {
+        if (method === 'POST') {
+            const filter = { ...(body as gmail_v1.Schema$Filter), id: `filter-new-${filters.length}` };
+            filters.push(filter);
+            return Response.json(filter);
+        }
+
+        if (!id) {
+            // Like Gmail, an account with no filters gets an empty object.
+            return Response.json(filters.length > 0 ? { filter: filters } : {});
+        }
+
+        const index = filters.findIndex(filter => filter.id === id);
+        const filter = filters[index];
+        if (!filter) {
+            return notFound();
+        }
+
+        if (method === 'DELETE') {
+            filters.splice(index, 1);
+            return new Response(null, { status: 204 });
+        }
+
+        return Response.json(filter);
     }
 
     function answerThread(id: string | undefined) {

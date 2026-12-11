@@ -5,8 +5,19 @@ import { expect, test } from 'bun:test';
 
 // The Gmail scopes allow sending and permanent deletion; only the code keeps the commands from them.
 // Trashing is allowed: the Trash keeps a message for 30 days, and nothing may empty it, which takes a
-// permanent delete. Comments count too: a mention is either a call or an invitation to write one.
-const FORBIDDEN = ['.send(', 'drafts.delete', 'messages.delete', 'batchDelete', 'threads.delete'];
+// permanent delete. The settings scope of the filter commands would also reach forwarding and the
+// vacation auto-reply, which sends mail. Comments count too: a mention is either a call or an invitation
+// to write one.
+const FORBIDDEN = [
+    '.send(',
+    'drafts.delete',
+    'messages.delete',
+    'batchDelete',
+    'threads.delete',
+    'forwardingAddresses',
+    'updateAutoForwarding',
+    'updateVacation',
+];
 
 test('no Gmail source calls a method that sends mail or permanently deletes a message, thread or draft', async () => {
     const sources = await readSources();
@@ -25,6 +36,14 @@ test('labels.delete is called only from the command that guards it', async () =>
 
     const callers = sources.filter(({ text }) => text.includes('labels.delete')).map(({ file }) => file);
     expect(callers).toEqual(['defineGmailLabelsCleanupCommand.ts']);
+});
+
+// The command that refuses a forward and TRASH or SPAM in the action.
+test('filters.create is called only from the command that guards it', async () => {
+    const sources = await readSources();
+
+    const callers = sources.filter(({ text }) => text.includes('filters.create')).map(({ file }) => file);
+    expect(callers).toEqual(['defineGmailFiltersCreateCommand.ts']);
 });
 
 /** Every `.ts` file of the package but tests and their fixtures (which name the endpoints to catch them), relative to `src`. */

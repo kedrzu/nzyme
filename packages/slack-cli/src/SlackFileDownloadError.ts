@@ -5,6 +5,8 @@ export interface SlackFileDownloadErrorData {
     fileId: string;
     status?: number;
     contentType?: string;
+    /** The network failure behind it, when the file host could not be reached or the transfer broke. */
+    cause?: unknown;
 }
 
 /** Options of {@link SlackFileDownloadError}. */

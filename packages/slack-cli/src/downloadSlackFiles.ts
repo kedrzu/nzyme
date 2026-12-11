@@ -227,7 +227,9 @@ async function fetchFileContent(params: FetchFileContentParams): Promise<Buffer>
     return await withTimeout({
         timeoutMs: DOWNLOAD_TIMEOUT_MS,
         operation: async signal => {
-            const response = await params.fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal });
+            const response = await failingAsFile(file, () =>
+                params.fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal }),
+            );
             if (!response.ok) {
                 throw new SlackFileDownloadError(
                     `Slack refused to send ${file.name} (${file.id}): HTTP ${response.status}.`,
@@ -245,7 +247,7 @@ async function fetchFileContent(params: FetchFileContentParams): Promise<Buffer>
                 );
             }
 
-            return Buffer.from(await response.arrayBuffer());
+            return Buffer.from(await failingAsFile(file, () => response.arrayBuffer()));
         },
         onTimeout: () => {
             throw new SlackFileDownloadError(
@@ -255,6 +257,22 @@ async function fetchFileContent(params: FetchFileContentParams): Promise<Buffer>
             );
         },
     });
+}
+
+/**
+ * Runs one network step of a file's fetch, turning its failure — a host that cannot be reached, a
+ * transfer broken mid-way — into that file's own failure, so the rest of the download goes on.
+ */
+async function failingAsFile<T>(file: SlackHostedFileRecord, step: () => Promise<T>): Promise<T> {
+    try {
+        return await step();
+    } catch (error) {
+        throw new SlackFileDownloadError(
+            `${file.name} (${file.id}) could not be fetched: ${error instanceof Error ? error.message : String(error)}`,
+            { fileId: file.id, cause: error },
+            { signInRequired: false },
+        );
+    }
 }
 
 function assertDownloadUrl(file: SlackHostedFileRecord): string {

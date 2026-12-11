@@ -191,6 +191,46 @@ test('saves the other files of a message when one fails, reporting the failed on
     expect(await fs.readdir(dir)).toEqual(['b.pdf']);
 });
 
+// A connection reset or an unreachable host is that one file's failure too, not the batch's.
+test('saves the other files of a message when fetching one fails on the network', async () => {
+    replies = {
+        ok: true,
+        messages: [
+            {
+                ts: REPLY_TS,
+                files: [hosted('F0123ABCDEF', 'a.pdf'), hosted('F0123ABCDEG', 'b.pdf'), hosted('F0123ABCDEH', 'c.pdf')],
+            },
+        ],
+    };
+    const okHost = fileHost;
+    fileHost = url => {
+        if (url.includes('F0123ABCDEG')) {
+            throw new TypeError('socket connection was closed unexpectedly');
+        }
+        return okHost(url);
+    };
+
+    const result = await download(REPLY_PERMALINK);
+
+    const expected: DownloadSlackFilesResult = {
+        outcome: 'downloaded',
+        saved: [
+            { id: 'F0123ABCDEF', path: path.join(dir, 'a.pdf') },
+            { id: 'F0123ABCDEH', path: path.join(dir, 'c.pdf') },
+        ],
+        failed: [
+            {
+                id: 'F0123ABCDEG',
+                reason: 'b.pdf (F0123ABCDEG) could not be fetched: socket connection was closed unexpectedly',
+                signInRequired: false,
+            },
+        ],
+        skipped: [],
+    };
+    expect(result).toEqual(expected);
+    expect((await fs.readdir(dir)).toSorted()).toEqual(['a.pdf', 'c.pdf']);
+});
+
 test('saves a repeated download over the same file, and a different file of that name beside it', async () => {
     filesInfo.F0123ABCDEF = hosted('F0123ABCDEF', 'spec.pdf');
     const first = await download('F0123ABCDEF');
@@ -230,7 +270,8 @@ async function download(target: string) {
 function fakeFetch(input: URL, init: RequestInit): Promise<Response> {
     const url = input.toString();
     fetchCalls.push({ url, authorization: new Headers(init.headers).get('authorization') });
-    return Promise.resolve(fileHost(url));
+    // `Promise.try`, as a real `fetch` rejects rather than throws: the fake host may throw for a file.
+    return Promise.try(() => fileHost(url));
 }
 
 function hosted(id: string, name: string): SlackApiFile {

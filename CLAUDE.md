@@ -16,7 +16,8 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   - `affected` (test selection behind `git affected`), `trace` (execution tracing for it)
   - `tsconfig`, `eslint` (also the oxlint preset), `oxlint` (custom rules), `project-utils`,
     `rollup-utils`, `nuxt-tools`, `esm`, `node-utils`, `vitest`
-- **Integrations:** `aws`, `pulumi`, `slack`, `slack-cli` (Slack for agents, acting as the developer: read,
+- **Integrations:** `assistant` (what personal assistants share: the ledger of everything that reached a person and
+  what came of it, synced from pluggable sources, Gmail and WhatsApp built in), `aws`, `pulumi`, `slack`, `slack-cli` (Slack for agents, acting as the developer: read,
   search, send and edit), `apis`, `bitwarden` (a Secrets Manager store for `secrets`),
   `discord-cli` (the Discord REST API through `openapi-cli`, as a bot), `outline` (an Outline API client and a two-way sync of a
   workspace with a local Markdown folder, run from Claude Code hooks), `stealth-browser` (a stealth Chrome over CDP

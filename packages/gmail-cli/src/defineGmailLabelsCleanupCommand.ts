@@ -4,7 +4,6 @@ import { Command } from '@nzyme/cli-core/Command.js';
 import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
 import { assert } from '@nzyme/utils/assert.js';
 
-import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { protectedLabels } from './labelRules.js';
 import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
@@ -46,12 +45,7 @@ export function defineGmailLabelsCleanupCommand(params: GmailCommandParams): Com
                 throw new UsageError('The prefix is empty; it scopes which labels may be deleted.');
             }
 
-            const { gmail, call } = await createGmailClient({
-                auth: this.container.resolve(params.auth),
-                params,
-                binaryName: this.cli.binaryName,
-                account: this.account,
-            });
+            const { gmail, call } = await this.container.resolve(params.client).authorize(this.account);
             const labels = (await gmail.users.labels.list({ userId: 'me' }, call)).data.labels ?? [];
             const matching = labels.filter(
                 label => label.type === 'user' && label.name?.toLowerCase().startsWith(labelPrefix),

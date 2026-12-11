@@ -1,7 +1,9 @@
 import type { GoogleAuthOptions } from '@nzyme/google-auth/GoogleAuthOptions.js';
 import type { GoogleCommandParams } from '@nzyme/google-auth/GoogleCommandParams.js';
+import type { Injectable } from '@nzyme/ioc/Injectable.js';
 
 import type { QuoteAttributionOptions } from './compose.js';
+import type { GmailClientShape } from './defineGmailClient.js';
 import type { GmailLabelRules } from './labelRules.js';
 
 /** Options of {@link defineGmailCommands}. */
@@ -27,6 +29,8 @@ export interface GmailCommandsOptions {
 
 /** What every Gmail command is defined with: the Google sign-in params plus the Gmail options. */
 export interface GmailCommandParams extends GoogleCommandParams {
+    /** The set's client from `defineGmailClient`, authorising the account a command acts as. */
+    client: Injectable<GmailClientShape>;
     /** The project's label rules and named search views. */
     labels?: GmailLabelRules;
     /** How the attribution line of a reply quote is written. */

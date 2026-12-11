@@ -102,6 +102,28 @@ await execute({
 
 `defineGmailCommands` throws on malformed label rules.
 
+## Read Gmail from your own code
+
+`defineGmailClient` is the client the commands use, as a service: define one with the same sign-in, and a unit that
+reads Gmail (a sync, a report) declares it in its `deps`. Per command, as the sign-in is, so resolve it inside a
+command. `authorize(account)` returns the Gmail API as the account (the only usable one when `undefined`); its errors
+name the sign-in command as the person types it (`acme gmail auth`). For a long run of calls, wrap each in
+`client.request(() => …)`: it paces them under Gmail's per-user quota and waits out a quota error.
+
+```ts
+import { defineGmailClient } from '@nzyme/gmail-cli/defineGmailClient.js';
+import { gmailService } from '@nzyme/gmail-cli/gmailService.js';
+import { defineGoogleAuth } from '@nzyme/google-auth/defineGoogleAuth.js';
+
+export const AcmeGmail = defineGmailClient({ prefix: 'gmail', service: gmailService, auth: defineGoogleAuth(gmailAuth) });
+
+// in a unit: deps: { gmail: AcmeGmail }
+const { gmail, call, request } = await deps.gmail.authorize(undefined);
+const labels = await request(() => gmail.users.labels.list({ userId: 'me' }, call));
+```
+
+Tests point the client at a fake through `GoogleEndpoints` (`@nzyme/google-auth`), as this package's own tests do.
+
 ## Before the first use
 
 1. Create the Google Cloud app, and declare and store `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`

@@ -8,7 +8,6 @@ import { Command } from '@nzyme/cli-core/Command.js';
 import { assert } from '@nzyme/utils/assert.js';
 
 import { findAttachment, savedFileName } from './attachments.js';
-import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { extractAttachments } from './gmailContent.js';
 import { formatFileSize } from './utils/formatFileSize.js';
@@ -47,12 +46,7 @@ export function defineGmailAttachmentSaveCommand(params: GmailCommandParams): Co
                 throw new UsageError(`'${this.messageId}' is not a Gmail message id.`);
             }
 
-            const { gmail, call } = await createGmailClient({
-                auth: this.container.resolve(params.auth),
-                params,
-                binaryName: this.cli.binaryName,
-                account: this.account,
-            });
+            const { gmail, call } = await this.container.resolve(params.client).authorize(this.account);
             const message = await gmail.users.messages.get({ userId: 'me', id: this.messageId, format: 'full' }, call);
             const { payload } = message.data;
             assert(payload, `Gmail returned message ${this.messageId} without its content`);

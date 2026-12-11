@@ -6,7 +6,6 @@ import { Command } from '@nzyme/cli-core/Command.js';
 import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
 import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
-import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import type { FilterLabelIds } from './gmailFilters.js';
 import { assertFilterLabelChange, assertFiltersScope, formatFilter, resolveFilterLabels } from './gmailFilters.js';
@@ -61,12 +60,7 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
             const change = { add: this.add, remove: this.remove };
             assertFilterLabelChange(change);
 
-            const client = await createGmailClient({
-                auth: this.container.resolve(params.auth),
-                params,
-                binaryName: this.cli.binaryName,
-                account: this.account,
-            });
+            const client = await this.container.resolve(params.client).authorize(this.account);
             assertFiltersScope(client);
             const { gmail, call } = client;
 

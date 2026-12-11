@@ -17,6 +17,7 @@ export interface ResolveLabelIdParams {
  * A label's id by name, ignoring case and surrounding spaces: a system label among `systemLabels`
  * passes through, any other label must exist, so a typo creates no label and changes nothing.
  * @util
+ * @__NO_SIDE_EFFECTS__
  */
 export function resolveLabelId(params: ResolveLabelIdParams): string {
     const { labels, systemLabels } = params;

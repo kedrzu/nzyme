@@ -94,6 +94,7 @@ export interface FilterLabelIds {
  * Resolves label names to ids: the system labels a filter may change by name, any other label by its
  * name, ignoring case. Every label must exist, so a typo creates nothing. A label named twice, in any
  * case or spacing, is one id, so the action is the one an identical existing filter has.
+ * @__NO_SIDE_EFFECTS__
  */
 export function resolveFilterLabels(labels: gmail_v1.Schema$Label[], change: FilterLabelChange): FilterLabelIds {
     return { addLabelIds: ids(change.add), removeLabelIds: ids(change.remove) };
@@ -106,6 +107,7 @@ export function resolveFilterLabels(labels: gmail_v1.Schema$Label[], change: Fil
 /**
  * A filter on one line, tab-separated: its id, its criteria and its action, labels by name. A forward
  * set outside this CLI is shown too, so the list hides nothing.
+ * @__NO_SIDE_EFFECTS__
  */
 export function formatFilter(filter: gmail_v1.Schema$Filter, labelNames: Map<string, string>): string {
     const { criteria = {}, action = {} } = filter;

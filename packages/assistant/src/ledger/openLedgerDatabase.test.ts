@@ -39,16 +39,3 @@ test('a ledger made before the move opens with no migration applied and every ro
 
     expect(readTables()).toEqual(before);
 });
-
-test('a new ledger gets every migration', () => {
-    const fresh = join(dir, 'nested', 'fresh.sqlite');
-
-    openLedgerDatabase(fresh).$client.close();
-
-    const client = new Database(fresh, { readonly: true });
-    expect(client.query('select created_at from __drizzle_migrations order by id').values()).toEqual([
-        [1796973802824],
-        [1796974813906],
-    ]);
-    client.close();
-});

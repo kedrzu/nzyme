@@ -1,6 +1,7 @@
 import { WebAPIHTTPError, WebAPIPlatformError, WebAPIRequestError } from '@slack/web-api';
 
 import type { SlackAuthOptions } from './SlackAuthOptions.js';
+import { SlackFileDownloadError } from './SlackFileDownloadError.js';
 import { SlackSignInRequiredError } from './SlackSignInRequiredError.js';
 
 /**
@@ -44,10 +45,13 @@ export interface SlackFailure {
  * message or thread is a stale permalink, not a broken token, and sending the developer to inspect
  * his token would be pointing at the wrong thing.
  *
+ * `file_not_found` is `files.info`'s answer to a file id that is wrong or not visible to the
+ * developer — the id `download` was given, not the token.
+ *
  * Keyed by the Slack platform error code (`error.data.error`); the value is the plain-English
  * remedy `resolveSlackFailure` appends after it. Anything not listed here — including genuine
- * auth failures like `invalid_auth`, `not_authed`, `token_revoked`, `missing_scope` — keeps the
- * default UNAVAILABLE/token-check path below.
+ * auth failures like `invalid_auth`, `not_authed`, `token_revoked` — keeps the default
+ * UNAVAILABLE/token-check path below; `missing_scope` has its own remedy there.
  */
 const CALLER_FAULT_SLACK_ERRORS: Readonly<Record<string, string>> = {
     not_in_channel:
@@ -63,6 +67,8 @@ const CALLER_FAULT_SLACK_ERRORS: Readonly<Record<string, string>> = {
         'Slack will not let this token change that message — only the account that posted it can edit it.',
     edit_window_closed:
         "that message is older than the workspace's edit time limit and can no longer be changed — post a correction into its thread instead.",
+    file_not_found:
+        'no file the developer can see has that id — check it against the `file F…` line of `read`, then retry.',
 };
 
 /** What {@link resolveSlackFailure} names in its remedies: the token secret and the sign-in command. */
@@ -98,6 +104,18 @@ export function resolveSlackFailure(error: unknown, auth: SlackFailureAuth): Sla
             };
         }
 
+        // The sign-in predates a scope the Slack app added since: only a new sign-in grants it.
+        if (error.data.error === 'missing_scope') {
+            const needed =
+                'needed' in error.data && typeof error.data.needed === 'string' ? ` ${error.data.needed}` : '';
+            return {
+                exitCode: SLACK_EXIT_CODE.UNAVAILABLE,
+                message:
+                    `Slack rejected the request (missing_scope${needed}): the sign-in lacks a scope this command ` +
+                    `needs — run \`${auth.signInCommand}\`, then retry.`,
+            };
+        }
+
         return {
             exitCode: SLACK_EXIT_CODE.UNAVAILABLE,
             message:
@@ -117,6 +135,15 @@ export function resolveSlackFailure(error: unknown, auth: SlackFailureAuth): Sla
         return {
             exitCode: SLACK_EXIT_CODE.UNAVAILABLE,
             message: `Could not reach the Slack API: ${error.original.message}. Check your network connection and retry.`,
+        };
+    }
+
+    if (error instanceof SlackFileDownloadError) {
+        return {
+            exitCode: SLACK_EXIT_CODE.UNAVAILABLE,
+            message: error.signInRequired
+                ? `${error.message} — run \`${auth.signInCommand}\`, then retry.`
+                : error.message,
         };
     }
 

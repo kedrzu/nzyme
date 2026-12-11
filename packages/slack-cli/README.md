@@ -1,7 +1,8 @@
 # @nzyme/slack-cli
 
 Slack commands for agents, acting as the developer through their own user token: read and search
-conversations, look up channels and people, and send and edit as a marked agent. An
+conversations, download the files attached to messages, look up channels and people, and send and edit
+as a marked agent. An
 agent calls a CLI command, so no tool schema sits in its context in every session. Every message the
 agent writes can carry a signature line, when the product passes a `signature` callback; the product
 words the line, typically from the agent and model `ResolveAgentCommand` (`@nzyme/cli-core`) names.
@@ -128,10 +129,15 @@ If the port of the redirect URI is taken, `auth` says so before it opens the bro
 |`slack whoami`|Print the identity and workspace the token authenticates as|
 |`slack read <target>`|Read a channel's recent history, or a whole thread from a permalink; `--limit`|
 |`slack search <query>`|Search messages across the channels and DMs the token can see; `--limit`|
+|`slack download <file id or permalink> --to <dir>`|Save a file attached to a message, or every file of a message; prints the saved paths|
 |`slack channels [query]`|Search channels by name, purpose and topic; `--limit`|
 |`slack people [query]`|Search people by name, handle, email and title; `--limit`|
 |`slack send [target]`|Post a Markdown body from stdin to a person, a channel, or `--thread <permalink>`|
 |`slack edit <permalink>`|Rewrite a message the agent posted, body from stdin|
+
+`read` and `search` list a message's files under its body, one `📎` line each with the name, type, size
+and the file id `download` takes. `download` saves Slack-hosted files only, and needs the `files:read`
+user scope; an external link (a Google Doc) is listed with its URL and skipped.
 
 `edit` refuses any message the agent did not post through the API: the token is the developer's, so
 without the check the agent could rewrite what the developer typed.

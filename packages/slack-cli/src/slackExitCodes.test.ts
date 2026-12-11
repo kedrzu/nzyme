@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 
 import { resolveSlackFailure, SLACK_EXIT_CODE } from './slackExitCodes.js';
+import { SlackFileDownloadError } from './SlackFileDownloadError.js';
 import { SlackSignInRequiredError } from './SlackSignInRequiredError.js';
 
 /** The values a product configures; the remedies must name them. */
@@ -20,6 +21,7 @@ describe('resolveSlackFailure', () => {
             'thread_not_found',
             'cant_update_message',
             'edit_window_closed',
+            'file_not_found',
         ])('%s maps to INVALID_ARGUMENTS with a remedy, not the token check', slackErrorCode => {
             const failure = resolveSlackFailure(new WebAPIPlatformError({ ok: false, error: slackErrorCode }), AUTH);
 
@@ -37,7 +39,7 @@ describe('resolveSlackFailure', () => {
     });
 
     describe('genuine token/auth failures', () => {
-        test.each(['invalid_auth', 'not_authed', 'token_revoked', 'missing_scope'])(
+        test.each(['invalid_auth', 'not_authed', 'token_revoked'])(
             '%s keeps the UNAVAILABLE exit code and the token-check remedy',
             slackErrorCode => {
                 const failure = resolveSlackFailure(
@@ -50,6 +52,37 @@ describe('resolveSlackFailure', () => {
                 expect(failure?.message).toContain('SLACK_TOKEN');
             },
         );
+    });
+
+    // A scope the Slack app added after the developer signed in (files:read for `download`) is granted
+    // only by a new sign-in; checking the token would not help.
+    test('missing_scope names the scope and tells the caller to sign in again', () => {
+        // Slack names the scope in a field the SDK's type does not declare.
+        const response = { ok: false, error: 'missing_scope', needed: 'files:read' };
+        const failure = resolveSlackFailure(new WebAPIPlatformError(response), AUTH);
+
+        expect(failure).toEqual({
+            exitCode: SLACK_EXIT_CODE.UNAVAILABLE,
+            message:
+                'Slack rejected the request (missing_scope files:read): the sign-in lacks a scope this command ' +
+                'needs — run `bun healed slack auth`, then retry.',
+        });
+    });
+
+    test('a download the sign-in lacks the scope for tells the caller to sign in again', () => {
+        const failure = resolveSlackFailure(
+            new SlackFileDownloadError(
+                'Slack sent its sign-in page instead of a.pdf (F01)',
+                { fileId: 'F01' },
+                { signInRequired: true },
+            ),
+            AUTH,
+        );
+
+        expect(failure).toEqual({
+            exitCode: SLACK_EXIT_CODE.UNAVAILABLE,
+            message: 'Slack sent its sign-in page instead of a.pdf (F01) — run `bun healed slack auth`, then retry.',
+        });
     });
 
     test('token_expired tells the caller to sign in again', () => {

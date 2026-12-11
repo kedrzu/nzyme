@@ -4,6 +4,7 @@ import { extractSlackMessageBody } from '@nzyme/slack/utils/extractSlackMessageB
 import { assert } from '@nzyme/utils/assert.js';
 
 import type { SlackMessageRecord, SlackMessagesOmission } from './formatSlackMessages.js';
+import { toSlackFileRecords } from './slackFiles.js';
 
 /** The subset of `WebClient` search needs — narrow enough that a test can pass a plain fake. */
 export interface SlackSearchClient {
@@ -51,6 +52,7 @@ function toMessageRecord(match: SearchMatch): SlackMessageRecord {
         authorId: match.user,
         authorFallbackName: match.username,
         body: extractSlackMessageBody(match),
+        files: toSlackFileRecords(match.files),
         // The one Slack itself returned for this match — never hand-assembled.
         permalink: match.permalink,
     };

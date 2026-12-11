@@ -3,9 +3,12 @@ import * as path from 'node:path';
 
 import type { WebClient } from '@slack/web-api';
 
+import { insertFileNameSuffix } from '@nzyme/node-utils/insertFileNameSuffix.js';
+import { safeFileName } from '@nzyme/node-utils/safeFileName.js';
 import { uniqueSafeFileName } from '@nzyme/node-utils/uniqueSafeFileName.js';
 import { parseSlackPermalink } from '@nzyme/slack/utils/parseSlackPermalink.js';
 import { assert } from '@nzyme/utils/assert.js';
+import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 import { withTimeout } from '@nzyme/utils/withTimeout.js';
 
 import { SlackFileDownloadError } from './SlackFileDownloadError.js';
@@ -46,23 +49,35 @@ export interface SavedSlackFile {
     path: string;
 }
 
+/** A Slack-hosted file that could not be fetched; the other files of the download are still saved. */
+export interface FailedSlackFile {
+    id: string;
+    /** Why, naming the file — printable as it is. */
+    reason: string;
+    /** Signing in again fixes it: the token lacks the `files:read` scope. */
+    signInRequired: boolean;
+}
+
 /**
  * The outcome of a download.
  * - `invalid_target` — neither a file id nor a message permalink.
  * - `message_not_found` — the permalink's message is not in its conversation any more.
- * - `downloaded` — every Slack-hosted file was saved; `skipped` lists the rest (external links,
- *   deleted files). Both lists can be empty: a message without files.
+ * - `downloaded` — the Slack-hosted files were fetched, each one into `saved` or, when Slack would not
+ *   hand it over, into `failed`; `skipped` lists the rest (external links, deleted files). All three
+ *   can be empty: a message without files.
  */
 export type DownloadSlackFilesResult =
     | { outcome: 'invalid_target' }
     | { outcome: 'message_not_found' }
-    | { outcome: 'downloaded'; saved: SavedSlackFile[]; skipped: SlackFileRecord[] };
+    | { outcome: 'downloaded'; saved: SavedSlackFile[]; failed: FailedSlackFile[]; skipped: SlackFileRecord[] };
 
 /**
  * Saves a Slack-hosted file — or every file of a message — into `dir`, with the developer's token.
  * File names come from Slack, so each goes through `safeFileName` and must land directly in `dir`;
- * two files of one message with the same name are told apart by their ids. Saving again overwrites,
- * so a repeated download is idempotent.
+ * two files of one message with the same name are told apart by their ids. A file already in `dir`
+ * under that name is never lost: the same bytes are saved over it, so a repeated download is
+ * idempotent, and different bytes go to `<name>-<file id><ext>` beside it. One file failing does not
+ * stop the others.
  */
 export async function downloadSlackFiles(params: DownloadSlackFilesParams): Promise<DownloadSlackFilesResult> {
     const { client, target } = params;
@@ -87,6 +102,7 @@ export async function downloadSlackFiles(params: DownloadSlackFilesParams): Prom
     await fs.mkdir(dir, { recursive: true });
 
     const saved: SavedSlackFile[] = [];
+    const failed: FailedSlackFile[] = [];
     for (const file of hosted) {
         const name = uniqueSafeFileName({
             name: file.name,
@@ -97,14 +113,56 @@ export async function downloadSlackFiles(params: DownloadSlackFilesParams): Prom
             suffix: file.id,
         });
         const dest = path.join(dir, name);
-        assert(path.dirname(dest) === dir, 'safeFileName produced a name that leaves the download directory');
+        // Where the file goes when a different one holds `dest`: named by its id, so only this Slack
+        // file ever lands there.
+        const aside = path.join(dir, insertFileNameSuffix(safeFileName(file.name, file.id), file.id));
+        assert(
+            path.dirname(dest) === dir && path.dirname(aside) === dir,
+            'safeFileName produced a name that leaves the download directory',
+        );
 
-        const content = await fetchFileContent({ ...params, file });
-        await fs.writeFile(dest, content);
-        saved.push({ id: file.id, path: dest });
+        let content: Buffer;
+        try {
+            content = await fetchFileContent({ ...params, file });
+        } catch (error) {
+            if (!(error instanceof SlackFileDownloadError)) {
+                throw error;
+            }
+            failed.push({ id: file.id, reason: error.message, signInRequired: error.signInRequired });
+            continue;
+        }
+
+        const savedPath = await writeFileKeepingOther({ dest, aside, content });
+        saved.push({ id: file.id, path: savedPath });
     }
 
-    return { outcome: 'downloaded', saved, skipped };
+    return { outcome: 'downloaded', saved, failed, skipped };
+}
+
+interface WriteFileKeepingOtherParams {
+    dest: string;
+    /** Written instead when `dest` holds a different file; overwritten freely. */
+    aside: string;
+    content: Buffer;
+}
+
+/**
+ * Writes `content` to `dest` unless a different file is already there — read through the filesystem,
+ * so a case-insensitive disk reports a name differing only in case as the same file — and then to
+ * `aside` instead. Returns the path written.
+ */
+async function writeFileKeepingOther(params: WriteFileKeepingOtherParams): Promise<string> {
+    const { dest, aside, content } = params;
+    const existing = await fs.readFile(dest).catch((error: unknown) => {
+        if (isErrorCode(error, 'ENOENT')) {
+            return undefined;
+        }
+        throw error;
+    });
+
+    const target = existing && !existing.equals(content) ? aside : dest;
+    await fs.writeFile(target, content);
+    return target;
 }
 
 type ResolvedFiles =

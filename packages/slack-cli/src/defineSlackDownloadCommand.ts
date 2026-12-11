@@ -5,7 +5,7 @@ import { assert } from '@nzyme/utils/assert.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
 
 import { downloadSlackFiles } from './downloadSlackFiles.js';
-import type { DownloadSlackFilesResult } from './downloadSlackFiles.js';
+import type { DownloadSlackFilesResult, FailedSlackFile } from './downloadSlackFiles.js';
 import { formatSlackFile } from './slackFiles.js';
 import { SlackCommand } from './SlackCommand.js';
 import type { SlackCommandParams } from './SlackCommandsOptions.js';
@@ -29,8 +29,10 @@ export function defineSlackDownloadCommand(params: SlackCommandParams): CommandC
             details:
                 'Takes a file id — the `file F…` part of a 📎 line that `read` and `search` print — or a message ' +
                 'permalink, which saves every Slack-hosted file of that message. Prints one saved path per line; ' +
-                'external links and deleted files are named on stderr and skipped. An existing file of the same ' +
-                'name in --to is overwritten.',
+                'external links and deleted files are named on stderr and skipped. A file Slack will not hand over ' +
+                'is named on stderr with the reason, the others are still saved, and the exit code is 1. A file ' +
+                'already in --to under the same name is kept: the same content is saved over it, different ' +
+                'content is saved beside it as <name>-<file id><ext>.',
             examples: [
                 ['Save one file', `${prefix} download F0123ABCDEF --to ./slack-files`],
                 [
@@ -75,17 +77,34 @@ export function defineSlackDownloadCommand(params: SlackCommandParams): CommandC
                     for (const file of result.skipped) {
                         this.context.stderr.write(`Skipped: ${formatSlackFile(file)}\n`);
                     }
+                    for (const file of result.saved) {
+                        this.context.stdout.write(`${file.path}\n`);
+                    }
+                    if (result.failed.length > 0) {
+                        this.reportFailed(result.failed);
+                        return SLACK_EXIT_CODE.UNAVAILABLE;
+                    }
                     if (result.saved.length === 0) {
                         this.context.stderr.write(`No Slack-hosted file to download at "${this.target}".\n`);
                         return SLACK_EXIT_CODE.INVALID_ARGUMENTS;
-                    }
-                    for (const file of result.saved) {
-                        this.context.stdout.write(`${file.path}\n`);
                     }
                     return SLACK_EXIT_CODE.SUCCESS;
 
                 default:
                     return assertNever(result, 'Unhandled Slack download outcome');
+            }
+        }
+
+        /** Each failed file with its reason, and the sign-in remedy once when signing in again fixes any. */
+        private reportFailed(failed: readonly FailedSlackFile[]): void {
+            for (const file of failed) {
+                this.context.stderr.write(`Failed: ${file.reason}\n`);
+            }
+            if (failed.some(file => file.signInRequired)) {
+                const { signInCommand } = this.container.resolve(this.slackAuth).options;
+                this.context.stderr.write(
+                    `Run \`${signInCommand}\` to sign in with the files:read scope, then retry.\n`,
+                );
             }
         }
     };

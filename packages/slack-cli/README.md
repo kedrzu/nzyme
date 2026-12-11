@@ -137,7 +137,11 @@ If the port of the redirect URI is taken, `auth` says so before it opens the bro
 
 `read` and `search` list a message's files under its body, one `📎` line each with the name, type, size
 and the file id `download` takes. `download` saves Slack-hosted files only, and needs the `files:read`
-user scope; an external link (a Google Doc) is listed with its URL and skipped.
+user scope; an external link (a Google Doc) is listed with its URL and skipped. A file Slack will not
+hand over is named on stderr with the reason while the others are still saved, and the command exits 1.
+A file already in `--to` under the same name is never overwritten by another: the same content is saved
+over it, so downloading again is harmless, and different content is saved beside it as
+`<name>-<file id><ext>`.
 
 `edit` refuses any message the agent did not post through the API: the token is the developer's, so
 without the check the agent could rewrite what the developer typed.

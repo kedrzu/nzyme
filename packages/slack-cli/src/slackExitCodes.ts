@@ -1,7 +1,6 @@
 import { WebAPIHTTPError, WebAPIPlatformError, WebAPIRequestError } from '@slack/web-api';
 
 import type { SlackAuthOptions } from './SlackAuthOptions.js';
-import { SlackFileDownloadError } from './SlackFileDownloadError.js';
 import { SlackSignInRequiredError } from './SlackSignInRequiredError.js';
 
 /**
@@ -135,15 +134,6 @@ export function resolveSlackFailure(error: unknown, auth: SlackFailureAuth): Sla
         return {
             exitCode: SLACK_EXIT_CODE.UNAVAILABLE,
             message: `Could not reach the Slack API: ${error.original.message}. Check your network connection and retry.`,
-        };
-    }
-
-    if (error instanceof SlackFileDownloadError) {
-        return {
-            exitCode: SLACK_EXIT_CODE.UNAVAILABLE,
-            message: error.signInRequired
-                ? `${error.message} — run \`${auth.signInCommand}\`, then retry.`
-                : error.message,
         };
     }
 

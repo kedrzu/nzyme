@@ -12,7 +12,6 @@ import { beforeEach, expect, test } from 'bun:test';
 
 import type { DownloadSlackFilesResult, SlackDownloadClient } from './downloadSlackFiles.js';
 import { downloadSlackFiles } from './downloadSlackFiles.js';
-import { SlackFileDownloadError } from './SlackFileDownloadError.js';
 import type { SlackApiFile } from './slackFiles.js';
 
 const TOKEN = 'xoxe-developer-token';
@@ -65,6 +64,7 @@ test('saves the file a file id names, fetched with the developer token', async (
     const expected: DownloadSlackFilesResult = {
         outcome: 'downloaded',
         saved: [{ id: 'F0123ABCDEF', path: path.join(dir, 'OpenLoop API.pdf') }],
+        failed: [],
         skipped: [],
     };
     expect(result).toEqual(expected);
@@ -107,6 +107,7 @@ test('saves every hosted file of a reply, skipping external links and telling sa
             { id: 'F0123ABCDEF', path: path.join(dir, 'notes-F0123ABCDEF.txt') },
             { id: 'F0123ABCDEG', path: path.join(dir, 'notes-F0123ABCDEG.txt') },
         ],
+        failed: [],
         skipped: [{ kind: 'external', id: 'F0123ABCDEH', name: 'Stripe setup', url: 'https://docs.google.com/d/1' }],
     };
     expect(result).toEqual(expected);
@@ -142,18 +143,73 @@ test('refuses an HTML sign-in page in place of a file, asking for a new sign-in'
     filesInfo.F0123ABCDEF = hosted('F0123ABCDEF', 'spec.pdf');
     fileHost = () => new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
 
-    const error = await download('F0123ABCDEF').catch((caught: unknown) => caught);
+    const result = await download('F0123ABCDEF');
 
-    expect(error).toBeInstanceOf(SlackFileDownloadError);
-    expect(error).toMatchObject({ signInRequired: true });
+    expect(result.outcome === 'downloaded' ? result.failed : undefined).toEqual([
+        {
+            id: 'F0123ABCDEF',
+            reason: 'Slack sent its sign-in page instead of spec.pdf (F0123ABCDEF): the sign-in lacks the files:read scope',
+            signInRequired: true,
+        },
+    ]);
     expect(await fs.readdir(dir)).toEqual([]);
 });
 
 test('never sends the token to a download link outside slack.com', async () => {
     filesInfo.F0123ABCDEF = { ...hosted('F0123ABCDEF', 'spec.pdf'), url_private_download: 'https://evil.example/f' };
 
-    await expect(download('F0123ABCDEF')).rejects.toBeInstanceOf(SlackFileDownloadError);
+    const result = await download('F0123ABCDEF');
+
+    expect(result.outcome === 'downloaded' ? result.failed.map(file => file.id) : undefined).toEqual(['F0123ABCDEF']);
     expect(fetchCalls).toEqual([]);
+});
+
+// One file Slack will not hand over (a timeout, an HTTP error) must not cost the agent the others.
+test('saves the other files of a message when one fails, reporting the failed one', async () => {
+    replies = {
+        ok: true,
+        messages: [{ ts: REPLY_TS, files: [hosted('F0123ABCDEF', 'a.pdf'), hosted('F0123ABCDEG', 'b.pdf')] }],
+    };
+    const okHost = fileHost;
+    fileHost = url => (url.includes('F0123ABCDEF') ? new Response('gone', { status: 500 }) : okHost(url));
+
+    const result = await download(REPLY_PERMALINK);
+
+    const expected: DownloadSlackFilesResult = {
+        outcome: 'downloaded',
+        saved: [{ id: 'F0123ABCDEG', path: path.join(dir, 'b.pdf') }],
+        failed: [
+            {
+                id: 'F0123ABCDEF',
+                reason: 'Slack refused to send a.pdf (F0123ABCDEF): HTTP 500.',
+                signInRequired: false,
+            },
+        ],
+        skipped: [],
+    };
+    expect(result).toEqual(expected);
+    expect(await fs.readdir(dir)).toEqual(['b.pdf']);
+});
+
+test('saves a repeated download over the same file, and a different file of that name beside it', async () => {
+    filesInfo.F0123ABCDEF = hosted('F0123ABCDEF', 'spec.pdf');
+    const first = await download('F0123ABCDEF');
+    const again = await download('F0123ABCDEF');
+
+    await fs.writeFile(path.join(dir, 'report.pdf'), 'a document of the developer');
+    filesInfo.F0123ABCDEG = hosted('F0123ABCDEG', 'report.pdf');
+    const clashing = await download('F0123ABCDEG');
+    const clashingAgain = await download('F0123ABCDEG');
+
+    const spec = [{ id: 'F0123ABCDEF', path: path.join(dir, 'spec.pdf') }];
+    const report = [{ id: 'F0123ABCDEG', path: path.join(dir, 'report-F0123ABCDEG.pdf') }];
+    expect(
+        [first, again, clashing, clashingAgain].map(result =>
+            result.outcome === 'downloaded' ? result.saved : undefined,
+        ),
+    ).toEqual([spec, spec, report, report]);
+    expect(await fs.readFile(path.join(dir, 'report.pdf'), 'utf8')).toBe('a document of the developer');
+    expect((await fs.readdir(dir)).toSorted()).toEqual(['report-F0123ABCDEG.pdf', 'report.pdf', 'spec.pdf']);
 });
 
 test('reports a permalink whose message is gone, and a target that is neither id nor permalink', async () => {

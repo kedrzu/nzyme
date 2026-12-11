@@ -14,8 +14,8 @@ export interface SlackFileDownloadErrorOptions {
 }
 
 /**
- * Slack would not hand over a file's content. `resolveSlackFailure` prints the message as it is, adding
- * the sign-in command when {@link SlackFileDownloadError.signInRequired} says signing in again fixes it.
+ * Slack would not hand over a file's content. `downloadSlackFiles` reports it as that file's failure and
+ * goes on with the others; the message names the file and is printed as it is.
  */
 export class SlackFileDownloadError extends ApplicationError<SlackFileDownloadErrorData> {
     /** Signing in again fixes it: the token lacks the scope the download needs. */

@@ -4,7 +4,6 @@ import { describe, expect, test } from 'bun:test';
 import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 
 import { resolveSlackFailure, SLACK_EXIT_CODE } from './slackExitCodes.js';
-import { SlackFileDownloadError } from './SlackFileDownloadError.js';
 import { SlackSignInRequiredError } from './SlackSignInRequiredError.js';
 
 /** The values a product configures; the remedies must name them. */
@@ -66,22 +65,6 @@ describe('resolveSlackFailure', () => {
             message:
                 'Slack rejected the request (missing_scope files:read): the sign-in lacks a scope this command ' +
                 'needs — run `bun healed slack auth`, then retry.',
-        });
-    });
-
-    test('a download the sign-in lacks the scope for tells the caller to sign in again', () => {
-        const failure = resolveSlackFailure(
-            new SlackFileDownloadError(
-                'Slack sent its sign-in page instead of a.pdf (F01)',
-                { fileId: 'F01' },
-                { signInRequired: true },
-            ),
-            AUTH,
-        );
-
-        expect(failure).toEqual({
-            exitCode: SLACK_EXIT_CODE.UNAVAILABLE,
-            message: 'Slack sent its sign-in page instead of a.pdf (F01) — run `bun healed slack auth`, then retry.',
         });
     });
 

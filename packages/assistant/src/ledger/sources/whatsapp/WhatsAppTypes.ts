@@ -17,12 +17,3 @@ export interface WhatsAppMessage {
     sender: string;
     text: string;
 }
-
-/**
- * Reads one chat's messages from `since` on (all of them when `null`), the chat named as the list names it: a group
- * by its name, a person by their WhatsApp ID. `null` when no chat, or more than one, matches.
- */
-export type WhatsAppReader = (chat: string, since: Date | null) => Promise<WhatsAppMessage[] | null>;
-
-/** Reads every chat's messages from `since` on (all of them when `null`). */
-export type WhatsAppAllChatsReader = (since: Date | null) => Promise<WhatsAppMessage[]>;

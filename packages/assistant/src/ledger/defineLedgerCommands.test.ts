@@ -1,19 +1,114 @@
+import { readFile } from 'node:fs/promises';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, expect, test } from 'bun:test';
 
+import { runCommands } from '@nzyme/cli-core/__fixtures__/runCommands.js';
+import { defineGmailClient } from '@nzyme/gmail-cli/defineGmailClient.js';
+import { gmailService } from '@nzyme/gmail-cli/gmailService.js';
+import {
+    CLIENT_KEYS,
+    GMAIL_TOKENS,
+    startFakeGoogle,
+    testAuthOptions,
+    tokensValue,
+} from '@nzyme/google-auth/__fixtures__/googleTestCli.js';
+import { defineGoogleAuth } from '@nzyme/google-auth/defineGoogleAuth.js';
+import { GoogleEndpoints } from '@nzyme/google-auth/GoogleEndpoints.js';
 import { defineEnvVariable } from '@nzyme/ioc/defineEnvVariable.js';
+import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
+import { createTestContainer } from '@nzyme/ioc-testing/createTestContainer.js';
+import { createMemoryStore } from '@nzyme/secrets/__fixtures__/createMemoryStore.js';
 
 import { defineLedgerCommands } from './defineLedgerCommands.js';
+import { LedgerCursors } from './LedgerCursors.js';
+import { LedgerDatabasePath } from './LedgerDatabase.js';
+import { LedgerItems } from './LedgerItems.js';
 import type { NewLedgerItem } from './ledgerSchema.js';
 import type { LedgerSource } from './LedgerSource.js';
 import { defineLedgerSource } from './LedgerSource.js';
-import { openLedgerDatabase } from './openLedgerDatabase.js';
-import { insertLedgerItems } from './store/insertLedgerItems.js';
+import { defineGmailLedgerSource } from './sources/gmail/defineGmailLedgerSource.js';
+import { defineWhatsAppLedgerSource } from './sources/whatsapp/defineWhatsAppLedgerSource.js';
+import type { WhatsAppChats } from './sources/whatsapp/WhatsAppTypes.js';
 
-const CLI = join(import.meta.dir, '__fixtures__', 'ledgerTestCli.ts');
+const EMAIL = 'me@example.com';
+/** Never set: the `broken` source cannot resolve it. */
+const LEDGER_TEST_MISSING_KEY = defineEnvVariable('LEDGER_TEST_MISSING_KEY');
+
+/** An empty mailbox, signed in: the Gmail source reads it through the real sign-in and client. */
+const google = startFakeGoogle({
+    email: EMAIL,
+    scopes: gmailService.scopes,
+    api: request =>
+        new URL(request.url).pathname.endsWith('/profile')
+            ? Response.json({ emailAddress: EMAIL, historyId: '1' })
+            : Response.json({ messages: [] }),
+});
+const store = createMemoryStore({ id: 'only', data: { ...CLIENT_KEYS, [GMAIL_TOKENS.name]: tokensValue(EMAIL) } });
+const TestGmail = defineGmailClient({
+    prefix: 'gmail',
+    service: gmailService,
+    auth: defineGoogleAuth(testAuthOptions({ store: store.store, tokens: GMAIL_TOKENS })),
+});
+
+/**
+ * The sources a consumer would name `slack`, `whatsapp` and `gmail` (WhatsApp failing on a missing chats file, Gmail
+ * reading an empty mailbox), `tasks`, a source defined here with a cursor and a gap, and `broken`, whose key is never
+ * set.
+ */
+const SOURCES: LedgerSource[] = [
+    defineLedgerSource({
+        name: 'slack',
+        deps: {},
+        setup: () => ({ sync: () => Promise.resolve({ lines: ['nothing to read'] }) }),
+    }),
+    defineWhatsAppLedgerSource({
+        script: '/nonexistent/wa.py',
+        chats: async (): Promise<WhatsAppChats> => {
+            const text = await readFile('/nonexistent/chats.json', 'utf8');
+            return { groups: [text], people: [] };
+        },
+    }),
+    defineGmailLedgerSource({ gmail: TestGmail }),
+    defineLedgerSource({
+        // A task tracker's activity feed: it keeps only recent days, so a cursor older than that is a gap.
+        name: 'tasks',
+        deps: { items: LedgerItems, cursors: LedgerCursors },
+        setup: ({ items, cursors }) => ({
+            sync(now) {
+                const cursor = Number(cursors.read('tasks', 'cursor') ?? 0);
+                const added = items.insert([
+                    {
+                        source: 'tasks',
+                        sourceId: `event-${cursor + 1}`,
+                        place: 'project-1',
+                        placeName: 'Project 1',
+                        title: `Task event ${cursor + 1}`,
+                        happenedAt: new Date(Date.UTC(2026, 11, 10, 12, cursor + 1)),
+                        syncedAt: now,
+                    },
+                ]);
+                cursors.write('tasks', 'cursor', String(cursor + 1), now);
+                return Promise.resolve({
+                    lines: [`${added} new items from cursor ${cursor}`],
+                    gaps: cursor === 0 ? ['activity before the last 7 days is no longer kept'] : [],
+                });
+            },
+        }),
+    }),
+    defineLedgerSource({
+        name: 'broken',
+        deps: { key: LEDGER_TEST_MISSING_KEY },
+        setup: ({ key }) => ({ sync: () => Promise.resolve({ lines: [`read with ${key}`] }) }),
+    }),
+];
+const COMMANDS = defineLedgerCommands({ sources: SOURCES });
+
+afterAll(async () => {
+    await google.stop();
+});
 
 let dir: string;
 let path: string;
@@ -21,7 +116,7 @@ let path: string;
 beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'ledger-cli-'));
     path = join(dir, 'ledger.sqlite');
-    insertLedgerItems(openLedgerDatabase(path), [
+    insert([
         slackItem(1, '#sigma-openloop', 'The amendment is ready'),
         slackItem(2, '#sigma-openloop', 'Reviewing it'),
         slackItem(3, '#general', 'Lunch at noon'),
@@ -47,18 +142,20 @@ function slackItem(n: number, placeName: string, title: string): NewLedgerItem {
     };
 }
 
-async function ledger(...args: string[]) {
-    const process = Bun.spawn(['bun', '--conditions=source', CLI, 'ledger', ...args], {
-        env: { ...Bun.env, LEDGER_TEST_DATABASE: path },
-        stdout: 'pipe',
-        stderr: 'pipe',
-    });
-    const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(process.stdout).text(),
-        new Response(process.stderr).text(),
-        process.exited,
-    ]);
-    return { stdout, stderr, exitCode };
+/** Runs `ledger …` in-process on this test's ledger file, as one command run of the CLI. */
+function ledger(...args: string[]) {
+    const { container } = createTestContainer();
+    container.set(EnvVariables, {});
+    container.set(GoogleEndpoints, google.endpoints);
+    container.set(LedgerDatabasePath, path);
+    return runCommands({ commands: COMMANDS, args: ['ledger', ...args], container });
+}
+
+/** Stores items in this test's ledger file, as a source's sync would. */
+function insert(items: NewLedgerItem[]) {
+    const { container } = createTestContainer();
+    container.set(LedgerDatabasePath, path);
+    container.resolve(LedgerItems).insert(items);
 }
 
 /** The ids of the listed items, in printed order. */
@@ -167,8 +264,7 @@ test('status counts new and untold items per place', async () => {
 });
 
 test('status counts a source of many places, such as mail threads, in one row', async () => {
-    insertLedgerItems(
-        openLedgerDatabase(path),
+    insert(
         ['t1', 't2'].map(thread => ({
             source: 'gmail',
             sourceId: `m-${thread}`,
@@ -194,7 +290,7 @@ test('a source that cannot sync is reported in one line, and the sync fails when
 });
 
 test('a stretch of a place is marked at once, up to the item read last, keeping what was already processed', async () => {
-    insertLedgerItems(openLedgerDatabase(path), [slackItem(4, '#sigma-openloop', 'Arrived after the read')]);
+    insert([slackItem(4, '#sigma-openloop', 'Arrived after the read')]);
     await ledger('mark', '1', '--outcome', 'task', '--link', 'https://linear.app/x/OPS-1');
 
     const result = await ledger(
@@ -214,10 +310,7 @@ test('a stretch of a place is marked at once, up to the item read last, keeping 
 });
 
 test("the person's own messages are marked at once by their author", async () => {
-    insertLedgerItems(
-        openLedgerDatabase(path),
-        [5, 6].map(n => ({ ...slackItem(n, '#general', 'On my way'), author: 'me', source: 'whatsapp' as const })),
-    );
+    insert([5, 6].map(n => ({ ...slackItem(n, '#general', 'On my way'), author: 'me', source: 'whatsapp' as const })));
 
     expect(ids((await ledger('list', '--new', '--author', 'me')).stdout)).toEqual([4, 5]);
     await ledger('mark', '--author', 'me', '--source', 'whatsapp', '--through', '5', '--outcome', 'nothing', '--told');
@@ -226,7 +319,7 @@ test("the person's own messages are marked at once by their author", async () =>
 });
 
 test('a stretch leaves thread replies new: reading the channel did not show them', async () => {
-    insertLedgerItems(openLedgerDatabase(path), [
+    insert([
         { ...slackItem(4, '#sigma-openloop', '@Michał can you check this?'), thread: '1700000001.000100' },
         slackItem(5, '#sigma-openloop', 'Deployed'),
     ]);
@@ -247,9 +340,7 @@ test('a stretch leaves thread replies new: reading the channel did not show them
 });
 
 test('a stretch refuses an item read last that it does not take in, and marks nothing', async () => {
-    insertLedgerItems(openLedgerDatabase(path), [
-        { ...slackItem(4, '#sigma-openloop', 'In a thread'), thread: '1700000001.000100' },
-    ]);
+    insert([{ ...slackItem(4, '#sigma-openloop', 'In a thread'), thread: '1700000001.000100' }]);
 
     for (const args of [
         ['--place', 'sigma-openloop', '--through', '3'],
@@ -339,15 +430,14 @@ test('a source that is not configured is refused, by sync and by the filters', a
 });
 
 test('two sources of one name, or one named agent, are refused when the commands are defined', () => {
-    const database = defineEnvVariable('LEDGER_UNUSED');
     const source = (name: string): LedgerSource =>
         defineLedgerSource({ name, deps: {}, setup: () => ({ sync: () => Promise.resolve({ lines: [] }) }) });
 
-    expect(() => defineLedgerCommands({ database, sources: [source('gmail'), source('gmail')] })).toThrow(
+    expect(() => defineLedgerCommands({ sources: [source('gmail'), source('gmail')] })).toThrow(
         'Two ledger sources are named "gmail"',
     );
-    expect(() => defineLedgerCommands({ database, sources: [source('agent')] })).toThrow(
+    expect(() => defineLedgerCommands({ sources: [source('agent')] })).toThrow(
         'A ledger source cannot be named "agent"',
     );
-    expect(defineLedgerCommands({ database, sources: [source('gmail'), source('gmail-work')] })).toHaveLength(9);
+    expect(defineLedgerCommands({ sources: [source('gmail'), source('gmail-work')] })).toHaveLength(9);
 });

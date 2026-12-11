@@ -40,7 +40,7 @@ export interface LedgerSourceOptions<TDeps extends Dependencies> {
     name: string;
     /** Whether `status` counts the source in one row; `false` by default. */
     countedWhole?: boolean;
-    /** What the source needs: `LedgerDatabase`, its sign-in or key, the client it reads through. */
+    /** What the source needs: `LedgerItems` and `LedgerCursors` to store through, the client it reads through. */
     deps: TDeps;
     setup: ServiceSetup<TDeps, LedgerSourceShape>;
 }

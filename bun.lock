@@ -65,12 +65,14 @@
       "dependencies": {
         "@nzyme/cli-core": "workspace:*",
         "@nzyme/gmail-cli": "workspace:*",
-        "@nzyme/google-auth": "workspace:*",
         "@nzyme/ioc": "workspace:*",
         "@nzyme/utils": "workspace:*",
         "drizzle-orm": "^0.45.4",
       },
       "devDependencies": {
+        "@nzyme/google-auth": "workspace:*",
+        "@nzyme/ioc-testing": "workspace:*",
+        "@nzyme/secrets": "workspace:*",
         "@nzyme/tsconfig": "workspace:*",
         "@types/bun": "^1.4.5",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",

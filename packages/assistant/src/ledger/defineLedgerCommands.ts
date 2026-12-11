@@ -4,35 +4,18 @@ import { Option } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
-import type { Injectable } from '@nzyme/ioc/Injectable.js';
 import { sumOver } from '@nzyme/utils/array/sumOver.js';
 import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
+import { LedgerClock } from './LedgerClock.js';
+import type { LedgerItemState } from './LedgerItems.js';
+import { LedgerItems } from './LedgerItems.js';
 import type { LedgerItem } from './ledgerSchema.js';
 import { LEDGER_OUTCOMES } from './ledgerSchema.js';
-import { LedgerBinaryName } from './LedgerBinaryName.js';
-import { LedgerDatabase, LedgerDatabasePath } from './LedgerDatabase.js';
 import type { LedgerSource } from './LedgerSource.js';
-import { countLedgerStatus } from './store/countLedgerStatus.js';
-import { findMissingItemIds } from './store/findMissingItemIds.js';
-import { getLedgerItem } from './store/getLedgerItem.js';
-import { isInLedgerStretch } from './store/isInLedgerStretch.js';
-import type { LedgerItemState } from './store/LedgerStoreTypes.js';
-import { linkLedgerItems } from './store/linkLedgerItems.js';
-import { listLedgerItems } from './store/listLedgerItems.js';
-import { markLedgerItemsProcessed } from './store/markLedgerItemsProcessed.js';
-import { markLedgerItemsTold } from './store/markLedgerItemsTold.js';
-import { markNewLedgerItemsProcessed } from './store/markNewLedgerItemsProcessed.js';
-import { recordLedgerItem } from './store/recordLedgerItem.js';
-import { unlinkLedgerItems } from './store/unlinkLedgerItems.js';
 
 /** Options of {@link defineLedgerCommands}. */
 export interface LedgerCommandsOptions {
-    /**
-     * The ledger file's path: one per person, shared by all their checkouts; tests point it at a temp file. Bound to
-     * {@link LedgerDatabasePath} in every command's container.
-     */
-    database: Injectable<string>;
     /**
      * What `sync` reads, in the order it reads them (a long first import best last). Names must be unique. A source is
      * resolved only by the `sync` that reads it.
@@ -75,14 +58,14 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
     }
 
     abstract class LedgerCommand extends Command {
-        protected override async setup() {
-            await super.setup();
-            this.container.set(LedgerDatabasePath, options.database);
-            this.container.set(LedgerBinaryName, this.cli.binaryName);
+        /** The ledger's items, opened on first use: a command that reads none (`--help`) opens nothing. */
+        protected get items() {
+            return this.container.resolve(LedgerItems);
         }
 
-        protected get db() {
-            return this.container.resolve(LedgerDatabase);
+        /** The time now, as the ledger records it. */
+        protected now() {
+            return this.container.resolve(LedgerClock)();
         }
 
         /** The ids as numbers, or `undefined` after reporting one that is not an item id or names no item. */
@@ -94,7 +77,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 return undefined;
             }
 
-            const missing = findMissingItemIds(this.db, ids);
+            const missing = this.items.findMissingIds(ids);
             if (missing.length > 0) {
                 this.context.stderr.write(`No item with id: ${missing.join(', ')}. Nothing was changed.\n`);
                 return undefined;
@@ -140,7 +123,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             for (const source of selected) {
                 try {
                     // Resolved here, inside the source's own failure line: a sign-in or key it cannot resolve fails it alone.
-                    const report = await this.container.resolve(source).sync(new Date());
+                    const report = await this.container.resolve(source).sync(this.now());
                     for (const line of report.lines) {
                         this.context.stdout.write(`${source.name}: ${line}\n`);
                     }
@@ -168,7 +151,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
         });
 
         protected run() {
-            const rows = countLedgerStatus(this.db, countedWhole);
+            const rows = this.items.countStatus(countedWhole);
             if (rows.length === 0) {
                 this.context.stdout.write('Nothing new, untold or in triage.\n');
                 return 0;
@@ -266,7 +249,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 return 1;
             }
 
-            const { items, total } = listLedgerItems(this.db, {
+            const { items, total } = this.items.list({
                 state,
                 source,
                 place: this.place,
@@ -303,7 +286,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
 
         protected run() {
             const ids = this.parseExistingIds([this.id]);
-            const found = ids?.[0] == null ? null : getLedgerItem(this.db, ids[0]);
+            const found = ids?.[0] == null ? null : this.items.get(ids[0]);
             if (!found) {
                 return 1;
             }
@@ -384,7 +367,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             if (!this.checkOneOf(LEDGER_OUTCOMES, outcome, `Unknown --outcome "${outcome}"`)) {
                 return 1;
             }
-            const result = { outcome, outcomeLink: this.link ?? null, told: this.told, at: new Date() };
+            const result = { outcome, outcomeLink: this.link ?? null, told: this.told, at: this.now() };
             const told = this.told ? ', told' : '';
 
             const isStretch = [this.place, this.author, this.source, this.through].some(value => value !== undefined);
@@ -397,7 +380,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 if (!ids) {
                     return 1;
                 }
-                markLedgerItemsProcessed(this.db, ids, result);
+                this.items.markProcessed(ids, result);
                 this.context.stdout.write(`Marked ${ids.length} processed: ${outcome}${told}\n`);
                 return 0;
             }
@@ -417,12 +400,12 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 return 1;
             }
             const throughId = this.parseExistingIds([this.through])?.[0];
-            const through = throughId === undefined ? null : getLedgerItem(this.db, throughId)?.item;
+            const through = throughId === undefined ? null : this.items.get(throughId)?.item;
             if (!through) {
                 return 1;
             }
             const stretch = { source, place: this.place, author: this.author };
-            if (!isInLedgerStretch(this.db, stretch, through.id)) {
+            if (!this.items.isInStretch(stretch, through.id)) {
                 this.context.stderr.write(
                     `Item ${through.id} is not in this stretch: --through must be an item the same --source, --place ` +
                         'and --author list, and not a thread reply (mark that by its id). Nothing was changed.\n',
@@ -430,7 +413,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 return 1;
             }
 
-            const marked = markNewLedgerItemsProcessed(this.db, { ...stretch, through }, result);
+            const marked = this.items.markStretchProcessed({ ...stretch, through }, result);
             this.context.stdout.write(`Marked ${marked} processed: ${outcome}${told}\n`);
             return 0;
         }
@@ -452,7 +435,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 return 1;
             }
 
-            markLedgerItemsTold(this.db, ids, new Date());
+            this.items.markTold(ids, this.now());
             this.context.stdout.write(`Marked ${ids.length} told\n`);
             return 0;
         }
@@ -475,7 +458,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 return 1;
             }
 
-            linkLedgerItems(this.db, ids, this.matter, new Date());
+            this.items.link(ids, this.matter, this.now());
             this.context.stdout.write(`Linked ${ids.length} to ${this.matter}\n`);
             return 0;
         }
@@ -498,7 +481,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 return 1;
             }
 
-            const removed = unlinkLedgerItems(this.db, ids, this.matter);
+            const removed = this.items.unlink(ids, this.matter);
             this.context.stdout.write(`Unlinked ${removed} of ${ids.length} from ${this.matter}\n`);
             return 0;
         }
@@ -531,8 +514,8 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 return 1;
             }
 
-            const now = new Date();
-            const { item, created } = recordLedgerItem(this.db, {
+            const now = this.now();
+            const { item, created } = this.items.record({
                 source: AGENT_SOURCE,
                 // The link names the action, so recording it again finds the first record.
                 sourceId: this.link ?? randomUUID(),

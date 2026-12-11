@@ -5,7 +5,9 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 
-import { openLedgerDatabase } from './openLedgerDatabase.js';
+import { createTestContainer } from '@nzyme/ioc-testing/createTestContainer.js';
+
+import { LedgerDatabase, LedgerDatabasePath } from './LedgerDatabase.js';
 
 /** A ledger made by OpenSpace's own ledger code before it moved here: items of every source, matters, cursors. */
 const FIXTURE = join(import.meta.dir, '__fixtures__', 'ledger-before-assistant.sqlite');
@@ -35,7 +37,9 @@ test('a ledger made before the move opens with no migration applied and every ro
     const before = readTables();
     expect(TABLES.map(table => before[table]?.length)).toEqual([8, 3, 3, 2]);
 
-    openLedgerDatabase(path).$client.close();
+    const { container } = createTestContainer();
+    container.set(LedgerDatabasePath, path);
+    container.resolve(LedgerDatabase).$client.close();
 
     expect(readTables()).toEqual(before);
 });

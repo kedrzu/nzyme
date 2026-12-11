@@ -1,20 +1,24 @@
-import { gmailService } from '@nzyme/gmail-cli/gmailService.js';
-import type { GoogleAuthShape } from '@nzyme/google-auth/defineGoogleAuth.js';
+import type { GmailClientShape } from '@nzyme/gmail-cli/defineGmailClient.js';
+import { getHeader } from '@nzyme/gmail-cli/utils/getHeader.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
+import { filterNotNull } from '@nzyme/utils/array/filterNotNull.js';
+import { splitIntoChunks } from '@nzyme/utils/array/splitIntoChunks.js';
+import { assert } from '@nzyme/utils/assert.js';
+import { immutable } from '@nzyme/utils/immutable.js';
 
-import { LedgerBinaryName } from '../../LedgerBinaryName.js';
-import { LedgerDatabase } from '../../LedgerDatabase.js';
-import type { LedgerSource } from '../../LedgerSource.js';
+import { LedgerCursors } from '../../LedgerCursors.js';
+import { LedgerItems } from '../../LedgerItems.js';
+import type { NewLedgerItem } from '../../ledgerSchema.js';
+import type { LedgerSource, LedgerSourceShape, LedgerSyncReport } from '../../LedgerSource.js';
 import { defineLedgerSource } from '../../LedgerSource.js';
-import { CreateGmailSyncApiCommand } from './CreateGmailSyncApiCommand.js';
-import { syncGmail } from './syncGmail.js';
+import { shortenTitle } from '../../utils/shortenTitle.js';
 
 /** Options of {@link defineGmailLedgerSource}. */
 export interface GmailLedgerSourceOptions {
     /** The source's name; `gmail` by default. Two mailboxes need two names, each keeps its own `historyId`. */
     name?: string;
-    /** The person's Google sign-in, the one their `gmail` commands use. */
-    auth: Injectable<GoogleAuthShape>;
+    /** The person's Gmail: a client from `defineGmailClient` of `@nzyme/gmail-cli`, with the sign-in it uses. */
+    gmail: Injectable<GmailClientShape>;
     /** Which signed-in account, as `gmail --account` takes it; unset picks the only usable one. */
     account?: string;
     /** A label whose mail the first sync takes in as `handled` (processed and told); unset, all mail comes in new. */
@@ -23,43 +27,265 @@ export interface GmailLedgerSourceOptions {
     link?: (threadId: string) => string;
 }
 
+/** One message as the sync reads it: what finds it and the labels that say whether it reached the person. */
+interface MailMessage {
+    id: string;
+    threadId: string;
+    labelIds: string[];
+    /** When Gmail received it, in epoch milliseconds. */
+    receivedAt: number;
+    /** The `From` header as written: `Anna Kowalska <anna@example.com>`. */
+    from: string;
+    subject: string;
+}
+
+const HISTORY_ID_KEY = 'historyId';
+/** Messages read and stored together: a long first import that stops keeps what it stored, and goes on from there. */
+const BATCH_SIZE = 500;
+/** Labels of what never reached the person as mail. */
+const NOT_RECEIVED_LABELS = immutable(new Set(['DRAFT', 'SPAM', 'TRASH', 'CHAT']));
+
 /**
  * A Gmail mailbox as a ledger source: every message that reached the person, one item per message, its thread the
- * place, counted whole in `status`. Read-only, through {@link CreateGmailSyncApiCommand}.
+ * place, counted whole in `status`. A new message in an old thread is a new item. Read-only.
+ *
+ * Goes on from the `historyId` the last sync stored, stored only once everything since is in the ledger; with none
+ * stored, or when Gmail no longer keeps history that far back, lists the whole mailbox, archived mail included. Spam,
+ * trash and drafts are left out, and so is the person's own sent mail unless it reached their inbox (a mail to
+ * themselves): it is context for the thread, not news. At the first sync, a message carrying `handledLabel` goes in
+ * processed and told, `handled`: it was dealt with before the ledger existed.
  * @__NO_SIDE_EFFECTS__
  */
 export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): LedgerSource {
-    const name = options.name ?? 'gmail';
+    const source = options.name ?? 'gmail';
     return defineLedgerSource({
-        name,
+        name: source,
         countedWhole: true,
-        deps: {
-            db: LedgerDatabase,
-            auth: options.auth,
-            binaryName: LedgerBinaryName,
-            createApi: CreateGmailSyncApiCommand,
-        },
-        setup: ({ db, auth, binaryName, createApi }) => ({
-            async sync(now) {
-                const api = await createApi({
-                    auth,
-                    params: { prefix: 'gmail', service: gmailService, auth: options.auth },
-                    binaryName,
-                    account: options.account,
-                });
-                const result = await syncGmail(api, db, {
-                    source: name,
-                    now,
-                    handledLabel: options.handledLabel,
-                    link: options.link,
-                });
+        deps: { gmail: options.gmail, items: LedgerItems, cursors: LedgerCursors },
+        setup({ gmail, items, cursors }): LedgerSourceShape {
+            return { sync };
+
+            async function sync(now: Date): Promise<LedgerSyncReport> {
+                const client = await gmail.authorize(options.account);
+                // A server error is retried a few times with backoff by the API client.
+                const call = { ...client.call, retryConfig: { retry: 5, statusCodesToRetry: [[500, 599]] } };
+                const synced = await syncMailbox();
                 return {
                     lines: [
-                        `${result.added} new items of ${result.read} messages read` +
-                            (result.full ? ' (the whole mailbox listed)' : ''),
+                        `${synced.added} new items of ${synced.read} messages read` +
+                            (synced.full ? ' (the whole mailbox listed)' : ''),
                     ],
                 };
-            },
-        }),
+
+                async function syncMailbox() {
+                    const storedHistoryId = cursors.read(source, HISTORY_ID_KEY);
+                    const changes = storedHistoryId == null ? null : await readHistory(storedHistoryId);
+                    if (changes) {
+                        const added = await storeMessages(changes.messageIds, null);
+                        cursors.write(source, HISTORY_ID_KEY, changes.historyId, now);
+                        return { read: changes.messageIds.length, added, full: false };
+                    }
+
+                    // Read before listing: whatever arrives while the listing runs comes again in the next sync's history.
+                    const historyId = await currentHistoryId();
+                    const handledLabel = options.handledLabel;
+                    const doneLabel =
+                        storedHistoryId == null && handledLabel != null
+                            ? (await listLabels()).find(label => label.name === handledLabel)
+                            : undefined;
+
+                    const sentOnly = new Set(await listAllIds('in:sent -in:inbox'));
+                    const ids = (await listAllIds('-in:drafts -in:chats')).filter(id => !sentOnly.has(id));
+                    const added = await storeMessages(ids, doneLabel?.id ?? null);
+                    cursors.write(source, HISTORY_ID_KEY, historyId, now);
+                    return { read: ids.length, added, full: true };
+                }
+
+                /**
+                 * Reads and stores the messages not stored yet, a batch at a time. Returns how many were new. The reads of
+                 * a batch are asked for together; the client sends them at the pace Gmail's quota allows.
+                 */
+                async function storeMessages(messageIds: string[], doneLabelId: string | null): Promise<number> {
+                    let inserted = 0;
+                    for (const batch of splitIntoChunks(messageIds, BATCH_SIZE)) {
+                        const stored = items.findStoredSourceIds(source, batch);
+                        const messages = await Promise.all(
+                            batch.filter(id => !stored.has(id)).map(id => getMessage(id)),
+                        );
+                        inserted += items.insert(
+                            messages.flatMap(message =>
+                                message && reachedPerson(message) ? [toItem(message, doneLabelId)] : [],
+                            ),
+                        );
+                    }
+                    return inserted;
+                }
+
+                function toItem(message: MailMessage, doneLabelId: string | null): NewLedgerItem {
+                    const subject = message.subject.trim() || '(no subject)';
+                    const handled = doneLabelId != null && message.labelIds.includes(doneLabelId);
+                    return {
+                        source,
+                        sourceId: message.id,
+                        place: message.threadId,
+                        placeName: subject,
+                        author: senderName(message.from),
+                        title: shortenTitle(subject),
+                        link: options.link
+                            ? options.link(message.threadId)
+                            : `https://mail.google.com/mail/u/0/#all/${message.threadId}`,
+                        happenedAt: new Date(message.receivedAt),
+                        syncedAt: now,
+                        ...(handled ? { processedAt: now, outcome: 'handled', toldAt: now } : {}),
+                    };
+                }
+
+                /** Every change since the history id, or `null` when Gmail no longer keeps history that far back. */
+                async function readHistory(startHistoryId: string) {
+                    const messageIds = new Set<string>();
+                    let historyId: string;
+                    let pageToken: string | undefined;
+                    do {
+                        const page = await listHistory(startHistoryId, pageToken);
+                        if (!page) {
+                            return null;
+                        }
+                        for (const id of page.messageIds) {
+                            messageIds.add(id);
+                        }
+                        historyId = page.historyId;
+                        pageToken = page.next;
+                    } while (pageToken);
+                    return { messageIds: [...messageIds], historyId };
+                }
+
+                /**
+                 * One page of what changed since `startHistoryId`: the messages added, and those taken out of spam or the
+                 * trash. `null` when Gmail no longer keeps history that far back.
+                 */
+                async function listHistory(startHistoryId: string, pageToken: string | undefined) {
+                    try {
+                        const { data } = await client.request(() =>
+                            client.gmail.users.history.list(
+                                {
+                                    userId: 'me',
+                                    startHistoryId,
+                                    historyTypes: ['messageAdded', 'labelRemoved'],
+                                    maxResults: 500,
+                                    pageToken,
+                                },
+                                call,
+                            ),
+                        );
+                        const messageIds = (data.history ?? []).flatMap(record => [
+                            ...(record.messagesAdded ?? []).map(entry => entry.message?.id),
+                            // Taken out of spam or the trash: it may reach the person only now.
+                            ...(record.labelsRemoved ?? [])
+                                .filter(removed =>
+                                    removed.labelIds?.some(label => label === 'SPAM' || label === 'TRASH'),
+                                )
+                                .map(removed => removed.message?.id),
+                        ]);
+                        assert(data.historyId, 'Gmail history came without a history id');
+                        return {
+                            messageIds: filterNotNull(messageIds),
+                            historyId: data.historyId,
+                            next: data.nextPageToken ?? undefined,
+                        };
+                    } catch (error) {
+                        // Gmail answers 404 for a history id older than the history it keeps (about a week).
+                        if (isNotFound(error)) {
+                            return null;
+                        }
+                        throw error;
+                    }
+                }
+
+                /** The mailbox's history id now: where a sync that has read everything goes on from. */
+                async function currentHistoryId() {
+                    const { data } = await client.request(() => client.gmail.users.getProfile({ userId: 'me' }, call));
+                    assert(data.historyId, 'The Gmail profile has no history id');
+                    return data.historyId;
+                }
+
+                /** The ids of every message a Gmail search finds, spam and trash left out. */
+                async function listAllIds(query: string): Promise<string[]> {
+                    const ids: string[] = [];
+                    let pageToken: string | undefined;
+                    do {
+                        const page = await listMessageIds(query, pageToken);
+                        ids.push(...page.ids);
+                        pageToken = page.next;
+                    } while (pageToken);
+                    return ids;
+                }
+
+                /** One page of the ids of the messages a Gmail search finds. */
+                async function listMessageIds(query: string, pageToken: string | undefined) {
+                    const { data } = await client.request(() =>
+                        client.gmail.users.messages.list({ userId: 'me', q: query, maxResults: 500, pageToken }, call),
+                    );
+                    return {
+                        ids: (data.messages ?? []).flatMap(message => (message.id ? [message.id] : [])),
+                        next: data.nextPageToken ?? undefined,
+                    };
+                }
+
+                /** `null` when the message is gone. */
+                async function getMessage(id: string): Promise<MailMessage | null> {
+                    try {
+                        const { data } = await client.request(() =>
+                            client.gmail.users.messages.get(
+                                { userId: 'me', id, format: 'metadata', metadataHeaders: ['From', 'Subject'] },
+                                call,
+                            ),
+                        );
+                        assert(data.threadId, 'A Gmail message came without its thread');
+                        return {
+                            id,
+                            threadId: data.threadId,
+                            labelIds: data.labelIds ?? [],
+                            receivedAt: Number(data.internalDate),
+                            from: getHeader(data.payload?.headers, 'From'),
+                            subject: getHeader(data.payload?.headers, 'Subject'),
+                        };
+                    } catch (error) {
+                        if (isNotFound(error)) {
+                            return null;
+                        }
+                        throw error;
+                    }
+                }
+
+                async function listLabels() {
+                    const { data } = await client.request(() => client.gmail.users.labels.list({ userId: 'me' }, call));
+                    return (data.labels ?? []).flatMap(label =>
+                        label.id && label.name ? [{ id: label.id, name: label.name }] : [],
+                    );
+                }
+            }
+        },
     });
+}
+
+/** Whether the message came to the person: not a draft, spam or trash, and not their own sent mail alone. */
+function reachedPerson(message: MailMessage): boolean {
+    const labels = new Set(message.labelIds);
+    if ([...labels].some(label => NOT_RECEIVED_LABELS.has(label))) {
+        return false;
+    }
+    return !labels.has('SENT') || labels.has('INBOX');
+}
+
+/** The sender's name as written in `From`, or their address when it has none. */
+function senderName(from: string): string | null {
+    const match = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(from);
+    if (match) {
+        return match[1] || match[2] || null;
+    }
+    return from.trim() || null;
+}
+
+function isNotFound(error: unknown): boolean {
+    return error instanceof Error && 'status' in error && error.status === 404;
 }

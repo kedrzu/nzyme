@@ -394,6 +394,7 @@ test('thread label changes the labels in one call, moving the thread within a gr
 
 test.each([
     [['--remove', 'INBOX'], 'Removing INBOX (archiving) requires an archive marker'],
+    [['--remove', ' INBOX'], 'Removing INBOX (archiving) requires an archive marker'],
     [['--add', 'Todo'], 'Labels Todo belong to an exclusive group'],
     [['--set', 'status=Later'], "'Later' is not in group 'status'"],
     [['--set', 'status=Waiting', '--add', 'Nope'], "Label 'Nope' not found"],

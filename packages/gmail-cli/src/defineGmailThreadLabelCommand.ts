@@ -132,8 +132,11 @@ export function defineGmailThreadLabelCommand(params: GmailCommandParams): Comma
         }
 
         private plan(set: Record<string, string | null>, current: string[]): PlannedChange {
+            // The rules judge the names that get written, and the label resolver trims them.
+            const add = this.add.map(name => name.trim());
+            const remove = this.remove.map(name => name.trim());
             try {
-                return planThreadChange({ rules, change: { add: this.add, remove: this.remove, set }, current });
+                return planThreadChange({ rules, change: { add, remove, set }, current });
             } catch (error) {
                 if (error instanceof RuleViolation) {
                     throw new UsageError(error.message);

@@ -12,8 +12,7 @@ import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import type { FilterLabelIds } from './gmailFilters.js';
 import { assertFilterLabelChange, assertFiltersScope, formatFilter, resolveFilterLabels } from './gmailFilters.js';
 import { readLabelNames } from './readLabelNames.js';
-
-const SIZE_UNITS = immutable({ '': 1, K: 1024, M: 1024 * 1024 });
+import { parseFileSize } from './utils/parseFileSize.js';
 
 /** Every criterion a filter is compared on to find an identical one. */
 const CRITERIA_KEYS = immutable([
@@ -155,7 +154,7 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
 
             const size = this.larger ?? this.smaller;
             if (size !== undefined) {
-                criteria.size = parseSize(size);
+                criteria.size = parseFileSize(size);
                 criteria.sizeComparison = this.larger === undefined ? 'smaller' : 'larger';
             }
 
@@ -169,17 +168,6 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
             return criteria;
         }
     };
-}
-
-/** A size in bytes from `1500`, `200K` or `5M`. */
-function parseSize(text: string): number {
-    const match = /^(\d+)\s*([KM]?)B?$/i.exec(text.trim());
-    const unit = match?.[2]?.toUpperCase();
-    if (!match?.[1] || (unit !== '' && unit !== 'K' && unit !== 'M')) {
-        throw new UsageError(`A size is bytes, or a number with K or M (200K, 5M), got '${text}'.`);
-    }
-
-    return Number(match[1]) * SIZE_UNITS[unit];
 }
 
 /** Whether an existing filter has these criteria and these labels in its action, and no forward. */

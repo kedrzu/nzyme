@@ -4,7 +4,7 @@ The product is designed in [Pen](https://pen.dev), in a `.pen` file committed to
 that file, so the design changes the way code does: on a branch, in the PR that builds it, merged with the rest.
 
 What is true only in one repo — the file's path and layout, screen codes, the visual direction, where design logs
-live — sits above this document in the repo's `design` skill, and wins where it differs. The commands:
+live — sits above this document in the repo's `ui-design` skill, and wins where it differs. The commands:
 `nzyme/packages/pen/README.md`. The commands run as `bun pen …`, through the repo's `pen` wrapper script; `bunx pen` is pen.dev's own CLI.
 
 ## Design on your own branch
@@ -25,7 +25,7 @@ it, and designs noticeably worse, so rounds go through the CLI.
 
 1. **Write a brief** to `.context/` (gitignored). It holds:
 
-   - **"Load the `design` skill first."** The CLI's agent reads `CLAUDE.md` but not `AGENTS.md`, so the brief is
+   - **"Load the `ui-design` skill first."** The CLI's agent reads `CLAUDE.md` but not `AGENTS.md`, so the brief is
      what brings it the repo's rules.
    - **The intent:** what the user is doing there and why the screen exists.
    - **What to draw:** each screen and state (empty, loading, error, disabled, long text, no permission).
@@ -56,7 +56,7 @@ or the environment. When `pen` answers "Authentication required", the login is t
 ## The owner's rounds in the Pen app
 
 The owner opens the worktree's `.pen` file in the Pen app and steers the app's agent. That agent loads the repo's
-skills, so it follows the same `design` skill and records its rounds in the log. The owner's own edits on the canvas
+skills, so it follows the same `ui-design` skill and records its rounds in the log. The owner's own edits on the canvas
 reach the log only when they say so; then record them as an owner round. `bun pen diff` shows them either way.
 
 ## The design log

@@ -41,8 +41,9 @@ All of it works before the first `.pen` file exists.
   lists them). No pen.dev key and no API key: nothing in the secret store (`references/secrets.md`), the repo or the
   environment. CI runs only the check, which needs no login.
 
-- **The repo's skill** `.claude/skills/design/SKILL.md` (`references/repo-skills.md`), required: Pen's own agent
-  and the `pen` CLI's load it, and briefs name it. Its repo facts:
+- **The repo's skill** `.claude/skills/ui-design/SKILL.md` (`references/repo-skills.md`), required: Pen's own agent
+  and the `pen` CLI's load it, and briefs name it. Not `design`: Claude Code's built-in `design` skill (Claude Design)
+  holds that name, and the `skillOverrides` entry that turns the built-in off hides a repo skill of the same name too. Its repo facts:
 
   - the design file's path and how it is laid out (top-level frames, where components live);
   - screen naming: the code letters of each area, and any convention of its own (colours, frame names);
@@ -69,5 +70,5 @@ All of it works before the first `.pen` file exists.
 - `@pen.dev/cli` missing, or as a range: a difference.
 - A pen.dev or Anthropic key in the secret store, `.env` or CI for design work: a difference. Remove it; `bunx pen login`
   is the only credential.
-- No `design` skill, one that does not inline the practice document, or one that sends design work to a single
+- No `ui-design` skill (a repo skill named `design` included), one that does not inline the practice document, or one that sends design work to a single
   design branch or to a prompt pasted by the owner: a difference.

@@ -77,7 +77,7 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
                 gmail.users.settings.filters.list({ userId: 'me' }, call),
                 readLabelNames(client),
             ]);
-            const same = existing.data.filter?.find(filter => isSameFilter(filter, criteria, action));
+            const same = existing.data.filter?.find(filter => isSameFilter({ filter, criteria, action }));
             if (same) {
                 this.context.stdout.write(`Filter exists: ${formatFilter(same, labelNames)}`);
                 return;
@@ -121,12 +121,17 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
     };
 }
 
+/** Params of {@link isSameFilter}. */
+export interface IsSameFilterParams {
+    /** The existing filter, from `filters.list`. */
+    filter: gmail_v1.Schema$Filter;
+    criteria: gmail_v1.Schema$FilterCriteria;
+    action: FilterLabelIds;
+}
+
 /** Whether an existing filter has exactly these criteria, no other, and these labels in its action, and no forward. */
-function isSameFilter(
-    filter: gmail_v1.Schema$Filter,
-    criteria: gmail_v1.Schema$FilterCriteria,
-    action: FilterLabelIds,
-) {
+function isSameFilter(params: IsSameFilterParams) {
+    const { filter, criteria, action } = params;
     const { criteria: theirCriteria = {}, action: theirAction = {} } = filter;
     return (
         sameCriteria(theirCriteria, criteria) &&

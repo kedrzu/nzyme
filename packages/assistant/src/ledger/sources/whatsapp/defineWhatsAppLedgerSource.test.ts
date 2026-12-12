@@ -7,9 +7,8 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { CommandScope } from '@nzyme/cli-core/Command.js';
 import { createTestContainer } from '@nzyme/ioc-testing/createTestContainer.js';
 import type { WhatsAppDatabase } from '@nzyme/whatsapp-cli/openWhatsAppDatabase.js';
-import { foldText } from '@nzyme/whatsapp-cli/utils/foldText.js';
 import { WhatsAppDatabaseError } from '@nzyme/whatsapp-cli/WhatsAppDatabaseError.js';
-import type { WhatsAppChat, WhatsAppChatLookup, WhatsAppMessage } from '@nzyme/whatsapp-cli/WhatsAppTypes.js';
+import type { WhatsAppChat, WhatsAppMessage } from '@nzyme/whatsapp-cli/WhatsAppTypes.js';
 
 import { LedgerDatabasePath } from '../../LedgerDatabase.js';
 import { LedgerItems } from '../../LedgerItems.js';
@@ -115,19 +114,17 @@ test('a listed chat not found is reported, and the other chats are still read', 
     });
 });
 
-test('a listed chat matched by more than one chat is reported, and none of them is read', async () => {
-    phone.set('1299@g.us', { name: 'Sigma Team Board', messages: [] });
-    phone.set('1300@g.us', { name: 'Sigma Team Sales', messages: [] });
+test('a listed group matched by more than one group is reported, and none of them is read', async () => {
+    phone.set('1299@g.us', { name: 'sigma team', messages: [] });
     const ledger = createLedger();
 
-    const report = await ledger.sync(listedSource({ groups: ['Sigma'], people: [] }));
+    const report = await ledger.sync(listedSource({ groups: ['Sigma Team'], people: [] }));
 
-    expect(report.gaps).toEqual(['Sigma: 3 chats match "Sigma"']);
+    expect(report.gaps).toEqual(['Sigma Team: 2 chats match "Sigma Team"']);
     expect(readCalls).toEqual([]);
 });
 
-test('a chat the reader matched that is not the listed one is not read', async () => {
-    // A name fragment would match a private chat: the reader finds it, the sync leaves it unread.
+test('a listed group is not matched by a chat whose name only contains it', async () => {
     phone.set('4812@g.us', {
         name: 'Family and friends',
         messages: [msg('p1', '4812@g.us', 'Family and friends', 2, 'Dinner?')],
@@ -136,13 +133,13 @@ test('a chat the reader matched that is not the listed one is not read', async (
 
     const report = await ledger.sync(listedSource({ groups: ['Family'], people: [] }));
 
-    expect(report.gaps).toEqual(['Family: "Family" matched another chat, which is not read']);
+    expect(report.gaps).toEqual(['Family: no chat matches "Family"']);
     expect(readCalls).toEqual([]);
     expect(ledger.items()).toEqual([]);
 });
 
 test('a listed group is not satisfied by a one-to-one chat whose contact has its name', async () => {
-    // The group is gone (left or deleted), and a contact named like it is the only chat the reader finds.
+    // The group is gone (left or deleted), and only a contact is named like it.
     phone.delete('4812@g.us');
     phone.set('48500@s.whatsapp.net', {
         name: 'Family',
@@ -152,7 +149,7 @@ test('a listed group is not satisfied by a one-to-one chat whose contact has its
 
     const report = await ledger.sync(listedSource({ groups: ['Family'], people: [] }));
 
-    expect(report.gaps).toEqual(['Family: "Family" matched another chat, which is not read']);
+    expect(report.gaps).toEqual(['Family: no chat matches "Family"']);
     expect(readCalls).toEqual([]);
     expect(ledger.items()).toEqual([]);
 });
@@ -255,10 +252,7 @@ function createLedger(open: () => Promise<WhatsAppDatabase> = () => Promise.reso
     };
 }
 
-/**
- * The phone as the desktop app's database answers for it: a chat found by its exact JID, or by a name fragment (an
- * exact name winning), names compared folded as the reader does; messages oldest first, from `since` on.
- */
+/** The phone as the desktop app's database answers for it: every chat, and messages oldest first, from `since` on. */
 function openPhone(): WhatsAppDatabase {
     openDatabases++;
     const chats: WhatsAppChat[] = [...phone].map(([jid, chat], index) => ({
@@ -271,7 +265,9 @@ function openPhone(): WhatsAppDatabase {
     }));
     return {
         listChats: () => chats,
-        findChat,
+        findChat: () => {
+            throw new Error('The source matches listed chats itself, from listChats.');
+        },
         readMessages({ chat, since } = {}) {
             readCalls.push({ chat: chat?.name ?? '*', since });
             const messages = chat
@@ -286,16 +282,4 @@ function openPhone(): WhatsAppDatabase {
             openDatabases--;
         },
     };
-
-    function findChat(query: string): WhatsAppChatLookup {
-        const matching = chats.filter(chat =>
-            query.includes('@') ? chat.jid === query : foldText(chat.name ?? '').includes(foldText(query)),
-        );
-        const exact = matching.filter(chat => foldText(chat.name ?? '') === foldText(query));
-        const found = exact.length === 1 ? exact[0] : matching.length === 1 ? matching[0] : undefined;
-        if (found) {
-            return { status: 'found', chat: found };
-        }
-        return matching.length === 0 ? { status: 'notFound' } : { status: 'ambiguous', candidates: matching };
-    }
 }

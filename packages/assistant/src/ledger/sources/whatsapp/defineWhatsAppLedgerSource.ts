@@ -1,6 +1,6 @@
 import type { WhatsAppDatabase } from '@nzyme/whatsapp-cli/openWhatsAppDatabase.js';
 import { foldText } from '@nzyme/whatsapp-cli/utils/foldText.js';
-import type { WhatsAppChat, WhatsAppMessage } from '@nzyme/whatsapp-cli/WhatsAppTypes.js';
+import type { WhatsAppMessage } from '@nzyme/whatsapp-cli/WhatsAppTypes.js';
 
 import { LedgerItems } from '../../LedgerItems.js';
 import type { NewLedgerItem } from '../../ledgerSchema.js';
@@ -40,10 +40,10 @@ interface SyncListedChatsParams {
  * The person's WhatsApp, read in-process from the desktop app's database on their Mac (`@nzyme/whatsapp-cli`, opened
  * through {@link OpenWhatsAppDatabaseCommand}), as a ledger source: each message an item placed at its chat.
  *
- * With listed chats, only those are read, and no other: a chat is read only when the list names it, never searched for
- * across chats, and a chat the query finds that is not the one listed is not read. Each chat goes on from its newest
- * stored message; a listed chat not found, or matched by more than one, is reported as not synced, and the others
- * still read.
+ * With listed chats, only those are read, and no other: a listed person is the chat with their JID, a listed group the
+ * group chat whose name equals it, compared folded (case and diacritics ignored) — never a one-to-one chat, never a name
+ * fragment. Each chat goes on from its newest stored message; a listed chat that no chat or more than one matches is
+ * reported as not synced, and the others still read.
  *
  * With `all`, one read of every chat from the newest stored message of any of them: the instant it shares with what is
  * stored comes again and is dropped by its id. A message the app receives late, with an older time, is missed.
@@ -81,50 +81,42 @@ export function defineWhatsAppLedgerSource(options: WhatsAppLedgerSourceOptions)
             }
 
             function syncListedChats({ db, listedChats, now }: SyncListedChatsParams): LedgerSyncReport {
+                const phoneChats = db.listChats();
                 const listed = [
                     ...listedChats.groups.map(name => ({
-                        query: name,
                         name,
+                        query: name,
                         // Only a group: a one-to-one chat whose contact has the group's name is not the chat listed.
-                        isListed: (chat: WhatsAppChat) =>
-                            chat.kind === 'group' && foldText(chat.name ?? '') === foldText(name),
+                        matches: phoneChats.filter(
+                            chat => chat.kind === 'group' && foldText(chat.name ?? '') === foldText(name),
+                        ),
                     })),
                     ...listedChats.people.map(person => ({
-                        query: person.jid,
                         name: person.name,
-                        isListed: (chat: WhatsAppChat) => chat.jid === person.jid,
+                        query: person.jid,
+                        matches: phoneChats.filter(chat => chat.jid === person.jid),
                     })),
                 ];
 
                 let chatCount = 0;
                 let added = 0;
                 const missing: string[] = [];
-                for (const listedChat of listed) {
-                    const lookup = db.findChat(listedChat.query);
-                    if (lookup.status === 'notFound') {
-                        missing.push(`${listedChat.name}: no chat matches "${listedChat.query}"`);
-                        continue;
-                    }
-                    if (lookup.status === 'ambiguous') {
+                for (const { name, query, matches } of listed) {
+                    const chat = matches.length === 1 ? matches[0] : undefined;
+                    if (!chat) {
                         missing.push(
-                            `${listedChat.name}: ${lookup.candidates.length} chats match "${listedChat.query}"`,
-                        );
-                        continue;
-                    }
-                    if (!listedChat.isListed(lookup.chat)) {
-                        missing.push(
-                            `${listedChat.name}: "${listedChat.query}" matched another chat, which is not read`,
+                            matches.length === 0
+                                ? `${name}: no chat matches "${query}"`
+                                : `${name}: ${matches.length} chats match "${query}"`,
                         );
                         continue;
                     }
 
-                    // From the found chat's own items: another chat stored under the same name is not this one.
-                    const since = items.findNewestPlaceTime({ source, place: lookup.chat.jid, thread: null });
-                    const messages = db.readMessages({ chat: lookup.chat, since: since ?? undefined });
+                    // From the chat's own items: another chat stored under the same name is not this one.
+                    const since = items.findNewestPlaceTime({ source, place: chat.jid, thread: null });
+                    const messages = db.readMessages({ chat, since: since ?? undefined });
                     chatCount++;
-                    added += items.insert(
-                        messages.map(message => toItem({ message, placeName: listedChat.name, now })),
-                    );
+                    added += items.insert(messages.map(message => toItem({ message, placeName: name, now })));
                 }
                 return { lines: [`${added} new items from ${chatCount} chats`], gaps: missing };
             }

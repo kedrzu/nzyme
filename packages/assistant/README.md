@@ -96,7 +96,8 @@ migrations ship in the package (`migrations/ledger/`).
 - **WhatsApp** — `defineWhatsAppLedgerSource({ chats })`, the source `whatsapp`, read in-process from the macOS
   desktop app's database through `@nzyme/whatsapp-cli`, opened by `OpenWhatsAppDatabaseCommand` (a test sets a
   fake database in its place): `chats: 'all'` reads every chat, or a function returns the only chats read
-  (`{ groups, people }`). A listed chat not found, or matched by more than one, is `NOT SYNCED`; a database
+  (`{ groups, people }`): a person is the chat with their JID, a group the group chat with that name (case and
+  diacritics ignored). A listed chat that no chat or several match is `NOT SYNCED`; a database
   that is missing or cannot be read (no Full Disk Access) fails the source with what to do.
 
 ## Add a source

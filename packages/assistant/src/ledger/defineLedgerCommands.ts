@@ -293,21 +293,19 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             }
 
             const { item, matters } = found;
-            const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
-            const time = (date: Date) => formatLocalDateTime(date.getTime(), timeZone);
             const fields: [string, string | null][] = [
                 ['id', String(item.id)],
                 ['source', `${item.source} ${item.sourceId}`],
                 ['place', `${item.placeName} (${item.place})${item.thread ? `, thread ${item.thread}` : ''}`],
                 ['author', item.author],
-                ['time', time(item.happenedAt)],
+                ['time', formatLedgerTime(item.happenedAt)],
                 ['title', item.title],
                 ['link', item.link],
-                ['synced', time(item.syncedAt)],
-                ['processed', item.processedAt ? time(item.processedAt) : 'no (new)'],
+                ['synced', formatLedgerTime(item.syncedAt)],
+                ['processed', item.processedAt ? formatLedgerTime(item.processedAt) : 'no (new)'],
                 ['outcome', item.outcome],
                 ['outcome link', item.outcomeLink],
-                ['told', item.toldAt ? time(item.toldAt) : 'no'],
+                ['told', item.toldAt ? formatLedgerTime(item.toldAt) : 'no'],
                 ['matters', matters.length > 0 ? matters.join(' ') : null],
             ];
             for (const [label, value] of fields) {
@@ -551,19 +549,24 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
 
 /** An item as one tab-separated line of `list`, its time on the Mac's clock. */
 function formatItemLine(item: LedgerItem): string {
-    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
     return formatTsvLine([
         item.id,
         item.source,
         item.placeName,
         item.place,
         item.author ?? '',
-        formatLocalDateTime(item.happenedAt.getTime(), timeZone),
+        formatLedgerTime(item.happenedAt),
         item.title,
         item.link ?? '',
         item.outcome ?? '',
         item.outcomeLink ?? '',
     ]);
+}
+
+/** A time as `list` and `show` print it, on the Mac's clock. */
+function formatLedgerTime(date: Date): string {
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    return formatLocalDateTime(date.getTime(), timeZone);
 }
 
 /** A date alone is the start of that day on the Mac's clock; anything else is read as an ISO time. */

@@ -155,7 +155,8 @@ test('a first sync cut short keeps what it stored, and the next one goes on with
 
     expect(report).toEqual({ lines: ['104 new items of 604 messages read (the whole mailbox listed)'] });
     expect(reads).toHaveLength(104);
-});
+    // Past a 500-message batch takes over a thousand calls to the fake: about a second here, over five on a CI runner.
+}, 30_000);
 
 test('without a handled label the first sync takes everything in as new', async () => {
     const ledger = createLedger();

@@ -565,8 +565,7 @@ function formatItemLine(item: LedgerItem): string {
 
 /** A time as `list` and `show` print it, on the Mac's clock. */
 function formatLedgerTime(date: Date): string {
-    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
-    return formatLocalDateTime(date.getTime(), timeZone);
+    return formatLocalDateTime(date.getTime());
 }
 
 /** A date alone is the start of that day on the Mac's clock; anything else is read as an ISO time. */

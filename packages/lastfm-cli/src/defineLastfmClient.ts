@@ -59,11 +59,18 @@ export function defineLastfmClient(options: LastfmClientOptions) {
                     format: 'json',
                 });
 
-                await pace();
+                const markStarted = await pace();
 
                 let response: Response;
                 try {
-                    response = await fetch(url, { headers: { 'User-Agent': userAgent } });
+                    // Marked even when `fetch` throws synchronously, or every later request waits forever.
+                    let pending: Promise<Response>;
+                    try {
+                        pending = fetch(url, { headers: { 'User-Agent': userAgent } });
+                    } finally {
+                        markStarted();
+                    }
+                    response = await pending;
                 } catch {
                     // No cause: Bun's fetch errors carry the URL, and with it the API key.
                     throw new LastfmError({ method, code: null, status: 0 });
@@ -72,10 +79,15 @@ export function defineLastfmClient(options: LastfmClientOptions) {
                 return endpoint.response ? endpoint.response(response, params) : readLastfmBody(response, method);
             }
 
+            /**
+             * Waits for this request's slot and returns the callback that marks it started, called once
+             * `fetch` has been invoked.
+             */
             async function pace() {
                 // The slot is taken synchronously, so concurrent calls queue up behind each other. The gap
-                // is counted from when the previous request really started: counted from when it was
-                // scheduled, a timer that fires late would let the next one start too soon.
+                // is counted from when the previous request really started — read after its `fetch` was
+                // invoked, not when its wait ended: counted from any earlier moment, a timer that fires
+                // late or a stall before `fetch` would let the next one start too soon.
                 const previous = previousStart;
                 const started = createPromise<number>();
                 previousStart = started.promise;
@@ -86,7 +98,7 @@ export function defineLastfmClient(options: LastfmClientOptions) {
                     await waitFor(remaining);
                     remaining = earliest - performance.now();
                 }
-                started.resolve(performance.now());
+                return () => started.resolve(performance.now());
             }
         },
     });

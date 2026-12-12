@@ -1,9 +1,9 @@
 import { Option, parseCount } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
+import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
 import type { WhatsAppDatabase } from './openWhatsAppDatabase.js';
-import { formatLocalMinute } from './utils/formatLocalMinute.js';
 import type { WhatsAppCommandParams, WhatsAppExitCode } from './WhatsAppCommand.js';
 import { parseTimeOption, WHATSAPP_EXIT_CODE, WhatsAppCommand, whatsAppCommandPath } from './WhatsAppCommand.js';
 
@@ -91,7 +91,7 @@ export function defineWhatsAppMessagesCommand(params: WhatsAppCommandParams): Co
                 }
 
                 const where = chat ? '' : `[${message.chat ?? '?'}] `;
-                const line = `${formatLocalMinute(message.time)}  ${where}${message.sender}: ${message.text}`;
+                const line = `${formatLocalDateTime(message.time.getTime())}  ${where}${message.sender}: ${message.text}`;
                 this.context.stdout.write(`${line.replaceAll('\n', '\n    ')}\n`);
             }
 

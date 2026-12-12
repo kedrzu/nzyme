@@ -1,7 +1,8 @@
 import { cp, mkdir } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 
-import { formatLocalMinute } from './utils/formatLocalMinute.js';
+import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
+
 import type { WhatsAppMessage } from './WhatsAppTypes.js';
 
 /** Params of {@link copyWhatsAppFile}. */
@@ -29,7 +30,7 @@ export async function copyWhatsAppFile(params: CopyWhatsAppFileParams): Promise<
         name += extname(source);
     }
 
-    const stamp = formatLocalMinute(message.time).replace(':', '').replace(' ', '_');
+    const stamp = formatLocalDateTime(message.time.getTime()).replace(':', '').replace(' ', '_');
     const destination = join(dir, `${stamp}_${basename(name)}`);
     await mkdir(dir, { recursive: true });
     await cp(source, destination, { preserveTimestamps: true });

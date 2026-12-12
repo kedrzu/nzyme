@@ -1,9 +1,13 @@
 /**
  * Formats an instant as `YYYY-MM-DD HH:MM` (24-hour) in an IANA time zone, so the text sorts by time.
+ * The time zone defaults to the machine's.
  * @util
  * @__NO_SIDE_EFFECTS__
  */
-export function formatLocalDateTime(epochMs: number, timeZone: string): string {
+export function formatLocalDateTime(
+    epochMs: number,
+    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+): string {
     const parts = new Intl.DateTimeFormat('en-CA', {
         timeZone,
         year: 'numeric',

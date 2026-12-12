@@ -2,11 +2,11 @@ import { Option, UsageError } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
+import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
 import { createFirefliesClient } from './createFirefliesClient.js';
 import type { FirefliesCommandParams } from './FirefliesCommandsOptions.js';
 import type { FirefliesTranscript } from './FirefliesTypes.js';
-import { formatLocalDateTime } from './utils/formatLocalDateTime.js';
 import { formatMinutes } from './utils/formatMinutes.js';
 
 const DELETE_MUTATION = `

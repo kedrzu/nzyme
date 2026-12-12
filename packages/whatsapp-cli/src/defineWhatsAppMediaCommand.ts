@@ -3,11 +3,11 @@ import { resolve } from 'node:path';
 import { Option, parseCount, UsageError } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
+import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
 import { copyWhatsAppFile } from './copyWhatsAppFile.js';
 import type { WhatsAppDatabase } from './openWhatsAppDatabase.js';
 import { expandHome } from './utils/expandHome.js';
-import { formatLocalMinute } from './utils/formatLocalMinute.js';
 import type { WhatsAppCommandParams, WhatsAppExitCode } from './WhatsAppCommand.js';
 import { parseTimeOption, WHATSAPP_EXIT_CODE, WhatsAppCommand, whatsAppCommandPath } from './WhatsAppCommand.js';
 import type { WhatsAppMediaKind } from './WhatsAppTypes.js';
@@ -68,7 +68,7 @@ export function defineWhatsAppMediaCommand(params: WhatsAppCommandParams): Comma
             for (const message of db.readMedia({ chat, kind, since, until, limit })) {
                 const size = `${Math.round((message.file?.size ?? 0) / 1024).toLocaleString('en-US')} KB`;
                 this.context.stdout.write(
-                    `${formatLocalMinute(message.time)}  ${message.sender}: ${message.text}  (${size})\n`,
+                    `${formatLocalDateTime(message.time.getTime())}  ${message.sender}: ${message.text}  (${size})\n`,
                 );
                 const copied = dir === undefined ? null : await copyWhatsAppFile({ message, dir });
                 if (copied != null) {

@@ -1,8 +1,8 @@
 import { UsageError } from '@nzyme/cli-core';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
+import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
-import { formatLocalMinute } from './utils/formatLocalMinute.js';
 import { parseLocalMinute } from './utils/parseLocalMinute.js';
 import type { WhatsAppDatabase } from './openWhatsAppDatabase.js';
 import { openWhatsAppDatabase } from './openWhatsAppDatabase.js';
@@ -88,7 +88,7 @@ export abstract class WhatsAppCommand extends Command {
     /** Writes chats one a line: last message, kind, message count, name, WhatsApp ID. */
     protected writeChats(chats: WhatsAppChat[], out: NodeJS.WritableStream): void {
         for (const chat of chats) {
-            const last = chat.lastMessageTime ? formatLocalMinute(chat.lastMessageTime) : '?';
+            const last = chat.lastMessageTime ? formatLocalDateTime(chat.lastMessageTime.getTime()) : '?';
             const kind = (chat.kind ?? '?').padEnd(9);
             const count = String(chat.messageCount).padStart(6);
             out.write(`${last}  ${kind} ${count}  ${chat.name ?? '(no name)'}  <${chat.jid}>\n`);

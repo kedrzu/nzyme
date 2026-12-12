@@ -3,7 +3,6 @@ import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
 import { firstLine } from '../../utils/firstLine.js';
 import type { WhatsAppMessage } from './WhatsAppTypes.js';
-import { WhatsAppUnavailableError } from './WhatsAppUnavailableError.js';
 
 /** Params of {@link ReadWhatsAppCommand}. */
 export interface ReadWhatsAppCommandParams {
@@ -16,8 +15,9 @@ export interface ReadWhatsAppCommandParams {
 }
 
 /**
- * Reads messages from the WhatsApp desktop app, read-only. `null` when the chat asked for is not found or more than one
- * matches; throws {@link WhatsAppUnavailableError} when the reader or the app's database cannot be used.
+ * Reads messages from the WhatsApp desktop app, read-only. `null` when a chat is asked for and it is not found or more
+ * than one matches; throws when the reader fails (it is missing, the app's database cannot be used, an argument is
+ * rejected), with the reader's first stderr line as the message.
  */
 export interface ReadWhatsAppCommandShape {
     (params: ReadWhatsAppCommandParams): Promise<WhatsAppMessage[] | null>;
@@ -40,12 +40,13 @@ export const ReadWhatsAppCommand = defineCommand({
                 process.exited,
             ]);
 
-            // 2: the chat is not found or ambiguous; the script lists the candidates, which are not read.
-            if (exitCode === 2) {
+            // 2 with a chat asked for: it is not found or ambiguous; the script lists the candidates, which are not read.
+            // Without a chat, 2 is argparse rejecting an argument (an older reader, a bad `--since`): a failure like any other.
+            if (exitCode === 2 && chat != null) {
                 return null;
             }
             if (exitCode !== 0) {
-                throw new WhatsAppUnavailableError(firstLine(stderr) || `wa.py exited with ${exitCode}`);
+                throw new Error(firstLine(stderr) || `wa.py exited with ${exitCode}`);
             }
             return stdout
                 .split('\n')

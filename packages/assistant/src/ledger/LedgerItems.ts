@@ -87,12 +87,45 @@ export interface LedgerPlaceThread {
     thread: string | null;
 }
 
+/** What {@link LedgerItemsShape.record} returns: the item, and whether this call stored it. */
+export interface LedgerRecordResult {
+    /** The item stored, or the one already stored under its source id. */
+    item: LedgerItem;
+    /** Whether the item was stored now; `false` when it was there already. */
+    created: boolean;
+}
+
+/** What {@link LedgerItemsShape.list} returns: the items listed, and how many match in all. */
+export interface LedgerListResult {
+    /** The items matching the filter, oldest first, at most its limit. */
+    items: LedgerItem[];
+    /** How many items match the filter, the limit aside. */
+    total: number;
+}
+
+/** What {@link LedgerItemsShape.get} returns: an item and the matters it is linked to. */
+export interface LedgerGetResult {
+    item: LedgerItem;
+    /** The matters linked to the item, in the order they were linked. */
+    matters: string[];
+}
+
+/** What {@link LedgerItemsShape.link} links: the items, the matter, and when. */
+export interface LedgerLinkParams {
+    /** The ids of the items to link. */
+    ids: number[];
+    /** The matter they are linked to. */
+    matter: string;
+    /** When they were linked. */
+    at: Date;
+}
+
 /** The ledger's items: what the sources store, and what the commands list and mark. */
 export interface LedgerItemsShape {
     /** Stores items, skipping those already stored (same source and source id), all or none. Returns how many were new. */
     insert(items: NewLedgerItem[]): number;
     /** Stores one item, or finds the one already stored under its source id. */
-    record(item: NewLedgerItem): { item: LedgerItem; created: boolean };
+    record(item: NewLedgerItem): LedgerRecordResult;
     /** The source ids of the list already stored under the source. */
     findStoredSourceIds(source: string, sourceIds: string[]): Set<string>;
     /** When the newest stored item of a source happened, wherever it is; `null` when it has none. */
@@ -106,14 +139,14 @@ export interface LedgerItemsShape {
     /** Points stored items of the source at a new link, by source id. Returns how many items changed. */
     updateLinks(source: string, links: ReadonlyMap<string, string>): number;
     /** The items matching the filter, oldest first, and how many match in all. */
-    list(filter: LedgerItemFilter): { items: LedgerItem[]; total: number };
+    list(filter: LedgerItemFilter): LedgerListResult;
     /**
      * Counts per source and place, of places with anything new, untold or in triage; one row per source for the
      * sources counted whole, its place empty.
      */
     countStatus(countedWhole: readonly string[]): LedgerPlaceStatus[];
     /** One item with the matters it is linked to, or `null` when no item has that id. */
-    get(id: number): { item: LedgerItem; matters: string[] } | null;
+    get(id: number): LedgerGetResult | null;
     /** The ids of the list that name no item. */
     findMissingIds(ids: number[]): number[];
     /**
@@ -132,7 +165,7 @@ export interface LedgerItemsShape {
     /** Marks items brought up with the person. */
     markTold(ids: number[], at: Date): void;
     /** Links items to a matter; a link that exists already stays as it is. */
-    link(ids: number[], matter: string, at: Date): void;
+    link(params: LedgerLinkParams): void;
     /** Removes the items' links to a matter, made by mistake. Returns how many links there were. */
     unlink(ids: number[], matter: string): number;
 }
@@ -379,7 +412,7 @@ export const LedgerItems = defineService({
             db.update(ledgerItems).set({ toldAt: at }).where(inArray(ledgerItems.id, ids)).run();
         }
 
-        function link(ids: number[], matter: string, at: Date) {
+        function link({ ids, matter, at }: LedgerLinkParams) {
             db.insert(ledgerItemMatters)
                 .values(ids.map(itemId => ({ itemId, matter, linkedAt: at })))
                 .onConflictDoNothing()
@@ -475,6 +508,7 @@ function processedValues(result: LedgerProcessingResult) {
     };
 }
 
+/** A `sum` counting the rows the condition holds for. */
 function countWhere(condition: SQL | undefined) {
     return sql<number>`sum(case when ${condition} then 1 else 0 end)`.mapWith(Number);
 }

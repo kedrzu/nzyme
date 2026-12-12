@@ -55,6 +55,7 @@ export const ReadWhatsAppCommand = defineCommand({
     },
 });
 
+/** One line of `wa.py`'s output, a JSON message, checked against the shape of {@link WhatsAppMessage}. */
 function parseMessage(line: string): WhatsAppMessage {
     const value: unknown = JSON.parse(line);
     if (

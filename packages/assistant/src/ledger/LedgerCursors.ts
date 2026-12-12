@@ -5,6 +5,18 @@ import { defineService } from '@nzyme/ioc/Service.js';
 import { LedgerDatabase } from './LedgerDatabase.js';
 import { ledgerSyncState } from './ledgerSchema.js';
 
+/** What {@link LedgerCursorsShape.write} stores: a source's value under a key, and when it was written. */
+export interface LedgerCursorWriteParams {
+    /** The source's name. */
+    source: string;
+    /** The key the value is stored under, within the source. */
+    key: string;
+    /** The value to store. */
+    value: string;
+    /** When the value was written. */
+    at: Date;
+}
+
 /**
  * Where each source's sync goes on from: values a source stores under its own name and a key (a `historyId`, a page
  * cursor), written only once everything they cover is stored.
@@ -13,7 +25,7 @@ export interface LedgerCursorsShape {
     /** The value the source stored under the key, or `null` when it has none yet. */
     read(source: string, key: string): string | null;
     /** Stores the value, replacing what was there. */
-    write(source: string, key: string, value: string, at: Date): void;
+    write(params: LedgerCursorWriteParams): void;
     /** Forgets the value, once there is nothing left to go on from. */
     delete(source: string, key: string): void;
 }
@@ -34,7 +46,7 @@ export const LedgerCursors = defineService({
             return row?.value ?? null;
         }
 
-        function write(source: string, key: string, value: string, at: Date) {
+        function write({ source, key, value, at }: LedgerCursorWriteParams) {
             db.insert(ledgerSyncState)
                 .values({ source, key, value, updatedAt: at })
                 .onConflictDoUpdate({

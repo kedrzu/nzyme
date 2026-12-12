@@ -13,6 +13,7 @@ import { LedgerItems } from './LedgerItems.js';
 import type { LedgerItem } from './ledgerSchema.js';
 import { LEDGER_OUTCOMES } from './ledgerSchema.js';
 import type { LedgerSource } from './LedgerSource.js';
+import { firstLine } from './utils/firstLine.js';
 
 /** Options of {@link defineLedgerCommands}. */
 export interface LedgerCommandsOptions {
@@ -133,7 +134,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 } catch (error) {
                     failed++;
                     const message = error instanceof Error ? error.message : String(error);
-                    this.context.stdout.write(`${source.name}: FAILED: ${message.split('\n')[0] ?? message}\n`);
+                    this.context.stdout.write(`${source.name}: FAILED: ${firstLine(message)}\n`);
                 }
             }
             return failed === selected.length ? 1 : 0;
@@ -458,7 +459,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 return 1;
             }
 
-            this.items.link(ids, this.matter, this.now());
+            this.items.link({ ids, matter: this.matter, at: this.now() });
             this.context.stdout.write(`Linked ${ids.length} to ${this.matter}\n`);
             return 0;
         }
@@ -548,6 +549,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
     ];
 }
 
+/** An item as one tab-separated line of `list`, its time on the Mac's clock. */
 function formatItemLine(item: LedgerItem): string {
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
     return formatTsvLine([

@@ -90,7 +90,7 @@ const SOURCES: LedgerSource[] = [
                         syncedAt: now,
                     },
                 ]);
-                cursors.write('tasks', 'cursor', String(cursor + 1), now);
+                cursors.write({ source: 'tasks', key: 'cursor', value: String(cursor + 1), at: now });
                 return Promise.resolve({
                     lines: [`${added} new items from cursor ${cursor}`],
                     gaps: cursor === 0 ? ['activity before the last 7 days is no longer kept'] : [],

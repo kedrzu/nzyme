@@ -22,6 +22,15 @@ export interface WhatsAppLedgerSourceOptions {
     chats: 'all' | (() => Promise<WhatsAppChats>);
 }
 
+/** What a WhatsApp message is stored as a ledger item from. */
+export interface ToItemParams {
+    message: WhatsAppMessage;
+    /** The readable name of the message's chat. */
+    placeName: string;
+    /** When the sync storing the item runs. */
+    now: Date;
+}
+
 /**
  * The person's WhatsApp, read from the desktop app on their Mac through {@link ReadWhatsAppCommand}, as a ledger
  * source: each message an item placed at its chat.
@@ -53,7 +62,9 @@ export function defineWhatsAppLedgerSource(options: WhatsAppLedgerSourceOptions)
                 const messages = await read({ script, since: items.findNewestSourceTime(source) });
                 // `null` means a chat not found, and no chat is named here.
                 assert(messages, 'wa.py found no chat to read while asked for every chat');
-                const added = items.insert(messages.map(message => toItem(message, message.chat ?? message.jid, now)));
+                const added = items.insert(
+                    messages.map(message => toItem({ message, placeName: message.chat ?? message.jid, now })),
+                );
                 const chatCount = new Set(messages.map(message => message.jid)).size;
                 return { lines: [`${added} new items from ${chatCount} chats`] };
             }
@@ -96,12 +107,12 @@ export function defineWhatsAppLedgerSource(options: WhatsAppLedgerSourceOptions)
                     }
 
                     chatCount++;
-                    added += items.insert(messages.map(message => toItem(message, chat.name, now)));
+                    added += items.insert(messages.map(message => toItem({ message, placeName: chat.name, now })));
                 }
                 return { lines: [`${added} new items from ${chatCount} chats`], gaps: missing };
             }
 
-            function toItem(message: WhatsAppMessage, placeName: string, now: Date): NewLedgerItem {
+            function toItem({ message, placeName, now }: ToItemParams): NewLedgerItem {
                 return {
                     source,
                     sourceId: `${message.jid}/${message.id}`,
@@ -118,6 +129,7 @@ export function defineWhatsAppLedgerSource(options: WhatsAppLedgerSourceOptions)
     });
 }
 
+/** The text with accents dropped and lowercased, so chat names compare regardless of either. */
 function fold(text: string): string {
     return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 }

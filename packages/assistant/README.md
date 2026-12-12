@@ -118,7 +118,7 @@ export const TodoistLedgerSource = defineLedgerSource({
         async sync(now) {
             const feed = await todoist.activity({ cursor: cursors.read('todoist', 'cursor') });
             const added = items.insert(feed.events.map(event => toItem(event, now)));
-            cursors.write('todoist', 'cursor', feed.cursor, now);
+            cursors.write({ source: 'todoist', key: 'cursor', value: feed.cursor, at: now });
             return {
                 lines: [`${added} new items of ${feed.events.length} events read`],
                 // The feed keeps a week: a cursor older than that missed what came in between.

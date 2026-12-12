@@ -82,7 +82,7 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                     const changes = storedHistoryId == null ? null : await readHistory(storedHistoryId);
                     if (changes) {
                         const added = await storeMessages(changes.messageIds, null);
-                        cursors.write(source, HISTORY_ID_KEY, changes.historyId, now);
+                        cursors.write({ source, key: HISTORY_ID_KEY, value: changes.historyId, at: now });
                         return { read: changes.messageIds.length, added, full: false };
                     }
 
@@ -97,7 +97,7 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                     const sentOnly = new Set(await listAllIds('in:sent -in:inbox'));
                     const ids = (await listAllIds('-in:drafts -in:chats')).filter(id => !sentOnly.has(id));
                     const added = await storeMessages(ids, doneLabel?.id ?? null);
-                    cursors.write(source, HISTORY_ID_KEY, historyId, now);
+                    cursors.write({ source, key: HISTORY_ID_KEY, value: historyId, at: now });
                     return { read: ids.length, added, full: true };
                 }
 
@@ -286,6 +286,7 @@ function senderName(from: string): string | null {
     return from.trim() || null;
 }
 
+/** Whether the error is a 404 from the Gmail API: what was asked for is not there (any more). */
 function isNotFound(error: unknown): boolean {
     return error instanceof Error && 'status' in error && error.status === 404;
 }

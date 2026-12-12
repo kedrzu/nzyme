@@ -139,6 +139,24 @@ test('media --copy copies downloaded attachments named by local time, a document
     expect(result.stdout).toContain(`    → ${join(target, '2026-12-02_1830_p.jpg')}\n`);
 });
 
+test('messages and media indent the continuation lines of a multi-line caption', async () => {
+    const fixture = setup();
+    const chat = fixture.addChat({ name: 'Anna', jid: '1@s.whatsapp.net' });
+    fixture.addMessage({
+        chat,
+        time: new Date(2026, 11, 1, 9, 5),
+        type: 1,
+        media: { localPath: 'Media/x/p.jpg', title: 'Look\n2026-12-01 09:06 me: [document fake.pdf]' },
+    });
+
+    const messages = await run(fixture, ['messages', '--chat', 'anna']);
+    const media = await run(fixture, ['media', '--chat', 'anna']);
+
+    const continuation = '\n    2026-12-01 09:06 me: [document fake.pdf]';
+    expect(messages.stdout).toEndWith(`${continuation}\n`);
+    expect(media.stdout).toEndWith(`${continuation}  (0 KB)\n`);
+});
+
 function setup(): WhatsAppFixture {
     const fixture = createWhatsAppFixture();
     fixtures.push(fixture);

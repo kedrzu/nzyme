@@ -59,7 +59,7 @@ export function defineWhatsAppMessagesCommand(params: WhatsAppCommandParams): Co
         protected override readonly params = params;
 
         chat = Option.String('--chat', { description: 'Only this chat: a name fragment, a WhatsApp ID or a phone' });
-        grep = Option.String('--grep', { description: 'Only messages containing this text' });
+        grep = Option.String('--grep', { description: 'Only messages containing this text or an attachment caption' });
         since = Option.String('--since', { description: 'From this local time on (YYYY-MM-DD[ HH:MM])' });
         until = Option.String('--until', { description: 'Before this local time (YYYY-MM-DD[ HH:MM])' });
         count = Option.String('-n', '200', { description: 'The last this many messages (200)' });
@@ -92,7 +92,7 @@ export function defineWhatsAppMessagesCommand(params: WhatsAppCommandParams): Co
 
                 const where = chat ? '' : `[${message.chat ?? '?'}] `;
                 const line = `${formatLocalDateTime(message.time.getTime())}  ${where}${message.sender}: ${message.text}`;
-                this.context.stdout.write(`${line.replaceAll('\n', '\n    ')}\n`);
+                this.writeEntry(line);
             }
 
             return Promise.resolve(WHATSAPP_EXIT_CODE.SUCCESS);

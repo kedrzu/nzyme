@@ -109,6 +109,19 @@ test('readMessages without a chat reads every chat, and grep filters by text', a
     expect(db.readMessages({ grep: 'invoice' }).map(message => message.chat)).toEqual(['Anna', 'Bob']);
 });
 
+test('grep matches an attachment caption the line shows, not a link preview title', async () => {
+    const fixture = setup();
+    const chat = fixture.addChat({ name: 'Anna', jid: '1@s.whatsapp.net' });
+    const time = new Date(2026, 11, 1);
+    fixture.addMessage({ chat, time, type: 1, media: { localPath: 'Media/1/photo.jpg', title: 'Sunset' } });
+    fixture.addMessage({ chat, time, type: 42, media: { localPath: 'Media/1/x.bin', title: 'Sunset file' } });
+    fixture.addMessage({ chat, time, text: 'https://example.com', media: { title: 'Sunset preview' } });
+    fixture.addMessage({ chat, time, type: 14, media: { title: 'Sunset gone' } });
+    const db = await open(fixture);
+
+    expect(db.readMessages({ grep: 'sunset' }).map(message => message.kind)).toEqual(['image', 'file']);
+});
+
 test('an empty grep filters nothing, messages without text included', async () => {
     const fixture = setup();
     const chat = fixture.addChat({ name: 'Anna', jid: '1@s.whatsapp.net' });

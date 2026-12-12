@@ -85,6 +85,14 @@ export abstract class WhatsAppCommand extends Command {
         }
     }
 
+    /**
+     * Writes one entry's line to stdout, its continuation lines indented, so a multi-line text never starts a line
+     * that reads as another entry.
+     */
+    protected writeEntry(line: string): void {
+        this.context.stdout.write(`${line.replaceAll('\n', '\n    ')}\n`);
+    }
+
     /** Writes chats one a line: last message, kind, message count, name, WhatsApp ID. */
     protected writeChats(chats: WhatsAppChat[], out: NodeJS.WritableStream): void {
         for (const chat of chats) {

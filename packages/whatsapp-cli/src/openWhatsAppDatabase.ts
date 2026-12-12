@@ -37,7 +37,10 @@ export interface ListWhatsAppChatsParams {
 export interface ReadWhatsAppMessagesParams {
     /** Only this chat's messages; every chat's by default. */
     chat?: WhatsAppChat;
-    /** Only messages whose text contains this (case-insensitive for ASCII letters); every message when empty. */
+    /**
+     * Only messages whose text, or the attachment caption their line shows, contains this (case-insensitive for ASCII
+     * letters); every message when empty.
+     */
     grep?: string;
     /** Messages at or after this time. */
     since?: Date;
@@ -98,6 +101,9 @@ const MESSAGE_KINDS: Readonly<Record<number, WhatsAppMessageKind>> = {
 
 /** The message types `readMedia` lists without a kind: the named media kinds plus 11, an animated GIF. */
 const MEDIA_TYPES = [1, 2, 3, 8, 11, 15] as const;
+
+/** The message types whose line shows the media item's title as the caption; an unlisted type with a file does too. */
+const CAPTIONED_TYPES = [1, 2, 3, 15] as const;
 
 /** `ZWACHATSESSION.ZSESSIONTYPE` → kind. */
 const CHAT_KINDS: Readonly<Record<number, WhatsAppChatKind>> = {
@@ -174,8 +180,12 @@ export async function openWhatsAppDatabase(options: OpenWhatsAppDatabaseOptions 
         const where: string[] = [];
         const values: SQLInputValue[] = [];
         if (params.grep) {
-            where.push('m.ZTEXT LIKE ?');
-            values.push(`%${params.grep}%`);
+            // The caption only where the line shows it: a link preview's title or a deleted message's must not match.
+            where.push(
+                `(m.ZTEXT LIKE ? OR (mi.ZTITLE LIKE ? AND (m.ZMESSAGETYPE IN (${CAPTIONED_TYPES.join(', ')}) OR ` +
+                    `(m.ZMESSAGETYPE NOT IN (${Object.keys(MESSAGE_KINDS).join(', ')}) AND mi.ZMEDIALOCALPATH != ''))))`,
+            );
+            values.push(`%${params.grep}%`, `%${params.grep}%`);
         }
 
         return queryMessages({ ...params, where, values });

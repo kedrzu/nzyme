@@ -67,8 +67,8 @@ export function defineWhatsAppMediaCommand(params: WhatsAppCommandParams): Comma
 
             for (const message of db.readMedia({ chat, kind, since, until, limit })) {
                 const size = `${Math.round((message.file?.size ?? 0) / 1024).toLocaleString('en-US')} KB`;
-                this.context.stdout.write(
-                    `${formatLocalDateTime(message.time.getTime())}  ${message.sender}: ${message.text}  (${size})\n`,
+                this.writeEntry(
+                    `${formatLocalDateTime(message.time.getTime())}  ${message.sender}: ${message.text}  (${size})`,
                 );
                 const copied = dir === undefined ? null : await copyWhatsAppFile({ message, dir });
                 if (copied != null) {

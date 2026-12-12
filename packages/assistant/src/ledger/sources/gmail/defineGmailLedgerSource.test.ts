@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, jest, test } from 'bun:test';
 
 import { CliBinaryName } from '@nzyme/cli-core/CliBinaryName.js';
 import { CommandScope } from '@nzyme/cli-core/Command.js';
@@ -21,17 +21,14 @@ import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
 import { createTestContainer } from '@nzyme/ioc-testing/createTestContainer.js';
 import { createMemoryStore } from '@nzyme/secrets/__fixtures__/createMemoryStore.js';
 
-import { LedgerCursors } from '../../LedgerCursors.js';
 import { LedgerDatabasePath } from '../../LedgerDatabase.js';
 import { LedgerItems } from '../../LedgerItems.js';
-import type { GmailLedgerPacing, GmailLedgerSourceOptions } from './defineGmailLedgerSource.js';
-import { defineGmailLedgerSource, GmailLedgerPace } from './defineGmailLedgerSource.js';
+import type { GmailLedgerSourceOptions } from './defineGmailLedgerSource.js';
+import { defineGmailLedgerSource } from './defineGmailLedgerSource.js';
 
 const EMAIL = 'me@example.com';
 const NOW = new Date(Date.UTC(2026, 11, 11, 8));
 const DONE_LABEL_ID = 'Label_7';
-/** The fake has no quota to stay under: Gmail's pace would only make the tests slow. */
-const UNPACED: GmailLedgerPacing = { callIntervalMs: 0, quotaWaitMs: 0 };
 
 /** One message as the fake mailbox holds it. */
 interface MailboxMessage {
@@ -64,6 +61,8 @@ function message(id: string, threadId: string, labelIds: string[], subject: stri
 }
 
 beforeEach(() => {
+    // The source waits between its calls and after a quota error as Gmail's quota asks: fake time lets it pass at once.
+    jest.useFakeTimers();
     dir = mkdtempSync(join(tmpdir(), 'ledger-gmail-'));
     oldestKeptHistory = 0;
     quotaErrors = 0;
@@ -85,6 +84,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+    jest.useRealTimers();
     await google.stop();
     rmSync(dir, { recursive: true, force: true });
 });
@@ -142,13 +142,12 @@ test('history Gmail no longer keeps means a full listing again, with nothing sto
 test('a first sync cut short keeps what it stored, and the next one goes on without reading it again', async () => {
     mailbox.push(...Array.from({ length: 600 }, (_, n) => message(`x${n}`, `tx${n}`, ['INBOX'], `Bulk ${n}`)));
     readsBeforeFailure = 550;
-    // Paced, so that the failure comes while most of the second batch's reads wait for their turn.
-    const cut = createLedger({ callIntervalMs: 2, quotaWaitMs: 0 });
+    const cut = createLedger();
     await expect(cut.sync({ handledLabel: 'AI/Done' })).rejects.toThrow('connection reset');
     expect(cut.total()).toBe(500);
-    // The batch's reads not sent when one failed are never sent: still paced, the last 50 would be out in 100 ms.
-    await Bun.sleep(200);
-    expect(readAttempts).toBeLessThan(580);
+    // The failed read is the last call sent: nothing is left waiting for its turn.
+    expect(jest.getTimerCount()).toBe(0);
+    expect(readAttempts).toBe(551);
 
     readsBeforeFailure = undefined;
     reads = [];
@@ -156,19 +155,6 @@ test('a first sync cut short keeps what it stored, and the next one goes on with
 
     expect(report).toEqual({ lines: ['104 new items of 604 messages read (the whole mailbox listed)'] });
     expect(reads).toHaveLength(104);
-});
-
-test('a source under another name keeps its own history id, and its own items', async () => {
-    await createLedger().sync({ handledLabel: 'AI/Done' });
-    mailbox.push(message('m9', 't8', ['INBOX'], 'For the other mailbox'));
-    const ledger = createLedger();
-
-    const report = await ledger.sync({ name: 'gmail-work' });
-
-    expect(report).toEqual({ lines: ['5 new items of 5 messages read (the whole mailbox listed)'] });
-    expect(ledger.cursor('gmail')).toBe('8');
-    expect(ledger.cursor('gmail-work')).toBe('9');
-    expect(ledger.items('gmail-work').map(item => item.sourceId)).toEqual(['m1', 'm3', 'm4', 'm8', 'm9']);
 });
 
 test('without a handled label the first sync takes everything in as new', async () => {
@@ -195,11 +181,14 @@ test('the handled label is found ignoring case and surrounding spaces', async ()
 test("a read that ran into Gmail's per-minute quota is sent again after the wait", async () => {
     quotaErrors = 2;
     const ledger = createLedger();
+    const start = Date.now();
 
     const report = await ledger.sync({});
 
     expect(report).toEqual({ lines: ['4 new items of 4 messages read (the whole mailbox listed)'] });
     expect(readAttempts).toBe(6);
+    // A minute's wait after each quota error.
+    expect(Date.now() - start).toBeGreaterThanOrEqual(2 * 60_000);
 });
 
 test("an item's link is the one the source makes from its thread", async () => {
@@ -214,10 +203,9 @@ test("an item's link is the one the source makes from its thread", async () => {
  * The ledger in this test's file and a Gmail source on the fake mailbox, signed in as {@link EMAIL}: the real sign-in
  * and client, pointed at the fake through `GoogleEndpoints`. One per command run, as the CLI makes them.
  */
-function createLedger(pace: GmailLedgerPacing = UNPACED) {
+function createLedger() {
     const { container } = createTestContainer();
     container.set(EnvVariables, {});
-    container.set(GmailLedgerPace, pace);
     container.set(GoogleEndpoints, google.endpoints);
     container.set(LedgerDatabasePath, join(dir, 'ledger.sqlite'));
 
@@ -232,12 +220,26 @@ function createLedger(pace: GmailLedgerPacing = UNPACED) {
         sync(options: Omit<GmailLedgerSourceOptions, 'gmail'>) {
             const scope = container.createChild(CommandScope);
             scope.set(CliBinaryName, 'nzyme');
-            return scope.resolve(defineGmailLedgerSource({ ...options, gmail: Gmail })).sync(NOW);
+            return onFakeTime(scope.resolve(defineGmailLedgerSource({ ...options, gmail: Gmail })).sync(NOW));
         },
-        items: (source = 'gmail') => container.resolve(LedgerItems).list({ source, limit: 1000 }).items,
+        items: () => container.resolve(LedgerItems).list({ source: 'gmail', limit: 1000 }).items,
         total: () => container.resolve(LedgerItems).list({ limit: 1 }).total,
-        cursor: (source: string) => container.resolve(LedgerCursors).read(source, 'historyId'),
     };
+}
+
+/** Waits for the promise, letting the fake time on to each timer it sets as soon as the calls before it are answered. */
+async function onFakeTime<T>(promise: Promise<T>): Promise<T> {
+    const pending = Symbol('pending');
+    for (;;) {
+        const tick = new Promise<typeof pending>(resolve => {
+            setImmediate(() => resolve(pending));
+        });
+        const result = await Promise.race([promise, tick]);
+        if (result !== pending) {
+            return result;
+        }
+        jest.advanceTimersToNextTimer();
+    }
 }
 
 /** The Gmail API over {@link mailbox}, as the sync calls it. */

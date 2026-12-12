@@ -47,7 +47,7 @@ await execute({
             sources: [
                 defineWhatsAppLedgerSource({ script: '/path/to/wa.py', chats: 'all' }),
                 // The client the project's `gmail` commands sign in with (`defineGmailClient` of `@nzyme/gmail-cli`).
-                defineGmailLedgerSource({ name: 'gmail-personal', gmail: MyGmail }),
+                defineGmailLedgerSource({ gmail: MyGmail }),
             ],
         }),
     ],
@@ -88,12 +88,12 @@ migrations ship in the package (`migrations/ledger/`).
 
 ## Built-in sources
 
-- **Gmail** — `defineGmailLedgerSource({ gmail, account?, name?, handledLabel?, link? })`: every message
+- **Gmail** — `defineGmailLedgerSource({ gmail, account?, handledLabel?, link? })`, the source `gmail`: every message
   that reached the person, its thread the place, goes on from Gmail's `historyId`. `gmail` is the client
   from `defineGmailClient` (`@nzyme/gmail-cli`), so the source signs in as the project's `gmail` commands do
   and its errors name their sign-in command. `handledLabel` takes mail with that label in as `handled` at
   the first sync (work done before the ledger).
-- **WhatsApp** — `defineWhatsAppLedgerSource({ script, chats, name? })`, read from the macOS desktop app
+- **WhatsApp** — `defineWhatsAppLedgerSource({ script, chats })`, the source `whatsapp`, read from the macOS desktop app
   through the `whatsapp` skill's `wa.py` (`script`), by `ReadWhatsAppCommand`: `chats: 'all'` reads every
   chat, or a function returns the only chats read (`{ groups, people }`).
 

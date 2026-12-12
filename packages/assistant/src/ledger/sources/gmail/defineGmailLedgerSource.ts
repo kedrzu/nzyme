@@ -4,7 +4,6 @@ import type { GmailClientShape } from '@nzyme/gmail-cli/defineGmailClient.js';
 import { findLabel } from '@nzyme/gmail-cli/utils/findLabel.js';
 import { getHeader } from '@nzyme/gmail-cli/utils/getHeader.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
-import { defineInterface } from '@nzyme/ioc/Interface.js';
 import { filterNotNull } from '@nzyme/utils/array/filterNotNull.js';
 import { splitIntoChunks } from '@nzyme/utils/array/splitIntoChunks.js';
 import { assert } from '@nzyme/utils/assert.js';
@@ -19,8 +18,6 @@ import { shortenTitle } from '../../utils/shortenTitle.js';
 
 /** Options of {@link defineGmailLedgerSource}. */
 export interface GmailLedgerSourceOptions {
-    /** The source's name; `gmail` by default. Two mailboxes need two names, each keeps its own `historyId`. */
-    name?: string;
     /** The person's Gmail: a client from `defineGmailClient` of `@nzyme/gmail-cli`, with the sign-in it uses. */
     gmail: Injectable<GmailClientShape>;
     /** Which signed-in account, as `gmail --account` takes it; unset picks the only usable one. */
@@ -43,35 +40,25 @@ interface MailMessage {
     subject: string;
 }
 
-/** How the Gmail source paces its calls; see {@link GmailLedgerPace}. */
-export interface GmailLedgerPacing {
-    /** The least time between two calls. */
-    callIntervalMs: number;
-    /** How long a call that ran into the per-minute quota waits before it is sent again. */
-    quotaWaitMs: number;
-}
-
-/**
- * The pace of the Gmail source's calls. Gmail allows 6,000 quota units a minute per user, and reading a message's
- * metadata costs 20, the most of the calls a sync makes: 4 calls a second use at most 4,800. A test on a fake mailbox,
- * which has no quota, binds its own: `container.set(GmailLedgerPace, { callIntervalMs: 0, quotaWaitMs: 0 })`.
- */
-export const GmailLedgerPace = defineInterface<GmailLedgerPacing>({
-    name: 'GmailLedgerPace',
-    default: () => ({ callIntervalMs: 250, quotaWaitMs: 60_000 }),
-});
-
+const SOURCE = 'gmail';
 const HISTORY_ID_KEY = 'historyId';
 /** How many times a call that ran into the per-minute quota is sent again. */
 const QUOTA_RETRIES = 5;
+/**
+ * The least time between two calls. Gmail allows 6,000 quota units a minute per user, and reading a message's metadata
+ * costs 20, the most of the calls a sync makes: 4 calls a second use at most 4,800.
+ */
+const CALL_INTERVAL_MS = 250;
+/** How long a call that ran into the per-minute quota waits before it is sent again. */
+const QUOTA_WAIT_MS = 60_000;
 /** Messages read and stored together: a long first import that stops keeps what it stored, and goes on from there. */
 const BATCH_SIZE = 500;
 /** Labels of what never reached the person as mail. */
 const NOT_RECEIVED_LABELS = immutable(new Set(['DRAFT', 'SPAM', 'TRASH', 'CHAT']));
 
 /**
- * A Gmail mailbox as a ledger source: every message that reached the person, one item per message, its thread the
- * place, counted whole in `status`. A new message in an old thread is a new item. Read-only.
+ * A Gmail mailbox as the ledger source `gmail`: every message that reached the person, one item per message, its
+ * thread the place, counted whole in `status`. A new message in an old thread is a new item. Read-only.
  *
  * Goes on from the `historyId` the last sync stored, stored only once everything since is in the ledger; with none
  * stored, or when Gmail no longer keeps history that far back, lists the whole mailbox, archived mail included. Spam,
@@ -81,12 +68,11 @@ const NOT_RECEIVED_LABELS = immutable(new Set(['DRAFT', 'SPAM', 'TRASH', 'CHAT']
  * @__NO_SIDE_EFFECTS__
  */
 export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): LedgerSource {
-    const source = options.name ?? 'gmail';
     return defineLedgerSource({
-        name: source,
+        name: SOURCE,
         countedWhole: true,
-        deps: { gmail: options.gmail, items: LedgerItems, cursors: LedgerCursors, pace: GmailLedgerPace },
-        setup({ gmail, items, cursors, pace }): LedgerSourceShape {
+        deps: { gmail: options.gmail, items: LedgerItems, cursors: LedgerCursors },
+        setup({ gmail, items, cursors }): LedgerSourceShape {
             return { sync };
 
             async function sync(now: Date): Promise<LedgerSyncReport> {
@@ -103,11 +89,11 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                 };
 
                 async function syncMailbox() {
-                    const storedHistoryId = cursors.read(source, HISTORY_ID_KEY);
+                    const storedHistoryId = cursors.read(SOURCE, HISTORY_ID_KEY);
                     const changes = storedHistoryId == null ? null : await readHistory(storedHistoryId);
                     if (changes) {
                         const added = await storeMessages(changes.messageIds, null);
-                        cursors.write({ source, key: HISTORY_ID_KEY, value: changes.historyId, at: now });
+                        cursors.write({ source: SOURCE, key: HISTORY_ID_KEY, value: changes.historyId, at: now });
                         return { read: changes.messageIds.length, added, full: false };
                     }
 
@@ -122,37 +108,30 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                     const sentOnly = new Set(await listAllIds('in:sent -in:inbox'));
                     const ids = (await listAllIds('-in:drafts -in:chats')).filter(id => !sentOnly.has(id));
                     const added = await storeMessages(ids, doneLabel?.id ?? null);
-                    cursors.write({ source, key: HISTORY_ID_KEY, value: historyId, at: now });
+                    cursors.write({ source: SOURCE, key: HISTORY_ID_KEY, value: historyId, at: now });
                     return { read: ids.length, added, full: true };
                 }
 
                 /**
-                 * Reads and stores the messages not stored yet, a batch at a time. Returns how many were new. The reads of
-                 * a batch are asked for together and sent at the pace Gmail's quota allows; once one fails, those not sent
-                 * yet never are.
+                 * Reads and stores the messages not stored yet, a batch at a time. Returns how many were new. The messages
+                 * are read one after another at the pace Gmail's quota allows, so a read that fails is the last call sent:
+                 * the batch it was in is not stored, those before it are.
                  */
                 async function storeMessages(messageIds: string[], doneLabelId: string | null): Promise<number> {
                     let inserted = 0;
                     for (const batch of splitIntoChunks(messageIds, BATCH_SIZE)) {
-                        const stored = items.findStoredSourceIds(source, batch);
-                        const failed = new AbortController();
-                        const messages = await Promise.all(
-                            batch
-                                .filter(id => !stored.has(id))
-                                .map(async id => {
-                                    try {
-                                        return await getMessage(id, failed.signal);
-                                    } catch (error) {
-                                        failed.abort(error);
-                                        throw error;
-                                    }
-                                }),
-                        );
-                        inserted += items.insert(
-                            messages.flatMap(message =>
-                                message && reachedPerson(message) ? [toItem(message, doneLabelId)] : [],
-                            ),
-                        );
+                        const stored = items.findStoredSourceIds(SOURCE, batch);
+                        const newItems: NewLedgerItem[] = [];
+                        for (const id of batch) {
+                            if (stored.has(id)) {
+                                continue;
+                            }
+                            const message = await getMessage(id);
+                            if (message && reachedPerson(message)) {
+                                newItems.push(toItem(message, doneLabelId));
+                            }
+                        }
+                        inserted += items.insert(newItems);
                     }
                     return inserted;
                 }
@@ -161,7 +140,7 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                     const subject = message.subject.trim() || '(no subject)';
                     const handled = doneLabelId != null && message.labelIds.includes(doneLabelId);
                     return {
-                        source,
+                        source: SOURCE,
                         sourceId: message.id,
                         place: message.threadId,
                         placeName: subject,
@@ -268,15 +247,13 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                 }
 
                 /** `null` when the message is gone. */
-                async function getMessage(id: string, signal: AbortSignal): Promise<MailMessage | null> {
+                async function getMessage(id: string): Promise<MailMessage | null> {
                     try {
-                        const { data } = await paced(
-                            () =>
-                                client.gmail.users.messages.get(
-                                    { userId: 'me', id, format: 'metadata', metadataHeaders: ['From', 'Subject'] },
-                                    call,
-                                ),
-                            signal,
+                        const { data } = await paced(() =>
+                            client.gmail.users.messages.get(
+                                { userId: 'me', id, format: 'metadata', metadataHeaders: ['From', 'Subject'] },
+                                call,
+                            ),
                         );
                         assert(data.threadId, 'A Gmail message came without its thread');
                         return {
@@ -301,22 +278,22 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                 }
 
                 /**
-                 * Sends a call no sooner than the pace allows, and again after a wait when it ran into Gmail's per-minute
-                 * quota. Once `signal` is aborted, a call not sent yet rejects without being sent, and stops waiting.
+                 * Sends a call no sooner than {@link CALL_INTERVAL_MS} after the last one, and again after a wait when it
+                 * ran into Gmail's per-minute quota.
                  */
-                async function paced<T>(send: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+                async function paced<T>(send: () => Promise<T>): Promise<T> {
                     for (let attempt = 0; ; attempt++) {
                         const time = Date.now();
                         const at = Math.max(time, nextCallAt);
-                        nextCallAt = at + pace.callIntervalMs;
-                        await sleep(at - time, undefined, { signal });
+                        nextCallAt = at + CALL_INTERVAL_MS;
+                        await sleep(at - time);
                         try {
                             return await send();
                         } catch (error) {
                             if (attempt >= QUOTA_RETRIES || !isQuotaExceeded(error)) {
                                 throw error;
                             }
-                            await sleep(pace.quotaWaitMs, undefined, { signal });
+                            await sleep(QUOTA_WAIT_MS);
                         }
                     }
                 }

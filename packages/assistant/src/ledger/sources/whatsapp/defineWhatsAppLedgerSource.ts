@@ -11,8 +11,6 @@ import type { WhatsAppChats, WhatsAppMessage } from './WhatsAppTypes.js';
 
 /** Options of {@link defineWhatsAppLedgerSource}. */
 export interface WhatsAppLedgerSourceOptions {
-    /** The source's name; `whatsapp` by default. */
-    name?: string;
     /** The `whatsapp` skill's `wa.py`, which reads the desktop app's database read-only. */
     script: string;
     /**
@@ -46,7 +44,7 @@ export interface ToItemParams {
  * @__NO_SIDE_EFFECTS__
  */
 export function defineWhatsAppLedgerSource(options: WhatsAppLedgerSourceOptions): LedgerSource {
-    const source = options.name ?? 'whatsapp';
+    const source = 'whatsapp';
     const { script, chats } = options;
     return defineLedgerSource({
         name: source,

@@ -2,10 +2,10 @@ import { Option } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { formatHeaderBlock } from '@nzyme/cli-core/utils/formatHeaderBlock.js';
+import { formatFileSize } from '@nzyme/utils/formatFileSize.js';
 
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { draftBodyToMarkdown, extractAttachments } from './gmailContent.js';
-import { formatFileSize } from './utils/formatFileSize.js';
 import { getHeader } from './utils/getHeader.js';
 import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
 import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';

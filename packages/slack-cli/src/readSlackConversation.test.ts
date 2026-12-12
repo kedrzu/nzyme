@@ -84,6 +84,35 @@ describe('readSlackConversation — channel history', () => {
     });
 });
 
+// The bug behind the files listing: an agent read a kickoff thread whose documents were attached as
+// files and could not even learn they existed.
+test('carries the files attached to a message into its record', async () => {
+    historyResponse = {
+        ok: true,
+        messages: [
+            {
+                ...message(0),
+                files: [{ id: 'F0123ABCDEF', name: 'spec.pdf', url_private_download: 'https://files.slack.com/f' }],
+            },
+        ],
+    };
+
+    const result = await readSlackConversation({ client, target: CHANNEL_ID, limit: 5 });
+
+    expect(result.outcome === 'read' ? result.messages.map(record => record.files) : undefined).toEqual([
+        [
+            {
+                kind: 'hosted',
+                id: 'F0123ABCDEF',
+                name: 'spec.pdf',
+                type: undefined,
+                size: undefined,
+                downloadUrl: 'https://files.slack.com/f',
+            },
+        ],
+    ]);
+});
+
 describe('readSlackConversation — thread', () => {
     test('prints the whole thread, parent first, when it fits within the limit', async () => {
         repliesPages = [{ ok: true, messages: [message(0), message(1), message(2)] }];

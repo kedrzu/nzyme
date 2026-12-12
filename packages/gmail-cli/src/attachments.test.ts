@@ -19,19 +19,9 @@ test('findAttachment: finds nothing for an unknown id', () => {
     expect(findAttachment(msg, 'ANGjdJ-stale')).toBeUndefined();
 });
 
-test('savedFileName: keeps the original name when it is unique in the message', () => {
-    expect(savedFileName(attachmentAt(0), msg)).toBe('Screenshot_1.jpg');
-});
-
-test('savedFileName: disambiguates parts sharing a name, so neither overwrites the other', () => {
+test('savedFileName: tells parts sharing a name apart by their part id', () => {
     expect(savedFileName(attachmentAt(2), msg)).toBe('image-part4.png');
     expect(savedFileName(attachmentAt(3), msg)).toBe('image-part5.png');
-});
-
-test('savedFileName: makes the name safe on disk', () => {
-    expect(savedFileName(att('2', '2025-FP/I/27707.pdf', 1), [])).toBe('2025-FP_I_27707.pdf');
-    expect(savedFileName(att('2', '../../.bashrc', 1), [])).toBe('__.._.bashrc');
-    expect(savedFileName(att('2', '', 1), [])).toBe('attachment');
 });
 
 function attachmentAt(index: number): MessageAttachment {

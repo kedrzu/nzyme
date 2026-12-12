@@ -124,6 +124,8 @@
                 "packages/gmail-cli/src/cli.ts",
                 "packages/stealth-browser/bin/**",
                 "packages/stealth-browser/src/cli.ts",
+                "packages/whatsapp-cli/bin/**",
+                "packages/whatsapp-cli/src/cli.ts",
                 "packages/pulumi/src/compileFunction.worker.ts"
             ],
             "rules": { "nzyme/no-module-state": "off" }

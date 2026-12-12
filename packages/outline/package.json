@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/outline",
-    "version": "0.20.0",
+    "version": "0.21.0",
     "description": "Typed client for the Outline wiki API, with typed errors and OAuth login with token refresh, plus an in-memory fake Outline for tests",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

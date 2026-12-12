@@ -18,7 +18,7 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
     `rollup-utils`, `nuxt-tools`, `esm`, `node-utils`, `vitest`
 - **Integrations:** `assistant` (what personal assistants share: the ledger of everything that reached a person and
   what came of it, synced from pluggable sources, Gmail and WhatsApp built in), `aws`, `pulumi`, `slack`, `slack-cli` (Slack for agents, acting as the developer: read,
-  search, send and edit), `apis`, `bitwarden` (a Secrets Manager store for `secrets`),
+  search, download attached files, send and edit), `apis`, `bitwarden` (a Secrets Manager store for `secrets`),
   `discord-cli` (the Discord REST API through `openapi-cli`, as a bot), `outline` (an Outline API client and a two-way sync of a
   workspace with a local Markdown folder, run from Claude Code hooks), `stealth-browser` (a stealth Chrome over CDP
   for AI agents: launch, proxy, CLI), `google-auth` (Google OAuth sign-in with refresh tokens in a `secrets` store),
@@ -27,7 +27,8 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   Markdown file, delete), `ticketmaster-cli` (the Ticketmaster Discovery API: a typed client and
   commands to find events, attractions and venues), `lastfm-cli` (a typed read-only Last.fm client and music-discovery
   commands), `spotify-cli` (Spotify for agents: taste profile, search, playlists and the queue; never removes
-  anything)
+  anything), `whatsapp-cli` (read-only WhatsApp from the macOS desktop app's database: chats, messages,
+  attachments; a typed library and a `whatsapp` binary that runs on Node, for `npx`)
 - **Private, never published:** `github-cli`, `linear`, `sentry-cli`
 
 `bun run index` (also run by setup) generates a gitignored code map:

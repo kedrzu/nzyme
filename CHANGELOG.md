@@ -1,3 +1,26 @@
+## 0.21.0 (2026-12-12)
+
+### 🚀 Features
+
+- ⚠️  **cli-core,linear,node-utils,slack-cli:** sign agent writes with a product-supplied line naming the agent and model, and drop waiting for Slack replies ([#385](https://github.com/kedrzu/nzyme/pull/385))
+- **fireflies-cli:** add Fireflies meeting commands for agents ([#386](https://github.com/kedrzu/nzyme/pull/386))
+- **gmail-cli:** add opt-in filter commands that only add and remove labels ([#388](https://github.com/kedrzu/nzyme/pull/388))
+- ⚠️  **slack-cli:** list and download the files attached to messages ([#393](https://github.com/kedrzu/nzyme/pull/393))
+- ⚠️  **vite-img:** cache in the main checkout of the git clone by default ([#384](https://github.com/kedrzu/nzyme/pull/384))
+- ⚠️  **vue-forms:** make useYearInput a typed four-digit field only ([#387](https://github.com/kedrzu/nzyme/pull/387))
+- **whatsapp-cli:** read WhatsApp chats, messages and attachments from the macOS app, on Node for npx ([#395](https://github.com/kedrzu/nzyme/pull/395))
+
+### ⚠️  Breaking Changes
+
+- **slack-cli:** list and download the files attached to messages  ([#393](https://github.com/kedrzu/nzyme/pull/393))
+- **vue-forms:** make useYearInput a typed four-digit field only  ([#387](https://github.com/kedrzu/nzyme/pull/387))
+- **cli-core,linear,node-utils,slack-cli:** sign agent writes with a product-supplied line naming the agent and model, and drop waiting for Slack replies  ([#385](https://github.com/kedrzu/nzyme/pull/385))
+- **vite-img:** cache in the main checkout of the git clone by default  ([#384](https://github.com/kedrzu/nzyme/pull/384))
+
+### ❤️ Thank You
+
+- Michał Kędrzyński
+
 ## 0.20.0 (2026-12-09)
 
 ### 🚀 Features

@@ -2,6 +2,9 @@ import { assertNever } from '@nzyme/utils/assertNever.js';
 
 import type { SlackPersonEntry } from '@nzyme/slack/utils/fetchSlackDirectory.js';
 
+import type { SlackFileRecord } from './slackFiles.js';
+import { formatSlackFile } from './slackFiles.js';
+
 /** One rendered message, in the shape shared by `search` and `read` — enough to
  *  identify who sent it, read the full body, and jump straight to it in Slack. */
 export interface SlackMessageRecord {
@@ -11,6 +14,8 @@ export interface SlackMessageRecord {
      *  when the author id can't be resolved through the directory (a bot has no directory entry). */
     authorFallbackName: string | undefined;
     body: string;
+    /** The files attached to the message, listed under its body so a reader knows they exist. */
+    files: SlackFileRecord[];
     /** The canonical permalink Slack itself returned. Never hand-assembled — see
      *  `parseSlackPermalink`'s docs for why a home-built one is unsafe to emit. */
     permalink: string | undefined;
@@ -36,7 +41,8 @@ export interface FormatSlackMessagesOptions {
 
 /**
  * Renders message records in the one shared plain-text format the whole `slack` reading surface
- * uses: a header line with time and author, the body verbatim, the permalink last. Appends a line
+ * uses: a header line with time and author, the body verbatim, a line per attached file, the
+ * permalink last. Appends a line
  * stating how many messages were left out whenever the result is truncated — the guarantee that a
  * cut-short read or search can never be handed back looking like the whole conversation.
  */
@@ -54,7 +60,7 @@ export function formatSlackMessages(records: SlackMessageRecord[], options: Form
 function formatMessageRecord(record: SlackMessageRecord, people: SlackPersonEntry[]): string {
     const header = `[${formatTimestamp(record.ts)}] ${resolveAuthorName(record, people)}`;
     const permalinkLine = record.permalink ?? '(no permalink)';
-    return `${header}\n${record.body}\n${permalinkLine}`;
+    return [header, record.body, ...record.files.map(formatSlackFile), permalinkLine].join('\n');
 }
 
 function resolveAuthorName(record: SlackMessageRecord, people: SlackPersonEntry[]): string {

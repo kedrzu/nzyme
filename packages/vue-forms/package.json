@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/vue-forms",
-    "version": "0.20.0",
+    "version": "0.21.0",
     "description": "Vue form state and validation (useForm, useFormFields)",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

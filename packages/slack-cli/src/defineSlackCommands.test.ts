@@ -27,7 +27,17 @@ test('--help lists every command under the configured binary name and prefix', a
     const result = await openspace({ args: ['--help'] });
 
     const listed = [...result.stdout.matchAll(/^\s+openspace chat ([a-z]+)\b/gm)].map(match => match[1]);
-    expect(listed.toSorted()).toEqual(['auth', 'channels', 'edit', 'people', 'read', 'search', 'send', 'whoami']);
+    expect(listed.toSorted()).toEqual([
+        'auth',
+        'channels',
+        'download',
+        'edit',
+        'people',
+        'read',
+        'search',
+        'send',
+        'whoami',
+    ]);
     expect(result.stdout).not.toContain(' slack ');
 });
 

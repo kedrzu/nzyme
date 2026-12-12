@@ -10,6 +10,8 @@ import type { ResolvedSlackTarget, ResolveSlackTargetResult } from '@nzyme/slack
 import { assert } from '@nzyme/utils/assert.js';
 
 import type { SlackMessageRecord, SlackMessagesOmission } from './formatSlackMessages.js';
+import type { SlackApiFile } from './slackFiles.js';
+import { toSlackFileRecords } from './slackFiles.js';
 
 /** The subset of `WebClient` reading a conversation needs — narrow enough that a test can pass a
  *  plain fake. Extends the directory client since resolving a target needs it too. */
@@ -165,6 +167,7 @@ interface SlackConversationMessage {
     bot_profile?: { name?: string };
     text?: string;
     blocks?: SlackApiBlock[];
+    files?: SlackApiFile[];
 }
 
 interface ToConversationPageParams {
@@ -209,6 +212,7 @@ async function toSlackMessageRecord(
         authorId: message.user,
         authorFallbackName: message.username ?? message.bot_profile?.name,
         body: extractSlackMessageBody(message),
+        files: toSlackFileRecords(message.files),
         permalink: permalinkResponse.permalink,
     };
 }

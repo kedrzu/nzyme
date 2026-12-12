@@ -26,7 +26,8 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   Markdown file, delete), `ticketmaster-cli` (the Ticketmaster Discovery API: a typed client and
   commands to find events, attractions and venues), `lastfm-cli` (a typed read-only Last.fm client and music-discovery
   commands), `spotify-cli` (Spotify for agents: taste profile, search, playlists and the queue; never removes
-  anything)
+  anything), `whatsapp-cli` (read-only WhatsApp from the macOS desktop app's database: chats, messages,
+  attachments; a typed library and a `whatsapp` binary that runs on Node, for `npx`)
 - **Private, never published:** `github-cli`, `linear`, `sentry-cli`
 
 `bun run index` (also run by setup) generates a gitignored code map:

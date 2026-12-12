@@ -11,13 +11,13 @@ import { RuntimeConfig } from '@nzyme/config/RuntimeConfig.js';
 import { createContainer } from '@nzyme/ioc/Container.js';
 import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
 import { defineSecret } from '@nzyme/secrets/defineSecret.js';
+import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
 import type { FakeFireflies, FakeFirefliesHandler } from './__fixtures__/fakeFireflies.js';
 import { startFakeFireflies } from './__fixtures__/fakeFireflies.js';
 import type { FirefliesMeetingsJson } from './defineFirefliesMeetingsCommand.js';
 import { defineFirefliesCommands } from './defineFirefliesCommands.js';
 import type { FirefliesTranscript } from './FirefliesTypes.js';
-import { formatLocalDateTime } from './utils/formatLocalDateTime.js';
 
 const FIREFLIES_API_KEY = defineSecret('FIREFLIES_API_KEY');
 const KEY_VALUE = 'fireflies-key-sentinel-9c1e';

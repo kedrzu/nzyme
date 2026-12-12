@@ -134,8 +134,6 @@ export interface LedgerItemsShape {
     findNewestPlaceTime(where: LedgerPlaceThread): Date | null;
     /** When the first item of a source still stored was synced: when its first sync ran. `null` when it has none. */
     findFirstSyncTime(source: string): Date | null;
-    /** The id of the place a source's items carry under that readable name; `null` when none does. */
-    findPlaceByName(source: string, placeName: string): string | null;
     /** Points stored items of the source at a new link, by source id. Returns how many items changed. */
     updateLinks(source: string, links: ReadonlyMap<string, string>): number;
     /** The items matching the filter, oldest first, and how many match in all. */
@@ -185,7 +183,6 @@ export const LedgerItems = defineService({
             findNewestSourceTime,
             findNewestPlaceTime,
             findFirstSyncTime,
-            findPlaceByName,
             updateLinks,
             list,
             countStatus,
@@ -276,16 +273,6 @@ export const LedgerItems = defineService({
                 .where(eq(ledgerItems.source, source))
                 .get();
             return row?.first ?? null;
-        }
-
-        function findPlaceByName(source: string, placeName: string) {
-            const row = db
-                .select({ place: ledgerItems.place })
-                .from(ledgerItems)
-                .where(and(eq(ledgerItems.source, source), eq(ledgerItems.placeName, placeName)))
-                .limit(1)
-                .get();
-            return row?.place ?? null;
         }
 
         function updateLinks(source: string, links: ReadonlyMap<string, string>) {

@@ -63,7 +63,7 @@ What the package provides, all through the container:
 |-|-|-|
 |`LedgerDatabasePath`|interface|The file's path; the consumer binds it. The file and its folder are created on first use.|
 |`LedgerDatabase`|service|The ledger opened at that path, every migration it has not had applied.|
-|`LedgerItems`|service|The items: what a source stores and finds (`insert`, `findStoredSourceIds`, `findNewest…Time`, `findPlaceByName`, `updateLinks`), and what the commands list and mark.|
+|`LedgerItems`|service|The items: what a source stores and finds (`insert`, `findStoredSourceIds`, `findNewest…Time`, `updateLinks`), and what the commands list and mark.|
 |`LedgerCursors`|service|Where each source goes on from (`read`, `write`, `delete` in `sync_state`).|
 |`LedgerClock`|interface|The time now, as the commands record it; the system clock by default.|
 

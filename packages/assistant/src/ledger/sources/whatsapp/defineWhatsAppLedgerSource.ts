@@ -1,4 +1,5 @@
 import type { WhatsAppDatabase } from '@nzyme/whatsapp-cli/openWhatsAppDatabase.js';
+import { foldText } from '@nzyme/whatsapp-cli/utils/foldText.js';
 import type { WhatsAppChat, WhatsAppMessage } from '@nzyme/whatsapp-cli/WhatsAppTypes.js';
 
 import { LedgerItems } from '../../LedgerItems.js';
@@ -84,14 +85,14 @@ export function defineWhatsAppLedgerSource(options: WhatsAppLedgerSourceOptions)
                     ...listedChats.groups.map(name => ({
                         query: name,
                         name,
-                        isListed: (chat: WhatsAppChat) => fold(chat.name ?? '') === fold(name),
-                        place: items.findPlaceByName(source, name),
+                        // Only a group: a one-to-one chat whose contact has the group's name is not the chat listed.
+                        isListed: (chat: WhatsAppChat) =>
+                            chat.kind === 'group' && foldText(chat.name ?? '') === foldText(name),
                     })),
                     ...listedChats.people.map(person => ({
                         query: person.jid,
                         name: person.name,
                         isListed: (chat: WhatsAppChat) => chat.jid === person.jid,
-                        place: person.jid,
                     })),
                 ];
 
@@ -117,9 +118,8 @@ export function defineWhatsAppLedgerSource(options: WhatsAppLedgerSourceOptions)
                         continue;
                     }
 
-                    const since = listedChat.place
-                        ? items.findNewestPlaceTime({ source, place: listedChat.place, thread: null })
-                        : null;
+                    // From the found chat's own items: another chat stored under the same name is not this one.
+                    const since = items.findNewestPlaceTime({ source, place: lookup.chat.jid, thread: null });
                     const messages = db.readMessages({ chat: lookup.chat, since: since ?? undefined });
                     chatCount++;
                     added += items.insert(
@@ -144,9 +144,4 @@ export function defineWhatsAppLedgerSource(options: WhatsAppLedgerSourceOptions)
             }
         },
     });
-}
-
-/** The text with accents dropped and lowercased, so chat names compare regardless of either. */
-function fold(text: string): string {
-    return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 }

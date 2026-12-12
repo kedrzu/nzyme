@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { CommandScope } from '@nzyme/cli-core/Command.js';
 import { createTestContainer } from '@nzyme/ioc-testing/createTestContainer.js';
 import type { WhatsAppDatabase } from '@nzyme/whatsapp-cli/openWhatsAppDatabase.js';
+import { foldText } from '@nzyme/whatsapp-cli/utils/foldText.js';
 import { WhatsAppDatabaseError } from '@nzyme/whatsapp-cli/WhatsAppDatabaseError.js';
 import type { WhatsAppChat, WhatsAppChatLookup, WhatsAppMessage } from '@nzyme/whatsapp-cli/WhatsAppTypes.js';
 
@@ -140,6 +141,46 @@ test('a chat the reader matched that is not the listed one is not read', async (
     expect(ledger.items()).toEqual([]);
 });
 
+test('a listed group is not satisfied by a one-to-one chat whose contact has its name', async () => {
+    // The group is gone (left or deleted), and a contact named like it is the only chat the reader finds.
+    phone.delete('4812@g.us');
+    phone.set('48500@s.whatsapp.net', {
+        name: 'Family',
+        messages: [msg('d1', '48500@s.whatsapp.net', 'Family', 2, 'Private')],
+    });
+    const ledger = createLedger();
+
+    const report = await ledger.sync(listedSource({ groups: ['Family'], people: [] }));
+
+    expect(report.gaps).toEqual(['Family: "Family" matched another chat, which is not read']);
+    expect(readCalls).toEqual([]);
+    expect(ledger.items()).toEqual([]);
+});
+
+test('a listed group goes on from its own newest message, not from another chat stored under its name', async () => {
+    // A listed person under the group's name, with a message newer than all of the group's.
+    const person = { name: 'Sigma Team', jid: '48600@s.whatsapp.net' };
+    phone.set(person.jid, { name: 'Zoe', messages: [msg('z1', person.jid, 'Zoe', 30, 'Hi')] });
+    await createLedger().sync(listedSource({ groups: [], people: [person] }));
+    readCalls = [];
+    const ledger = createLedger();
+
+    const report = await ledger.sync(listedSource({ groups: ['Sigma Team'], people: [person] }));
+
+    expect(report.lines).toEqual(['2 new items from 2 chats']);
+    expect(readCalls[0]).toEqual({ chat: 'Sigma Team', since: undefined });
+});
+
+test('a listed group name matches the chat regardless of diacritics, ł included', async () => {
+    phone.set('1400@g.us', { name: 'Łódź', messages: [msg('l1', '1400@g.us', 'Łódź', 3, 'Cześć')] });
+    const ledger = createLedger();
+
+    const report = await ledger.sync(listedSource({ groups: ['Lodz'], people: [] }));
+
+    expect(report).toEqual({ lines: ['1 new items from 1 chats'], gaps: [] });
+    expect(ledger.items().map(item => [item.place, item.title])).toEqual([['1400@g.us', 'Cześć']]);
+});
+
 test('a WhatsApp database that cannot be opened fails the source with what to do', async () => {
     const message =
         'No WhatsApp database at /x/ChatStorage.sqlite - is the WhatsApp desktop app installed and logged in?';
@@ -216,7 +257,7 @@ function createLedger(open: () => Promise<WhatsAppDatabase> = () => Promise.reso
 
 /**
  * The phone as the desktop app's database answers for it: a chat found by its exact JID, or by a name fragment (an
- * exact name winning); messages oldest first, from `since` on.
+ * exact name winning), names compared folded as the reader does; messages oldest first, from `since` on.
  */
 function openPhone(): WhatsAppDatabase {
     openDatabases++;
@@ -248,9 +289,9 @@ function openPhone(): WhatsAppDatabase {
 
     function findChat(query: string): WhatsAppChatLookup {
         const matching = chats.filter(chat =>
-            query.includes('@') ? chat.jid === query : (chat.name ?? '').includes(query),
+            query.includes('@') ? chat.jid === query : foldText(chat.name ?? '').includes(foldText(query)),
         );
-        const exact = matching.filter(chat => chat.name === query);
+        const exact = matching.filter(chat => foldText(chat.name ?? '') === foldText(query));
         const found = exact.length === 1 ? exact[0] : matching.length === 1 ? matching[0] : undefined;
         if (found) {
             return { status: 'found', chat: found };

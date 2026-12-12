@@ -1,6 +1,7 @@
 /**
  * Parses `YYYY-MM-DD` or `YYYY-MM-DD HH:MM` as a time in the machine's time zone; `null` when the text is neither,
- * or names a day or time that does not exist (`2026-02-30`, `24:00`).
+ * or names a day or time that does not exist on the calendar (`2026-02-30`, `24:00`). A wall-clock time the clock
+ * skips at a daylight-saving change (`02:30` on a spring-forward night) is the moment just after the jump.
  * @util
  * @__NO_SIDE_EFFECTS__
  */
@@ -15,7 +16,8 @@ export function parseLocalMinute(text: string): Date | null {
         return null;
     }
 
-    const date = new Date(year, month - 1, day, hour, minute);
-    const exists = date.getMonth() === month - 1 && date.getDate() === day && date.getHours() === hour && minute < 60;
-    return exists ? date : null;
+    // Checked on the UTC calendar, which has no daylight-saving gaps, so a skipped local time is not rejected.
+    const calendar = new Date(Date.UTC(year, month - 1, day));
+    const exists = calendar.getUTCMonth() === month - 1 && calendar.getUTCDate() === day && hour < 24 && minute < 60;
+    return exists ? new Date(year, month - 1, day, hour, minute) : null;
 }

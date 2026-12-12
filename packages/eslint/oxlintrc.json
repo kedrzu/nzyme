@@ -41,6 +41,7 @@
             {
                 "externalPackages": [
                     "@playwright/test",
+                    "drizzle-orm/sqlite-core",
                     "fast-xml-parser",
                     "node:path",
                     "node:url",

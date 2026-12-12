@@ -56,6 +56,14 @@ Options: `apiKey` (any `Injectable<string>`; a declared secret is one), `prefix`
 a request, so `--help` works without it; a secret that is not set fails with one line naming the
 `secrets set` command.
 
+## Call Fireflies from your own code
+
+`defineFirefliesClient({ apiKey, endpoint? })` is the client the commands use, as a service: a unit that calls
+Fireflies declares it in its `deps` and sends a GraphQL document through it,
+`client<T>({ operation: 'transcript', query, variables, nullOn: ['object_not_found'] })`, which returns the field
+`operation` names. Rate limits are waited out; every failure is a `FirefliesError` that never carries the key. A test
+replaces the client with `container.set(Client, fake)`.
+
 ## Commands
 
 |Command|Does|

@@ -146,8 +146,8 @@ recreate a local schema that holds seeded data.
 
 ## Helpers a repo provides
 
-nzyme ships no database package; the repo's database package owns these, each with the contract
-described in the references:
+nzyme ships no Postgres database package (`@nzyme/assistant` owns only its own SQLite ledger); the repo's
+database package owns these, each with the contract described in the references:
 
 - `DatabaseClient` service wrapping `drizzle(postgresClient)` — no `schema` option, optional query
   logging behind a local-only flag;

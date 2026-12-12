@@ -26,6 +26,8 @@ export interface ExecuteOptions {
      * program, so no command has to opt in or be subclassed. See {@link CommandErrorHandler}.
      */
     onError?: CommandErrorHandler;
+    /** The command line to run, without the binary; the process's own arguments by default. */
+    args?: readonly string[];
 }
 
 /**
@@ -55,7 +57,7 @@ export async function execute(options: ExecuteOptions): Promise<void> {
     const context = { container, onError: options.onError };
     let command: Command<CommandContext>;
     try {
-        command = cli.process(process.argv.slice(2), context);
+        command = cli.process([...(options.args ?? process.argv.slice(2))], context);
     } catch (error) {
         if (!(error instanceof Error)) {
             throw error;

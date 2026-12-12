@@ -5,6 +5,8 @@ import { Cli } from 'clipanion';
 
 import { createContainer } from '@nzyme/ioc/Container.js';
 
+import { runCommands } from './__fixtures__/runCommands.js';
+import { CliBinaryName } from './CliBinaryName.js';
 import type { CommandContext, CommandErrorHandler } from './Command.js';
 import { Command } from './Command.js';
 
@@ -89,6 +91,20 @@ test('without a handler the original error is reported', async () => {
 
     expect(reported).toEqual([{ error: thrown }]);
     expect(exitCodes).toEqual([1]);
+});
+
+test("a unit resolved in a command's container names the CLI the person typed", async () => {
+    class BinaryNameCommand extends Command {
+        static override readonly paths = [['whoami']];
+
+        protected override run() {
+            this.context.stdout.write(`${this.container.resolve(CliBinaryName)}\n`);
+        }
+    }
+
+    const result = await runCommands({ commands: [BinaryNameCommand], args: ['whoami'], binaryName: 'openspace' });
+
+    expect(result.stdout).toBe('openspace\n');
 });
 
 /** Runs {@link FailingCommand} through clipanion, the same path `execute()` takes. */

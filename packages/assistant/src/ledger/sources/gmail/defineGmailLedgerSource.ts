@@ -1,5 +1,3 @@
-import { setTimeout as sleep } from 'node:timers/promises';
-
 import type { GmailClientShape } from '@nzyme/gmail-cli/defineGmailClient.js';
 import { findLabel } from '@nzyme/gmail-cli/utils/findLabel.js';
 import { getHeader } from '@nzyme/gmail-cli/utils/getHeader.js';
@@ -8,6 +6,7 @@ import { filterNotNull } from '@nzyme/utils/array/filterNotNull.js';
 import { splitIntoChunks } from '@nzyme/utils/array/splitIntoChunks.js';
 import { assert } from '@nzyme/utils/assert.js';
 import { immutable } from '@nzyme/utils/immutable.js';
+import { waitFor } from '@nzyme/utils/waitFor.js';
 
 import { LedgerCursors } from '../../LedgerCursors.js';
 import { LedgerItems } from '../../LedgerItems.js';
@@ -286,14 +285,14 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                         const time = Date.now();
                         const at = Math.max(time, nextCallAt);
                         nextCallAt = at + CALL_INTERVAL_MS;
-                        await sleep(at - time);
+                        await waitFor(at - time);
                         try {
                             return await send();
                         } catch (error) {
                             if (attempt >= QUOTA_RETRIES || !isQuotaExceeded(error)) {
                                 throw error;
                             }
-                            await sleep(QUOTA_WAIT_MS);
+                            await waitFor(QUOTA_WAIT_MS);
                         }
                     }
                 }

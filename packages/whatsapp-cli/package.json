@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/whatsapp-cli",
-    "version": "0.20.0",
+    "version": "0.21.0",
     "description": "Read-only WhatsApp for agents: chats, messages and attachments from the macOS desktop app's database, as a CLI on Node (npx) and a typed library",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

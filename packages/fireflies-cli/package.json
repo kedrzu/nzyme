@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/fireflies-cli",
-    "version": "0.20.0",
+    "version": "0.21.0",
     "description": "Fireflies.ai meeting transcripts for agents: list your meetings, write one to a Markdown file, delete it",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

@@ -65,7 +65,6 @@ const SOURCES: LedgerSource[] = [
         setup: () => ({ sync: () => Promise.resolve({ lines: ['nothing to read'] }) }),
     }),
     defineWhatsAppLedgerSource({
-        script: '/nonexistent/wa.py',
         chats: async (): Promise<WhatsAppChats> => {
             const text = await readFile('/nonexistent/chats.json', 'utf8');
             return { groups: [text], people: [] };

@@ -67,6 +67,7 @@
         "@nzyme/gmail-cli": "workspace:*",
         "@nzyme/ioc": "workspace:*",
         "@nzyme/utils": "workspace:*",
+        "@nzyme/whatsapp-cli": "workspace:*",
         "drizzle-orm": "^0.45.4",
       },
       "devDependencies": {

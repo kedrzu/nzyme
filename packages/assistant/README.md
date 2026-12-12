@@ -45,7 +45,7 @@ await execute({
         ...defineLedgerCommands({
             // Synced in this order: a long first import best last.
             sources: [
-                defineWhatsAppLedgerSource({ script: '/path/to/wa.py', chats: 'all' }),
+                defineWhatsAppLedgerSource({ chats: 'all' }),
                 // The client the project's `gmail` commands sign in with (`defineGmailClient` of `@nzyme/gmail-cli`).
                 defineGmailLedgerSource({ gmail: MyGmail }),
             ],
@@ -93,9 +93,11 @@ migrations ship in the package (`migrations/ledger/`).
   from `defineGmailClient` (`@nzyme/gmail-cli`), so the source signs in as the project's `gmail` commands do
   and its errors name their sign-in command. `handledLabel` takes mail with that label in as `handled` at
   the first sync (work done before the ledger).
-- **WhatsApp** — `defineWhatsAppLedgerSource({ script, chats })`, the source `whatsapp`, read from the macOS desktop app
-  through the `whatsapp` skill's `wa.py` (`script`), by `ReadWhatsAppCommand`: `chats: 'all'` reads every
-  chat, or a function returns the only chats read (`{ groups, people }`).
+- **WhatsApp** — `defineWhatsAppLedgerSource({ chats })`, the source `whatsapp`, read in-process from the macOS
+  desktop app's database through `@nzyme/whatsapp-cli`, opened by `OpenWhatsAppDatabaseCommand` (a test sets a
+  fake database in its place): `chats: 'all'` reads every chat, or a function returns the only chats read
+  (`{ groups, people }`). A listed chat not found, or matched by more than one, is `NOT SYNCED`; a database
+  that is missing or cannot be read (no Full Disk Access) fails the source with what to do.
 
 ## Add a source
 

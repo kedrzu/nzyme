@@ -6,8 +6,7 @@ import { Command } from '@nzyme/cli-core/Command.js';
 import { immutable } from '@nzyme/utils/immutable.js';
 
 import { ensureLabel } from './ensureLabel.js';
-import type { GmailClient } from './createGmailClient.js';
-import { createGmailClient } from './createGmailClient.js';
+import type { GmailClient } from './defineGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import type { PlannedChange } from './labelRules.js';
 import { planThreadChange, RuleViolation } from './labelRules.js';
@@ -92,12 +91,7 @@ export function defineGmailThreadLabelCommand(params: GmailCommandParams): Comma
                 throw new UsageError('Pass --add, --remove or --set.');
             }
 
-            const client = await createGmailClient({
-                auth: this.container.resolve(params.auth),
-                params,
-                binaryName: this.cli.binaryName,
-                account: this.account,
-            });
+            const client = await this.container.resolve(params.client).authorize(this.account);
             const { gmail, call } = client;
             const labels = (await gmail.users.labels.list({ userId: 'me' }, call)).data.labels ?? [];
 

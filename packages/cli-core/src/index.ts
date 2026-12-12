@@ -1,3 +1,4 @@
+export * from './CliBinaryName.js';
 export * from './Command.js';
 export * from './execute.js';
 export * from './initialize.js';

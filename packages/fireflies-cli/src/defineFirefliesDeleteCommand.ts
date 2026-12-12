@@ -4,7 +4,6 @@ import { Command } from '@nzyme/cli-core/Command.js';
 import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
 import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
-import { createFirefliesClient } from './createFirefliesClient.js';
 import type { FirefliesCommandParams } from './FirefliesCommandsOptions.js';
 import type { FirefliesTranscript } from './FirefliesTypes.js';
 import { formatMinutes } from './utils/formatMinutes.js';
@@ -45,10 +44,7 @@ export function defineFirefliesDeleteCommand(params: FirefliesCommandParams): Co
         id = Option.String({ name: 'id' });
 
         override async run() {
-            const client = createFirefliesClient({
-                apiKey: () => this.container.resolve(params.apiKey),
-                endpoint: params.endpoint,
-            });
+            const client = this.container.resolve(params.client);
             const deleted = await client<FirefliesTranscript>({
                 operation: 'deleteTranscript',
                 query: DELETE_MUTATION,

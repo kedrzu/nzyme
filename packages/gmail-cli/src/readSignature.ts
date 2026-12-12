@@ -2,7 +2,7 @@ import type { Writable } from 'node:stream';
 
 import { errorMessage } from '@nzyme/google-auth/utils/errorMessage.js';
 
-import type { GmailClient } from './createGmailClient.js';
+import type { GmailClient } from './defineGmailClient.js';
 
 /**
  * The Gmail signature (HTML) of the account's default send-as address, empty when it has none. A

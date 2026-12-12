@@ -2,7 +2,6 @@ import { Option } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 
-import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { getHeader } from './utils/getHeader.js';
 import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
@@ -32,12 +31,7 @@ export function defineGmailDraftDiscardCommand(params: GmailCommandParams): Comm
         account = Option.String('--account', { description: 'The account to act as; needed when several are usable' });
 
         override async run() {
-            const { gmail, call } = await createGmailClient({
-                auth: this.container.resolve(params.auth),
-                params,
-                binaryName: this.cli.binaryName,
-                account: this.account,
-            });
+            const { gmail, call } = await this.container.resolve(params.client).authorize(this.account);
             const draft = await gmail.users.drafts.get({ userId: 'me', id: this.id, format: 'metadata' }, call);
             const message = draft.data.message;
             if (!message?.id || !message.labelIds?.includes('DRAFT')) {

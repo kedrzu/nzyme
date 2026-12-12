@@ -1,0 +1,201 @@
+{
+    "version": "6",
+    "dialect": "sqlite",
+    "id": "e87d8045-a0fa-4285-a89e-526357101241",
+    "prevId": "00000000-0000-0000-0000-000000000000",
+    "tables": {
+        "item_matters": {
+            "name": "item_matters",
+            "columns": {
+                "item_id": {
+                    "name": "item_id",
+                    "type": "integer",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "matter": {
+                    "name": "matter",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "linked_at": {
+                    "name": "linked_at",
+                    "type": "integer",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                }
+            },
+            "indexes": {
+                "item_matters_matter": {
+                    "name": "item_matters_matter",
+                    "columns": ["matter"],
+                    "isUnique": false
+                }
+            },
+            "foreignKeys": {
+                "item_matters_item_id_items_id_fk": {
+                    "name": "item_matters_item_id_items_id_fk",
+                    "tableFrom": "item_matters",
+                    "tableTo": "items",
+                    "columnsFrom": ["item_id"],
+                    "columnsTo": ["id"],
+                    "onDelete": "cascade",
+                    "onUpdate": "no action"
+                }
+            },
+            "compositePrimaryKeys": {
+                "item_matters_item_id_matter_pk": {
+                    "columns": ["item_id", "matter"],
+                    "name": "item_matters_item_id_matter_pk"
+                }
+            },
+            "uniqueConstraints": {},
+            "checkConstraints": {}
+        },
+        "items": {
+            "name": "items",
+            "columns": {
+                "id": {
+                    "name": "id",
+                    "type": "integer",
+                    "primaryKey": true,
+                    "notNull": true,
+                    "autoincrement": true
+                },
+                "source": {
+                    "name": "source",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "source_id": {
+                    "name": "source_id",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "place": {
+                    "name": "place",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "place_name": {
+                    "name": "place_name",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "thread": {
+                    "name": "thread",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": false,
+                    "autoincrement": false
+                },
+                "author": {
+                    "name": "author",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": false,
+                    "autoincrement": false
+                },
+                "title": {
+                    "name": "title",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "link": {
+                    "name": "link",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": false,
+                    "autoincrement": false
+                },
+                "happened_at": {
+                    "name": "happened_at",
+                    "type": "integer",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "synced_at": {
+                    "name": "synced_at",
+                    "type": "integer",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "processed_at": {
+                    "name": "processed_at",
+                    "type": "integer",
+                    "primaryKey": false,
+                    "notNull": false,
+                    "autoincrement": false
+                },
+                "outcome": {
+                    "name": "outcome",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": false,
+                    "autoincrement": false
+                },
+                "outcome_link": {
+                    "name": "outcome_link",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": false,
+                    "autoincrement": false
+                },
+                "told_at": {
+                    "name": "told_at",
+                    "type": "integer",
+                    "primaryKey": false,
+                    "notNull": false,
+                    "autoincrement": false
+                }
+            },
+            "indexes": {
+                "items_source_id": {
+                    "name": "items_source_id",
+                    "columns": ["source", "source_id"],
+                    "isUnique": true
+                },
+                "items_place": {
+                    "name": "items_place",
+                    "columns": ["source", "place", "thread", "happened_at"],
+                    "isUnique": false
+                },
+                "items_state": {
+                    "name": "items_state",
+                    "columns": ["processed_at", "told_at"],
+                    "isUnique": false
+                }
+            },
+            "foreignKeys": {},
+            "compositePrimaryKeys": {},
+            "uniqueConstraints": {},
+            "checkConstraints": {}
+        }
+    },
+    "views": {},
+    "enums": {},
+    "_meta": {
+        "schemas": {},
+        "tables": {},
+        "columns": {}
+    },
+    "internal": {
+        "indexes": {}
+    }
+}

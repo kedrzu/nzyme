@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from 'bun:test';
 
+import type { CommandRunResult } from '@nzyme/cli-core/__fixtures__/runCommands.js';
 import { CommandScope } from '@nzyme/cli-core/Command.js';
 import { createContainer } from '@nzyme/ioc/Container.js';
 import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
 import { createMemoryStore } from '@nzyme/secrets/__fixtures__/createMemoryStore.js';
 
-import type { FakeGoogleOptions, GoogleCommandResult } from './__fixtures__/googleTestCli.js';
+import type { FakeGoogleOptions } from './__fixtures__/googleTestCli.js';
 import {
     ACCESS_TOKEN,
     CLIENT,
@@ -155,7 +156,7 @@ function fake(options: FakeGoogleOptions) {
     return google;
 }
 
-function expectNoCredential(result: GoogleCommandResult) {
+function expectNoCredential(result: CommandRunResult) {
     const output = [result.stdout, result.stderr, result.errors].join('\n');
     for (const credential of CREDENTIALS) {
         expect(output).not.toContain(credential);

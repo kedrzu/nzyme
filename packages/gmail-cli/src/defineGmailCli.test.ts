@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 
 import { UsageError } from '@nzyme/cli-core';
-import type { GoogleCommandResult } from '@nzyme/google-auth/__fixtures__/googleTestCli.js';
+import type { CommandRunResult } from '@nzyme/cli-core/__fixtures__/runCommands.js';
 import {
     CLIENT,
     CLIENT_ID,
@@ -117,7 +117,7 @@ function run(
     });
 }
 
-function expectNoCredential(result: GoogleCommandResult) {
+function expectNoCredential(result: CommandRunResult) {
     const output = [result.stdout, result.stderr, result.errors].join('\n');
     for (const credential of CREDENTIALS) {
         expect(output).not.toContain(credential);

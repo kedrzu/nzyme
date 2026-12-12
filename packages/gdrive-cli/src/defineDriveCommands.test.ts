@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, expect, spyOn, test } from 'bun:test';
 
-import type { GoogleCommandResult } from '@nzyme/google-auth/__fixtures__/googleTestCli.js';
+import type { CommandRunResult } from '@nzyme/cli-core/__fixtures__/runCommands.js';
 import {
     CLIENT_KEYS,
     CREDENTIALS,
@@ -357,7 +357,7 @@ function run(drive: ReturnType<typeof startFakeDrive>, args: string[], options: 
     return runCommands({ commands, args, endpoints: drive.endpoints, stdin: options.stdin });
 }
 
-function listedCommands(result: GoogleCommandResult) {
+function listedCommands(result: CommandRunResult) {
     return [...result.stdout.matchAll(/^\s+nzyme drive ([a-z]+)\b/gm)].map(match => match[1]).toSorted();
 }
 
@@ -367,7 +367,7 @@ async function tempDir() {
     return dir;
 }
 
-function expectNoCredential(result: GoogleCommandResult) {
+function expectNoCredential(result: CommandRunResult) {
     const output = [result.stdout, result.stderr, result.errors].join('\n');
     for (const credential of CREDENTIALS) {
         expect(output).not.toContain(credential);

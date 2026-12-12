@@ -1,5 +1,7 @@
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
 
+import type { FirefliesClient } from './defineFirefliesClient.js';
+
 /** Options of {@link defineFirefliesCommands}. */
 export interface FirefliesCommandsOptions {
     /** The command path prefix, space-separated. Default `fireflies`. */
@@ -18,8 +20,6 @@ export interface FirefliesCommandsOptions {
 export interface FirefliesCommandParams {
     /** The command path prefix, space-separated. */
     prefix: string;
-    /** The API key, resolved through the command's container. */
-    apiKey: Injectable<string>;
-    /** The GraphQL endpoint; the production one when unset. */
-    endpoint?: string;
+    /** The set's client from `defineFirefliesClient`, with the API key and endpoint. */
+    client: Injectable<FirefliesClient>;
 }

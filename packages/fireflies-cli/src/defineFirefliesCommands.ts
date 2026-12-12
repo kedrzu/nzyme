@@ -1,5 +1,6 @@
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 
+import { defineFirefliesClient } from './defineFirefliesClient.js';
 import { defineFirefliesDeleteCommand } from './defineFirefliesDeleteCommand.js';
 import { defineFirefliesMeetingsCommand } from './defineFirefliesMeetingsCommand.js';
 import { defineFirefliesTranscriptCommand } from './defineFirefliesTranscriptCommand.js';
@@ -13,8 +14,7 @@ import type { FirefliesCommandParams, FirefliesCommandsOptions } from './Firefli
 export function defineFirefliesCommands(options: FirefliesCommandsOptions): CommandClass[] {
     const params: FirefliesCommandParams = {
         prefix: options.prefix ?? 'fireflies',
-        apiKey: options.apiKey,
-        endpoint: options.endpoint,
+        client: defineFirefliesClient({ apiKey: options.apiKey, endpoint: options.endpoint }),
     };
 
     return [

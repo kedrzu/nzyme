@@ -6,7 +6,7 @@ import { defineService } from '@nzyme/ioc/Service.js';
  * Something `ledger sync` brings items in from — a mailbox, a chat app, a task tracker — defined with
  * {@link defineLedgerSource}: a service resolved per command, and only by the `sync` that reads it, so `status`,
  * `list` and `--help` never touch its sign-in or key. Its `name` is what its items' `source` and its `sync_state`
- * rows carry, so two sources of one kind (two Gmail accounts) take two names.
+ * rows carry, so no two sources of a ledger share a name.
  */
 export interface LedgerSource extends Service<LedgerSourceShape> {
     /** Whether `status` counts the source in one row rather than per place: its places are too many to list. */

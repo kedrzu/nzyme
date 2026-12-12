@@ -105,11 +105,12 @@ export function whatsAppCommandPath(prefix: string, name: string): string[] {
 }
 
 /**
- * A `--since`/`--until` value as a local time; a `UsageError` naming the option when it is not one.
+ * A `--since`/`--until` value as a local time, `undefined` when it is not given or empty; a `UsageError` naming the
+ * option when it is not a time.
  * @__NO_SIDE_EFFECTS__
  */
 export function parseTimeOption(option: string, value: string | undefined): Date | undefined {
-    if (value === undefined) {
+    if (!value) {
         return undefined;
     }
 

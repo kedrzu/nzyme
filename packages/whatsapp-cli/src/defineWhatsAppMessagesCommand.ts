@@ -69,12 +69,12 @@ export function defineWhatsAppMessagesCommand(params: WhatsAppCommandParams): Co
             const limit = parseCount({ value: this.count, option: '-n' });
             const since = parseTimeOption('--since', this.since);
             const until = parseTimeOption('--until', this.until);
-            const chat = this.chat === undefined ? undefined : this.resolveChat(db, this.chat);
+            const chat = this.chat ? this.resolveChat(db, this.chat) : undefined;
             if (typeof chat === 'number') {
                 return Promise.resolve(chat);
             }
 
-            const messages = db.readMessages({ chat, grep: this.grep, since, until, limit });
+            const messages = db.readMessages({ chat, grep: this.grep || undefined, since, until, limit });
             for (const message of messages) {
                 if (this.json) {
                     const line: WhatsAppMessageJson = {

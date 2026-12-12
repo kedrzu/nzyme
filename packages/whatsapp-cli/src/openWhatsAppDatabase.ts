@@ -37,7 +37,7 @@ export interface ListWhatsAppChatsParams {
 export interface ReadWhatsAppMessagesParams {
     /** Only this chat's messages; every chat's by default. */
     chat?: WhatsAppChat;
-    /** Only messages whose text contains this (case-insensitive for ASCII letters). */
+    /** Only messages whose text contains this (case-insensitive for ASCII letters); every message when empty. */
     grep?: string;
     /** Messages at or after this time. */
     since?: Date;
@@ -173,7 +173,7 @@ export async function openWhatsAppDatabase(options: OpenWhatsAppDatabaseOptions 
     function readMessages(params: ReadWhatsAppMessagesParams = {}): WhatsAppMessage[] {
         const where: string[] = [];
         const values: SQLInputValue[] = [];
-        if (params.grep != null) {
+        if (params.grep) {
             where.push('m.ZTEXT LIKE ?');
             values.push(`%${params.grep}%`);
         }

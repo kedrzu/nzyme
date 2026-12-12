@@ -60,7 +60,7 @@ export function defineWhatsAppMediaCommand(params: WhatsAppCommandParams): Comma
             const until = parseTimeOption('--until', this.until);
             const kind = this.kind === undefined ? undefined : parseKind(this.kind);
             const dir = this.copy === undefined ? undefined : resolve(expandHome(this.copy));
-            const chat = this.resolveChat(db, this.chat);
+            const chat = this.chat ? this.resolveChat(db, this.chat) : undefined;
             if (typeof chat === 'number') {
                 return chat;
             }

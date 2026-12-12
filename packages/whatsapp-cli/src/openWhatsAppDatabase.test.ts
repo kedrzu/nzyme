@@ -109,6 +109,16 @@ test('readMessages without a chat reads every chat, and grep filters by text', a
     expect(db.readMessages({ grep: 'invoice' }).map(message => message.chat)).toEqual(['Anna', 'Bob']);
 });
 
+test('an empty grep filters nothing, messages without text included', async () => {
+    const fixture = setup();
+    const chat = fixture.addChat({ name: 'Anna', jid: '1@s.whatsapp.net' });
+    fixture.addMessage({ chat, time: new Date(2026, 11, 1), text: 'Hi' });
+    fixture.addMessage({ chat, time: new Date(2026, 11, 2), type: 1, media: { localPath: 'Media/1/photo.jpg' } });
+    const db = await open(fixture);
+
+    expect(db.readMessages({ grep: '' })).toHaveLength(2);
+});
+
 test('the sender is me, the contact of a one-to-one chat, or the group member by name, push name or ID', async () => {
     const fixture = setup();
     const dm = fixture.addChat({ name: 'Anna', jid: '1@s.whatsapp.net' });

@@ -45,6 +45,23 @@ test('a chat that matches nothing, several chats, and a bad argument each exit w
     expect(badArgument.stderr).toContain('--since must be');
 });
 
+test('an empty --chat, --grep, --since or --until counts as not given', async () => {
+    const fixture = setup();
+    const anna = fixture.addChat({ name: 'Anna', jid: '1@s.whatsapp.net' });
+    const bob = fixture.addChat({ name: 'Bob', jid: '2@s.whatsapp.net' });
+    fixture.addMessage({ chat: anna, time: new Date(2026, 11, 1), text: 'Hi' });
+    fixture.addMessage({ chat: bob, time: new Date(2026, 11, 2), type: 1, media: { localPath: 'Media/2/photo.jpg' } });
+    const empty = ['--chat', '', '--since', '', '--until', ''];
+
+    const messages = await run(fixture, ['messages', ...empty, '--grep', '', '--json']);
+    const media = await run(fixture, ['media', ...empty]);
+
+    expect(messages.exitCode).toBe(WHATSAPP_EXIT_CODE.SUCCESS);
+    expect(messages.stdout.trimEnd().split('\n')).toHaveLength(2);
+    expect(media.exitCode).toBe(WHATSAPP_EXIT_CODE.SUCCESS);
+    expect(media.stdout).toContain('Bob: [image');
+});
+
 test('a missing database fails with one line saying what to check', async () => {
     const fixture = setup();
     rmSync(join(fixture.dir, 'ChatStorage.sqlite'));

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 
 import { CliBinaryName } from '@nzyme/cli-core/CliBinaryName.js';
 import { CommandScope } from '@nzyme/cli-core/Command.js';
-import type { GmailClientShape } from '@nzyme/gmail-cli/defineGmailClient.js';
 import { defineGmailClient } from '@nzyme/gmail-cli/defineGmailClient.js';
 import { gmailService } from '@nzyme/gmail-cli/gmailService.js';
 import {
@@ -19,19 +18,20 @@ import {
 import { defineGoogleAuth } from '@nzyme/google-auth/defineGoogleAuth.js';
 import { GoogleEndpoints } from '@nzyme/google-auth/GoogleEndpoints.js';
 import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
-import { defineService } from '@nzyme/ioc/Service.js';
 import { createTestContainer } from '@nzyme/ioc-testing/createTestContainer.js';
 import { createMemoryStore } from '@nzyme/secrets/__fixtures__/createMemoryStore.js';
 
 import { LedgerCursors } from '../../LedgerCursors.js';
 import { LedgerDatabasePath } from '../../LedgerDatabase.js';
 import { LedgerItems } from '../../LedgerItems.js';
-import type { GmailLedgerSourceOptions } from './defineGmailLedgerSource.js';
-import { defineGmailLedgerSource } from './defineGmailLedgerSource.js';
+import type { GmailLedgerPacing, GmailLedgerSourceOptions } from './defineGmailLedgerSource.js';
+import { defineGmailLedgerSource, GmailLedgerPace } from './defineGmailLedgerSource.js';
 
 const EMAIL = 'me@example.com';
 const NOW = new Date(Date.UTC(2026, 11, 11, 8));
 const DONE_LABEL_ID = 'Label_7';
+/** The fake has no quota to stay under: Gmail's pace would only make the tests slow. */
+const UNPACED: GmailLedgerPacing = { callIntervalMs: 0, quotaWaitMs: 0 };
 
 /** One message as the fake mailbox holds it. */
 interface MailboxMessage {
@@ -50,6 +50,8 @@ let mailbox: MailboxMessage[];
 let oldestKeptHistory: number;
 /** Messages read before the fake fails, to cut a sync short; unlimited when `undefined`. */
 let readsBeforeFailure: number | undefined;
+/** Message reads the fake answers with Gmail's per-minute quota error before it reads again. */
+let quotaErrors: number;
 let reads: string[];
 /** Message reads asked for, failed ones included. */
 let readAttempts: number;
@@ -64,6 +66,7 @@ function message(id: string, threadId: string, labelIds: string[], subject: stri
 beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'ledger-gmail-'));
     oldestKeptHistory = 0;
+    quotaErrors = 0;
     readsBeforeFailure = undefined;
     reads = [];
     readAttempts = 0;
@@ -139,11 +142,13 @@ test('history Gmail no longer keeps means a full listing again, with nothing sto
 test('a first sync cut short keeps what it stored, and the next one goes on without reading it again', async () => {
     mailbox.push(...Array.from({ length: 600 }, (_, n) => message(`x${n}`, `tx${n}`, ['INBOX'], `Bulk ${n}`)));
     readsBeforeFailure = 550;
-    const cut = createLedger();
+    // Paced, so that the failure comes while most of the second batch's reads wait for their turn.
+    const cut = createLedger({ callIntervalMs: 2, quotaWaitMs: 0 });
     await expect(cut.sync({ handledLabel: 'AI/Done' })).rejects.toThrow('connection reset');
     expect(cut.total()).toBe(500);
-    // The batch's other reads were sent together; they still fail once they arrive.
-    await waitUntil(() => readAttempts === 604);
+    // The batch's reads not sent when one failed are never sent: still paced, the last 50 would be out in 100 ms.
+    await Bun.sleep(200);
+    expect(readAttempts).toBeLessThan(580);
 
     readsBeforeFailure = undefined;
     reads = [];
@@ -179,6 +184,24 @@ test('without a handled label the first sync takes everything in as new', async 
     ]);
 });
 
+test('the handled label is found ignoring case and surrounding spaces', async () => {
+    const ledger = createLedger();
+
+    await ledger.sync({ handledLabel: ' ai/done ' });
+
+    expect(ledger.items().find(item => item.sourceId === 'm3')?.outcome).toBe('handled');
+});
+
+test("a read that ran into Gmail's per-minute quota is sent again after the wait", async () => {
+    quotaErrors = 2;
+    const ledger = createLedger();
+
+    const report = await ledger.sync({});
+
+    expect(report).toEqual({ lines: ['4 new items of 4 messages read (the whole mailbox listed)'] });
+    expect(readAttempts).toBe(6);
+});
+
 test("an item's link is the one the source makes from its thread", async () => {
     const ledger = createLedger();
 
@@ -191,9 +214,10 @@ test("an item's link is the one the source makes from its thread", async () => {
  * The ledger in this test's file and a Gmail source on the fake mailbox, signed in as {@link EMAIL}: the real sign-in
  * and client, pointed at the fake through `GoogleEndpoints`. One per command run, as the CLI makes them.
  */
-function createLedger() {
+function createLedger(pace: GmailLedgerPacing = UNPACED) {
     const { container } = createTestContainer();
     container.set(EnvVariables, {});
+    container.set(GmailLedgerPace, pace);
     container.set(GoogleEndpoints, google.endpoints);
     container.set(LedgerDatabasePath, join(dir, 'ledger.sqlite'));
 
@@ -203,23 +227,12 @@ function createLedger() {
     });
     const auth = defineGoogleAuth(testAuthOptions({ store: store.store, tokens: GMAIL_TOKENS }));
     const Gmail = defineGmailClient({ prefix: 'gmail', service: gmailService, auth });
-    // The fake has no quota to stay under: the client's pace would only make the tests slow.
-    const UnpacedGmail = defineService({
-        name: 'UnpacedGmail',
-        scope: CommandScope,
-        deps: { gmail: Gmail },
-        setup: ({ gmail }): GmailClientShape => ({
-            async authorize(account) {
-                return { ...(await gmail.authorize(account)), request: send => send() };
-            },
-        }),
-    });
 
     return {
         sync(options: Omit<GmailLedgerSourceOptions, 'gmail'>) {
             const scope = container.createChild(CommandScope);
             scope.set(CliBinaryName, 'nzyme');
-            return scope.resolve(defineGmailLedgerSource({ ...options, gmail: UnpacedGmail })).sync(NOW);
+            return scope.resolve(defineGmailLedgerSource({ ...options, gmail: Gmail })).sync(NOW);
         },
         items: (source = 'gmail') => container.resolve(LedgerItems).list({ source, limit: 1000 }).items,
         total: () => container.resolve(LedgerItems).list({ limit: 1 }).total,
@@ -290,6 +303,10 @@ function answerSearch(q: string, start: number) {
 /** One message's metadata; a failure once {@link readsBeforeFailure} runs out. */
 function answerMessage(id: string) {
     readAttempts++;
+    if (quotaErrors > 0) {
+        quotaErrors--;
+        return Response.json({ error: { code: 429, message: 'Quota exceeded' } }, { status: 429 });
+    }
     if (readsBeforeFailure !== undefined && readsBeforeFailure-- <= 0) {
         return Response.json({ error: { code: 400, message: 'connection reset' } }, { status: 400 });
     }
@@ -310,13 +327,4 @@ function answerMessage(id: string) {
             ],
         },
     });
-}
-
-async function waitUntil(condition: () => boolean) {
-    for (let attempt = 0; !condition(); attempt++) {
-        if (attempt > 200) {
-            throw new Error('Timed out waiting for the fake');
-        }
-        await Bun.sleep(10);
-    }
 }

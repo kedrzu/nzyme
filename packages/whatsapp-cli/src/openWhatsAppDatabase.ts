@@ -14,6 +14,7 @@ import type {
     WhatsAppMessage,
     WhatsAppMessageKind,
 } from './WhatsAppTypes.js';
+import { foldText } from './utils/foldText.js';
 import { WhatsAppDatabaseError } from './WhatsAppDatabaseError.js';
 
 /** Options of {@link openWhatsAppDatabase}. */
@@ -377,11 +378,6 @@ function matchesChat(chat: WhatsAppChat, query: string): boolean {
 
     const digits = query.replaceAll(/\D/g, '');
     return foldText(chat.name ?? '').includes(foldText(query)) || (digits.length >= 6 && chat.jid.startsWith(digits));
-}
-
-/** Lower case without diacritics, `ł` included (it has no decomposition), so `Łódź` matches `lodz`. */
-function foldText(text: string): string {
-    return text.toLowerCase().replaceAll('ł', 'l').normalize('NFKD').replaceAll(/\p{M}/gu, '');
 }
 
 function hasFile(kind: WhatsAppMessageKind): boolean {

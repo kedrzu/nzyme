@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -155,8 +156,7 @@ test('a first sync cut short keeps what it stored, and the next one goes on with
 
     expect(report).toEqual({ lines: ['104 new items of 604 messages read (the whole mailbox listed)'] });
     expect(reads).toHaveLength(104);
-    // Past a 500-message batch takes over a thousand calls to the fake: about a second here, over five on a CI runner.
-}, 30_000);
+});
 
 test('without a handled label the first sync takes everything in as new', async () => {
     const ledger = createLedger();
@@ -232,9 +232,9 @@ function createLedger() {
 async function onFakeTime<T>(promise: Promise<T>): Promise<T> {
     const pending = Symbol('pending');
     for (;;) {
-        const tick = new Promise<typeof pending>(resolve => {
-            setImmediate(() => resolve(pending));
-        });
+        // A file-system round trip, not `setImmediate`: on Linux, Bun under fake timers can leave an immediate
+        // unrun while the loop waits for I/O, which stalls the sync until the test times out.
+        const tick = stat(dir).then((): typeof pending => pending);
         const result = await Promise.race([promise, tick]);
         if (result !== pending) {
             return result;

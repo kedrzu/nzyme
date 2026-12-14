@@ -32,12 +32,22 @@ export interface ListWhatsAppChatsParams {
     query?: string;
     /** At most this many, the most recent. All of them by default. */
     limit?: number;
+    /**
+     * Chats the app marks removed too; hidden by default. Their messages are still in the database, so a reader that
+     * must leave a chat out by what it is lists them to find it.
+     */
+    includeRemoved?: boolean;
 }
 
 /** Params of {@link WhatsAppDatabase.readMessages}. */
 export interface ReadWhatsAppMessagesParams {
     /** Only this chat's messages; every chat's by default. */
     chat?: WhatsAppChat;
+    /**
+     * Chats whose messages are left out; skipped when empty. Together with a `chat` that is in it, nothing is
+     * returned. It names the chats the caller listed: a chat created after the list was read is not in it.
+     */
+    exclude?: WhatsAppChat[];
     /**
      * Only messages whose text, or the attachment caption their line shows, contains this (case-insensitive for ASCII
      * letters); every message when empty.
@@ -67,7 +77,7 @@ export interface ReadWhatsAppMediaParams {
 
 /** The WhatsApp desktop app's database, open read-only. Every list is the app's state when it is read. */
 export interface WhatsAppDatabase {
-    /** The chats, most recent first; removed chats excluded. */
+    /** The chats, most recent first; removed chats only with `includeRemoved`. */
     listChats(params?: ListWhatsAppChatsParams): WhatsAppChat[];
     /**
      * The one chat a query names: a name fragment (case- and accent-insensitive), a WhatsApp ID, or a phone number
@@ -161,8 +171,8 @@ export async function openWhatsAppDatabase(options: OpenWhatsAppDatabaseOptions 
     return { listChats, findChat, readMessages, readMedia, close: () => db.close() };
 
     function listChats(params: ListWhatsAppChatsParams = {}): WhatsAppChat[] {
-        const { query, limit } = params;
-        const chats = readChats().filter(chat => query == null || matchesChat(chat, query));
+        const { query, limit, includeRemoved } = params;
+        const chats = readChats(includeRemoved).filter(chat => query == null || matchesChat(chat, query));
         return limit == null ? chats : chats.slice(0, limit);
     }
 
@@ -201,12 +211,12 @@ export async function openWhatsAppDatabase(options: OpenWhatsAppDatabaseOptions 
         return queryMessages({ ...params, where, values: [...types] });
     }
 
-    function readChats(): WhatsAppChat[] {
+    function readChats(includeRemoved = false): WhatsAppChat[] {
         const rows = db
             .prepare(
                 `SELECT Z_PK, ZPARTNERNAME, ZCONTACTJID, ZSESSIONTYPE, ZLASTMESSAGEDATE,
                     (SELECT count(*) FROM ZWAMESSAGE m WHERE m.ZCHATSESSION = s.Z_PK) AS n
-                FROM ZWACHATSESSION s WHERE ZREMOVED = 0 ORDER BY ZLASTMESSAGEDATE DESC`,
+                FROM ZWACHATSESSION s ${includeRemoved ? '' : 'WHERE ZREMOVED = 0'} ORDER BY ZLASTMESSAGEDATE DESC`,
             )
             .all();
 
@@ -229,6 +239,10 @@ export async function openWhatsAppDatabase(options: OpenWhatsAppDatabaseOptions 
         if (params.chat) {
             where.push('m.ZCHATSESSION = ?');
             values.push(params.chat.id);
+        }
+        if (params.exclude && params.exclude.length > 0) {
+            where.push(`m.ZCHATSESSION NOT IN (${params.exclude.map(() => '?').join(', ')})`);
+            values.push(...params.exclude.map(chat => chat.id));
         }
         if (params.since) {
             where.push('m.ZMESSAGEDATE >= ?');
@@ -295,6 +309,7 @@ export async function openWhatsAppDatabase(options: OpenWhatsAppDatabaseOptions 
 /** What {@link openWhatsAppDatabase}'s message query is given beyond the caller's params. */
 interface QueryMessagesParams {
     chat?: WhatsAppChat;
+    exclude?: WhatsAppChat[];
     since?: Date;
     until?: Date;
     limit?: number;

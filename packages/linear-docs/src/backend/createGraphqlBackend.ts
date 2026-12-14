@@ -137,14 +137,14 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         return readDocument(field(field(data, 'documentUpdate'), 'document'));
     }
 
-    async function touchDocument(params: TouchLinearDocumentParams): Promise<string> {
+    async function touchDocument(params: TouchLinearDocumentParams): Promise<LinearDocument> {
         // Two updates in one request: GraphQL runs a request's mutations one after the other.
         let data: unknown;
         try {
             data = await send(
                 `mutation ($id: String!, $other: String!, $color: String) {
                     other: documentUpdate(id: $id, input: { color: $other }) { success }
-                    back: documentUpdate(id: $id, input: { color: $color }) { document { updatedAt } }
+                    back: documentUpdate(id: $id, input: { color: $color }) { document { ${DOCUMENT_FULL} } }
                 }`,
                 {
                     id: params.id,
@@ -162,7 +162,7 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
             ).catch(() => undefined);
             throw error;
         }
-        return text(field(field(data, 'back'), 'document'), 'updatedAt');
+        return readDocument(field(field(data, 'back'), 'document'));
     }
 
     async function listProjects(params: ListLinearChangesParams = {}): Promise<LinearProjectMeta[]> {

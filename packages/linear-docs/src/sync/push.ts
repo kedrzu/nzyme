@@ -266,7 +266,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
                 title: doc.title,
                 content: doc.text,
             });
-            sent = { kind: 'document', document: { ...document, updatedAt: await touch(document) } };
+            sent = { kind: 'document', document: await touch(document) };
         }
         await settle(file.path, file.hash, sent, doc.extra);
         noteRenamedOverview(file.path, doc, textOf(sent));
@@ -274,12 +274,14 @@ export async function push(options: PushOptions): Promise<PushReport> {
     }
 
     /**
-     * Moves the document's `updatedAt`, which a text sent through the API leaves alone, and returns the new one. A
-     * failure delays other people's pulls of this text until their next session starts, and when the colour could not
+     * Moves the document's `updatedAt`, which a text sent through the API leaves alone, and returns the document as the
+     * touch left it: its text and `updatedAt` are of one moment, so an edit made in Linear since `document` is kept
+     * rather than hidden behind the newer `updatedAt`. On a failure returns `document`, whose older `updatedAt` lets the
+     * next incremental pull fetch any such edit. A failure delays other people's pulls of this text until their next session starts, and when the colour could not
      * be put back either, leaves the document the touch's colour; the text is in Linear, so the push still counts and
      * the agent is told nothing.
      */
-    async function touch(document: LinearDocument): Promise<string> {
+    async function touch(document: LinearDocument): Promise<LinearDocument> {
         try {
             return await backend.touchDocument({ id: document.id, color: document.color });
         } catch (error) {
@@ -288,7 +290,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
                 error instanceof LinearNetworkError ||
                 error instanceof LinearRateLimitError
             ) {
-                return document.updatedAt;
+                return document;
             }
             throw error;
         }

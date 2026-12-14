@@ -308,7 +308,8 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
                 }
                 const touched = { ...document, color: params.color, updatedAt: tick() };
                 documents.set(params.id, touched);
-                return touched.updatedAt;
+                const { sharedWith: _sharedWith, ...result } = touched;
+                return structuredClone(result);
             },
             async listProjects(params) {
                 await call('listProjects');

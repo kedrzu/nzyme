@@ -43,6 +43,36 @@ test('a change made in Linear meanwhile is merged in when the paragraphs differ,
     expect(report.rewritten).toEqual(['workspace/plan.md']);
 });
 
+test('a change made in Linear between the send and the touch reaches the file, not hidden behind the newer updatedAt', async () => {
+    const world = await setup();
+    const doc = world.linear.addDocument({
+        title: 'Plan',
+        content: TEXT,
+        container: { kind: 'workspace' },
+        by: world.bob,
+    });
+    await world.pull();
+    const backend = world.linear.backendAs(world.ana);
+    const racing: LinearDocsBackend = {
+        ...backend,
+        async touchDocument(params) {
+            world.linear.editDocument(doc.id, {
+                content: TEXT.replace('First', 'Ana’s first').replace('Third', 'Bob’s third'),
+                by: world.bob,
+            });
+            return await backend.touchDocument(params);
+        },
+    };
+
+    await world.write('workspace/plan.md', (await world.read('workspace/plan.md')).replace('First', 'Ana’s first'));
+    const report = await world.push(racing);
+
+    const both = 'Ana’s first paragraph.\n\nSecond paragraph.\n\nBob’s third paragraph.';
+    expect(report.rewritten).toEqual(['workspace/plan.md']);
+    expect(await world.read('workspace/plan.md')).toBe(`---\nlinear: ${doc.id}\n---\n# Plan\n\n${both}`);
+    expect((await world.push()).updated).toEqual([]);
+});
+
 test('an overlapping change leaves conflict markers in the file and sends nothing until they are gone', async () => {
     const world = await setup();
     const doc = world.linear.addDocument({

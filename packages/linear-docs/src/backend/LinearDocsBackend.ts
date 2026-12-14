@@ -181,9 +181,11 @@ export interface LinearDocsBackend {
     updateDocument(params: UpdateLinearDocumentParams): Promise<LinearDocument>;
     /**
      * Sets the document's colour to another one and back, which moves its `updatedAt`: Linear leaves `updatedAt` alone
-     * when only a text changes through the API, and an incremental pull finds changes by it. Returns the new `updatedAt`.
+     * when only a text changes through the API, and an incremental pull finds changes by it. Returns the document as the
+     * second change left it, so its text and `updatedAt` are of one moment: an edit made in Linear before the touch is
+     * in the text rather than hidden behind the newer `updatedAt`.
      */
-    touchDocument(params: TouchLinearDocumentParams): Promise<string>;
+    touchDocument(params: TouchLinearDocumentParams): Promise<LinearDocument>;
     listProjects(params?: ListLinearChangesParams): Promise<LinearProjectMeta[]>;
     getProjects(ids: string[]): Promise<LinearProject[]>;
     /** Replaces a project's overview; its `updatedAt` moves with it. */

@@ -33,6 +33,9 @@ const LABELS = [
     { id: 'Label_7', name: 'Clients/Acme', type: 'user' },
 ];
 
+const FRANK = 'Frank <frank@partner.com>';
+const ME = `Me <${EMAIL}>`;
+
 const SEND_AS = [{ sendAsEmail: EMAIL, isDefault: true, signature: '<b>Me</b> at Acme' }];
 
 const fakes: ReturnType<typeof startFakeGmail>[] = [];
@@ -101,7 +104,7 @@ test('search ANDs the view with the query and lists threads newest first, one li
     expect(withView.exitCode).toBe(0);
     expect(searchQueries(gmail)).toEqual(['in:inbox -label:Done from:jan', 'from:jan', 'label:Waiting']);
     expect(withView.stdout).toBe(
-        't1\tMon, 2 Nov 2026 10:00:00 +0100\tJan <jan@example.com>\tInvoice March\t(2)\n' +
+        't1\tWed, 4 Nov 2026 09:00:00 +0100\tJan <jan@example.com>\tInvoice March\t(2)\n' +
             't2\tTue, 3 Nov 2026 12:00:00 +0100\tJan <jan@example.com>\tLunch?\t(1)\n',
     );
     expect(withoutView.stdout.split('\n')[0]?.split('\t')[0]).toBe('t1');
@@ -110,6 +113,47 @@ test('search ANDs the view with the query and lists threads newest first, one li
     for (const result of [withView, withoutView, viewOnly]) {
         expectNoCredential(result);
     }
+});
+
+test("search lists a long thread under its newest matching reply, with the thread's subject", async () => {
+    const gmail = fake({
+        messages: [
+            message({
+                id: 'm1',
+                threadId: 'deal',
+                from: FRANK,
+                subject: 'Contract',
+                date: 'Mon, 2 Nov 2026 10:00:00 +0100',
+            }),
+            message({
+                id: 'm2',
+                threadId: 'deal',
+                from: ME,
+                subject: 'Re: Contract',
+                date: 'Tue, 10 Nov 2026 10:00:00 +0100',
+            }),
+            message({
+                id: 'm3',
+                threadId: 'deal',
+                from: FRANK,
+                subject: 'Re: Contract',
+                date: 'Sun, 13 Dec 2026 18:00:00 +0100',
+            }),
+            message({
+                id: 'm4',
+                threadId: 'deal',
+                from: ME,
+                subject: 'Re: Contract',
+                date: 'Mon, 14 Dec 2026 09:00:00 +0100',
+            }),
+        ],
+    });
+
+    const fromPartner = await run(gmail, ['gmail', 'search', 'from:frank']);
+    const anyone = await run(gmail, ['gmail', 'search', 'subject:contract']);
+
+    expect(fromPartner.stdout).toBe(`deal\tSun, 13 Dec 2026 18:00:00 +0100\t${FRANK}\tContract\t(4)\n`);
+    expect(anyone.stdout).toBe(`deal\tMon, 14 Dec 2026 09:00:00 +0100\t${ME}\tContract\t(4)\n`);
 });
 
 test.each([

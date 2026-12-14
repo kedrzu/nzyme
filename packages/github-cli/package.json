@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/github-cli",
-    "version": "0.22.1",
+    "version": "0.22.2",
     "private": true,
     "description": "GitHub CLI integration",
     "license": "MIT",

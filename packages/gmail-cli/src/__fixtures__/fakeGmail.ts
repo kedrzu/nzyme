@@ -47,7 +47,10 @@ export interface FakeGmailOptions {
     email: string;
     /** `messagesTotal` is what `labels.get` reports. */
     labels?: gmail_v1.Schema$Label[];
-    /** Oldest first: a thread lists them in this order, a search in the reverse (newest first). */
+    /**
+     * Oldest first: a thread lists them in this order, a search in the reverse (newest first), keeping
+     * those whose sender holds each `from:` term of the query.
+     */
     messages?: FakeGmailMessage[];
     drafts?: FakeGmailDraft[];
     /** The send-as addresses, with their signatures. */
@@ -139,7 +142,7 @@ export function startFakeGmail(options: FakeGmailOptions) {
                     ? Response.json({ id: segments[1] })
                     : notFound();
             case 'GET messages':
-                return answerMessages(segments);
+                return answerMessages(segments, url.searchParams.get('q'));
             case 'POST messages':
                 return segments[2] === 'trash' && findMessage(segments[1])
                     ? Response.json({ id: segments[1], labelIds: ['TRASH'] })
@@ -251,9 +254,12 @@ export function startFakeGmail(options: FakeGmailOptions) {
         return thread.length > 0 ? Response.json({ id, messages: thread.map(toGmailMessage) }) : notFound();
     }
 
-    function answerMessages([, id, attachments, attachmentId]: string[]) {
+    function answerMessages([, id, attachments, attachmentId]: string[], q: string | null) {
         if (!id) {
-            const listed = messages.toReversed().map(message => ({ id: message.id, threadId: message.threadId }));
+            const listed = messages
+                .toReversed()
+                .filter(message => matchesFrom(message, q))
+                .map(message => ({ id: message.id, threadId: message.threadId }));
             return Response.json({ messages: listed, resultSizeEstimate: listed.length });
         }
 
@@ -294,6 +300,12 @@ export function startFakeGmail(options: FakeGmailOptions) {
     function threadMessages(id: string | undefined) {
         return messages.filter(message => message.threadId === id);
     }
+}
+
+/** Of a search query, only `from:` terms are honoured: each must occur in the sender, ignoring case. */
+function matchesFrom(message: FakeGmailMessage, q: string | null) {
+    const senders = [...(q ?? '').matchAll(/(?:^|\s)from:(\S+)/g)].map(match => match[1]?.toLowerCase() ?? '');
+    return senders.every(sender => message.from.toLowerCase().includes(sender));
 }
 
 /** The message as the Gmail API returns it in `format: 'full'`. */

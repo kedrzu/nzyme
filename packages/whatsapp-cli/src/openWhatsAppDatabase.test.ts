@@ -109,6 +109,38 @@ test('readMessages without a chat reads every chat, and grep filters by text', a
     expect(db.readMessages({ grep: 'invoice' }).map(message => message.chat)).toEqual(['Anna', 'Bob']);
 });
 
+test('readMessages leaves out the excluded chats, and an empty exclude changes nothing', async () => {
+    const fixture = setup();
+    const anna = fixture.addChat({ name: 'Anna', jid: '1@s.whatsapp.net' });
+    const bob = fixture.addChat({ name: 'Bob', jid: '2@s.whatsapp.net' });
+    const carol = fixture.addChat({ name: 'Carol', jid: '3@s.whatsapp.net' });
+    fixture.addMessage({ chat: anna, time: new Date(2026, 11, 1), text: 'a' });
+    fixture.addMessage({ chat: bob, time: new Date(2026, 11, 2), text: 'b' });
+    fixture.addMessage({ chat: carol, time: new Date(2026, 11, 3), text: 'c' });
+    const db = await open(fixture);
+    const chats = db.listChats();
+    const named = (name: string) => chats.filter(chat => chat.name === name);
+
+    expect(db.readMessages({ exclude: [...named('Anna'), ...named('Carol')] }).map(m => m.chat)).toEqual(['Bob']);
+    expect(db.readMessages({ exclude: [] }).map(m => m.chat)).toEqual(['Anna', 'Bob', 'Carol']);
+    expect(db.readMessages({ chat: named('Bob')[0], exclude: named('Bob') })).toEqual([]);
+});
+
+test('listChats lists removed chats only with includeRemoved, and their messages can be excluded', async () => {
+    const fixture = setup();
+    const anna = fixture.addChat({ name: 'Anna', jid: '1@s.whatsapp.net' });
+    const gone = fixture.addChat({ name: 'Gone', jid: '2@g.us', kind: 'group', removed: true });
+    fixture.addMessage({ chat: anna, time: new Date(2026, 11, 1), text: 'a' });
+    fixture.addMessage({ chat: gone, time: new Date(2026, 11, 2), text: 'g' });
+    const db = await open(fixture);
+
+    expect(db.listChats().map(chat => chat.name)).toEqual(['Anna']);
+    const all = db.listChats({ includeRemoved: true });
+    expect(all.map(chat => chat.name).toSorted()).toEqual(['Anna', 'Gone']);
+    expect(db.readMessages().map(m => m.chat)).toEqual(['Anna', 'Gone']);
+    expect(db.readMessages({ exclude: all.filter(chat => chat.name === 'Gone') }).map(m => m.chat)).toEqual(['Anna']);
+});
+
 test('grep matches an attachment caption the line shows, not a link preview title', async () => {
     const fixture = setup();
     const chat = fixture.addChat({ name: 'Anna', jid: '1@s.whatsapp.net' });

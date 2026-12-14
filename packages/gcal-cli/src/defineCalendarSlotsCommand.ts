@@ -16,6 +16,8 @@ import { parseTimeRange, parseTimeZone } from './parseTimeRange.js';
 import type { CalendarBusyTimes } from './readBusyTimes.js';
 import { readBusyTimes } from './readBusyTimes.js';
 import { parseDurationOption } from './utils/parseDurationOption.js';
+import { wallTimeAt } from './utils/wallTimeAt.js';
+import { zonedTimeToEpoch } from './utils/zonedTimeToEpoch.js';
 
 /** Days searched when `--to` is not given. */
 const DEFAULT_DAYS = 14;
@@ -87,7 +89,7 @@ export function defineCalendarSlotsCommand(params: CalendarPeopleCommandParams):
                 defaultDays: DEFAULT_DAYS,
             });
             // Never a slot in the past, and starts on the step grid of the clock.
-            const range = { start: roundUp(Math.max(requested.start, now), stepMs), end: requested.end };
+            const range = { start: roundUp(Math.max(requested.start, now), stepMs, timeZone), end: requested.end };
             if (range.end - range.start < durationMs) {
                 throw new UsageError(`No ${this.duration} fits between now and --to.`);
             }
@@ -229,6 +231,9 @@ function formatSlot(slot: TimeInterval, attendees: readonly SlotAttendee[], time
     return `${formatInterval(slot, timeZone)}\n${lines.join('')}`;
 }
 
-function roundUp(epochMs: number, stepMs: number) {
-    return Math.ceil(epochMs / stepMs) * stepMs;
+/** The first start at or after the instant on the step grid counted from that day's midnight in the zone. */
+function roundUp(epochMs: number, stepMs: number, timeZone: string) {
+    const { year, month, day } = wallTimeAt(epochMs, timeZone);
+    const midnight = zonedTimeToEpoch({ year, month, day, hour: 0, minute: 0, second: 0 }, timeZone);
+    return midnight + Math.ceil((epochMs - midnight) / stepMs) * stepMs;
 }

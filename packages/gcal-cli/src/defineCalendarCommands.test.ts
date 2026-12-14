@@ -289,6 +289,38 @@ test("slots avoid busy and away times of every calendar of everyone, within ever
     expect(result.stdout).not.toContain('Surgery');
 });
 
+test('slots start on the step grid of the local clock, in a zone half an hour off UTC', async () => {
+    const calendar = fake({ calendars: { [EMAIL]: {} } });
+    const kolkata = 'Asia/Kolkata';
+    const people: CalendarPerson[] = [
+        { email: EMAIL, privateCalendars: [], workingHours: NINE_TO_FIVE, timeZone: kolkata },
+    ];
+
+    const result = await run(
+        calendar,
+        [
+            'calendar',
+            'slots',
+            '--from',
+            '2099-01-05',
+            '--to',
+            '2099-01-05',
+            '--step',
+            '1h',
+            '--limit',
+            '2',
+            '--tz',
+            kolkata,
+        ],
+        people,
+    );
+
+    expect(result.errors).toBe('');
+    // 09:00 local is 03:30 UTC: a grid counted from UTC midnight would offer 09:30 first.
+    expect(result.stdout).toContain('2099-01-05 09:00–09:30\n');
+    expect(result.stdout).toContain('2099-01-05 10:00–10:30\n');
+});
+
 test('timezone publishes the machine time zone when the entry holds another, then reports it current', async () => {
     const calendar = fake({});
     const machineZone = Intl.DateTimeFormat().resolvedOptions().timeZone;

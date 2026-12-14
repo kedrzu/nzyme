@@ -18,7 +18,7 @@ import { postProjectComment } from '../projects/postProjectComment.js';
 import { PROJECT_HEALTHS, PROJECT_UPDATE_STATUSES, postProjectUpdate } from '../projects/postProjectUpdate.js';
 import type { HookEvent } from '../hook/hook.js';
 import { renderReport } from '../hook/messages.js';
-import { LinearDocsBusyError, takeSyncLock } from '../sync/pushDocument.js';
+import { LinearDocsBusyError, takeSyncLock } from '../sync/takeSyncLock.js';
 import { DOCUMENTS_FOLDER, resolveWorkspace } from '../sync/resolveWorkspace.js';
 import type { Workspace } from '../sync/resolveWorkspace.js';
 import { syncOnce } from '../sync/syncOnce.js';

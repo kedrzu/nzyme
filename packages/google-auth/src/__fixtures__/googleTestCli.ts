@@ -2,13 +2,10 @@
  * The harness of the Google CLI tests: a fake Google (token endpoint, a `/me` API and a CLI's own fake
  * API) on a local port, and commands run in-process through clipanion with a real container.
  */
-import { PassThrough, Readable } from 'node:stream';
-
-import { spyOn } from 'bun:test';
-import { Builtins, Cli } from 'clipanion';
-
 import { Option, UsageError } from '@nzyme/cli-core';
-import type { CommandClass, CommandContext } from '@nzyme/cli-core/Command.js';
+import type { CollectedOutput, CommandRunResult } from '@nzyme/cli-core/__fixtures__/runCommands.js';
+import { collectOutput, runCommands as runCliCommands } from '@nzyme/cli-core/__fixtures__/runCommands.js';
+import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { createContainer } from '@nzyme/ioc/Container.js';
 import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
@@ -186,26 +183,14 @@ export interface RunGoogleCommandOptions extends TestStoreOptions {
     browser?: (url: URL) => Promise<void>;
 }
 
-/** What a command run left behind. */
-export interface GoogleCommandResult {
-    exitCode: number;
-    stdout: string;
-    stderr: string;
-    /** What was reported through `console.error`: logs, warnings and the failure report. */
-    errors: string;
-}
-
 /** The sign-in URL `auth` prints to stderr. */
 const SIGN_IN_URL = /https?:\/\/\S+\/auth\?\S+/;
-
-/** Thrown in place of a real `process.exit`; clipanion reports it to the command's stdout. */
-class ProcessExited extends Error {}
 
 /**
  * Runs `gmail auth`, `gmail accounts` or `gmail whoami` (a stand-in for a CLI command that authorises
  * an account and calls the API) in-process, under the binary name `nzyme`.
  */
-export function runGoogleCommand(options: RunGoogleCommandOptions): Promise<GoogleCommandResult> {
+export function runGoogleCommand(options: RunGoogleCommandOptions): Promise<CommandRunResult> {
     const auth = defineGoogleAuth(testAuthOptions({ ...options, tokens: GMAIL_TOKENS }));
     const params: GoogleCommandParams = { prefix: 'gmail', service: TEST_SERVICE, auth };
 
@@ -261,64 +246,30 @@ export interface RunCommandsOptions {
  * Runs a command of a Google CLI in-process through clipanion, under the binary name `nzyme`, with a
  * real container whose `GoogleEndpoints` point at the fake. `--help` lists the commands.
  */
-export async function runCommands(options: RunCommandsOptions): Promise<GoogleCommandResult> {
-    // Plain help whatever the environment says: CI sets FORCE_COLOR, and the help text the tests read
-    // would carry ANSI codes.
-    const cli = new Cli<CommandContext>({ binaryName: 'nzyme', enableColors: false });
-    for (const command of options.commands) {
-        cli.register(command);
-    }
-
-    cli.register(Builtins.HelpCommand);
-
+export async function runCommands(options: RunCommandsOptions): Promise<CommandRunResult> {
     const container = createContainer();
     container.set(EnvVariables, {});
     container.set(GoogleEndpoints, options.endpoints);
 
-    let errors = '';
-    const exitCodes: (number | string | null | undefined)[] = [];
-    const spies = [
-        // Recorded, not performed: the base `Command.catch` exits 1 after reporting an error.
-        spyOn(process, 'exit').mockImplementation(code => {
-            exitCodes.push(code);
-            throw new ProcessExited();
-        }),
-        spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
-            errors += args.map(arg => (typeof arg === 'string' ? arg : JSON.stringify(arg))).join(' ') + '\n';
-        }),
-    ];
-
-    const stdout = collect();
-    const stderr = collect();
+    const stderr = collectOutput();
     const browsed = options.browser ? openPrintedUrl(stderr, options.browser) : undefined;
-    try {
-        const code = await cli.run(options.args, {
-            container,
-            stdin: Readable.from([options.stdin ?? '']),
-            stdout: stdout.stream,
-            stderr: stderr.stream,
-        });
-        // A command that failed before printing the sign-in URL never reaches the browser.
-        if (SIGN_IN_URL.test(stderr.text())) {
-            await browsed;
-        }
-
-        const exited = exitCodes[0];
-        return {
-            exitCode: typeof exited === 'number' ? exited : code,
-            stdout: stdout.text(),
-            stderr: stderr.text(),
-            errors,
-        };
-    } finally {
-        for (const spy of spies) {
-            spy.mockRestore();
-        }
+    const result = await runCliCommands({
+        commands: options.commands,
+        args: options.args,
+        container,
+        stdin: options.stdin,
+        stderr,
+    });
+    // A command that failed before printing the sign-in URL never reaches the browser.
+    if (SIGN_IN_URL.test(result.stderr)) {
+        await browsed;
     }
+
+    return result;
 }
 
 /** Waits for the sign-in URL on stderr and hands it to the stand-in browser. */
-async function openPrintedUrl(stderr: ReturnType<typeof collect>, browser: (url: URL) => Promise<void>) {
+async function openPrintedUrl(stderr: CollectedOutput, browser: (url: URL) => Promise<void>) {
     const printed = await new Promise<string>(resolve => {
         stderr.stream.on('data', () => {
             const match = SIGN_IN_URL.exec(stderr.text());
@@ -357,12 +308,4 @@ function defineWhoamiCommand(params: GoogleCommandParams): CommandClass {
             this.context.stdout.write(`${await params.service.resolveEmail(client, auth.endpoints.apiRootUrl)}\n`);
         }
     };
-}
-
-function collect() {
-    const stream = new PassThrough();
-    const chunks: string[] = [];
-    stream.on('data', (chunk: Buffer) => chunks.push(chunk.toString('utf8')));
-
-    return { stream, text: () => chunks.join('') };
 }

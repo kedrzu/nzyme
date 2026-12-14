@@ -1,5 +1,6 @@
+import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
+
 import type { FirefliesSentence, FirefliesTranscript } from './FirefliesTypes.js';
-import { formatLocalDateTime } from './utils/formatLocalDateTime.js';
 import { formatMinutes } from './utils/formatMinutes.js';
 
 /** Options of {@link renderFirefliesTranscript}. */

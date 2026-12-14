@@ -8,8 +8,7 @@ import type { RawAttachment } from './compose.js';
 import { buildDraftBody, buildMime } from './compose.js';
 import { draftMedia } from './draftMedia.js';
 import { formatDraftFiles } from './formatDraftFiles.js';
-import type { GmailClient } from './createGmailClient.js';
-import { createGmailClient } from './createGmailClient.js';
+import type { GmailClient } from './defineGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { extractAttachments, extractRawBody } from './gmailContent.js';
 import { assertTotalSize, loadLocalFile } from './localFiles.js';
@@ -74,12 +73,7 @@ export function defineGmailDraftUpdateCommand(params: GmailCommandParams): Comma
                 this.bodyFile === undefined
                     ? undefined
                     : await readDraftBody({ bodyFile: this.bodyFile, stdin: this.context.stdin });
-            const client = await createGmailClient({
-                auth: this.container.resolve(params.auth),
-                params,
-                binaryName: this.cli.binaryName,
-                account: this.account,
-            });
+            const client = await this.container.resolve(params.client).authorize(this.account);
             const { gmail, call } = client;
 
             const draft = await gmail.users.drafts.get({ userId: 'me', id: this.id, format: 'full' }, call);

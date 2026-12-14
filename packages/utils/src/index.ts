@@ -57,6 +57,7 @@ export * from './deepEquals.js';
 export * from './defineEnum.js';
 export * from './formatDurationMs.js';
 export * from './formatElapsedMs.js';
+export * from './formatLocalDateTime.js';
 export * from './functions/identity.js';
 export * from './functions/noop.js';
 export * from './getBaseClass.js';

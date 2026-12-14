@@ -8,6 +8,8 @@ import { PrettyCliLoggerTransport } from '@nzyme/logging/PrettyCliLoggerTranspor
 import { createEventEmitter } from '@nzyme/utils/createEventEmitter.js';
 import { getClassName } from '@nzyme/utils/getClassName.js';
 
+import { CliBinaryName } from './CliBinaryName.js';
+
 /**
  * Rewrites an error a command threw before it is reported — e.g. to turn an opaque library failure
  * into an actionable message. Returns (or resolves to) the error to report in its place, or
@@ -112,6 +114,7 @@ export abstract class Command extends ClipanionCommand<CommandContext> {
 
     protected setup(): Promise<void> {
         this.#container = this.context.container.createChild(CommandScope);
+        this.#container.set(CliBinaryName, this.cli.binaryName);
         this.#container.register(PrettyCliLoggerTransport);
         const transport = this.#container.resolve(PrettyCliLoggerTransport);
         this.#logger = Logger.create({ name: getClassName(this), transport });

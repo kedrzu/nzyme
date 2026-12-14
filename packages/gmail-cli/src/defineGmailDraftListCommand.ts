@@ -5,7 +5,6 @@ import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
 import { parseCount } from '@nzyme/cli-core/utils/parseCount.js';
 import { assert } from '@nzyme/utils/assert.js';
 
-import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { getHeader } from './utils/getHeader.js';
 import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
@@ -43,12 +42,7 @@ export function defineGmailDraftListCommand(params: GmailCommandParams): Command
         override async run() {
             const limit = parseCount({ value: this.limit, option: '--limit' });
 
-            const { gmail, call } = await createGmailClient({
-                auth: this.container.resolve(params.auth),
-                params,
-                binaryName: this.cli.binaryName,
-                account: this.account,
-            });
+            const { gmail, call } = await this.container.resolve(params.client).authorize(this.account);
             const response = await gmail.users.drafts.list(
                 { userId: 'me', q: this.query, maxResults: this.thread ? THREAD_SCAN : limit },
                 call,

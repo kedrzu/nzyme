@@ -2,11 +2,10 @@ import { Option, UsageError } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
+import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
-import { createFirefliesClient } from './createFirefliesClient.js';
 import type { FirefliesCommandParams } from './FirefliesCommandsOptions.js';
 import type { FirefliesTranscript } from './FirefliesTypes.js';
-import { formatLocalDateTime } from './utils/formatLocalDateTime.js';
 import { formatMinutes } from './utils/formatMinutes.js';
 import { toMinutes } from './utils/toMinutes.js';
 
@@ -78,10 +77,7 @@ export function defineFirefliesMeetingsCommand(params: FirefliesCommandParams): 
 
         override async run() {
             const fromDate = this.since === undefined ? undefined : parseSince(this.since);
-            const client = createFirefliesClient({
-                apiKey: () => this.container.resolve(params.apiKey),
-                endpoint: params.endpoint,
-            });
+            const client = this.container.resolve(params.client);
 
             const meetings: FirefliesTranscript[] = [];
             for (let skip = 0; ; skip += PAGE_SIZE) {

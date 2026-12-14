@@ -19,6 +19,7 @@ import { defineGmailMessageCommand } from './defineGmailMessageCommand.js';
 import { defineGmailSearchCommand } from './defineGmailSearchCommand.js';
 import { defineGmailThreadCommand } from './defineGmailThreadCommand.js';
 import { defineGmailThreadLabelCommand } from './defineGmailThreadLabelCommand.js';
+import { defineGmailClient } from './defineGmailClient.js';
 import type { GmailCommandParams, GmailCommandsOptions } from './GmailCommandsOptions.js';
 import { gmailFiltersService, gmailService } from './gmailService.js';
 import { assertLabelRules } from './labelRules.js';
@@ -41,10 +42,13 @@ export function defineGmailCommands(options: GmailCommandsOptions): CommandClass
         assertLabelRules(labels);
     }
 
+    const service = filters ? gmailFiltersService : gmailService;
+    const googleAuth = defineGoogleAuth(auth);
     const params: GmailCommandParams = {
         prefix,
-        service: filters ? gmailFiltersService : gmailService,
-        auth: defineGoogleAuth(auth),
+        service,
+        auth: googleAuth,
+        client: defineGmailClient({ prefix, service, auth: googleAuth }),
         labels,
         reply,
     };

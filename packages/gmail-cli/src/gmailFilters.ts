@@ -12,7 +12,7 @@ import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
 import { formatFileSize } from '@nzyme/utils/formatFileSize.js';
 import { immutable } from '@nzyme/utils/immutable.js';
 
-import type { GmailClient } from './createGmailClient.js';
+import type { GmailClient } from './defineGmailClient.js';
 import { GMAIL_SETTINGS_SCOPE } from './gmailService.js';
 import { resolveLabelId } from './utils/resolveLabelId.js';
 

@@ -1,0 +1,90 @@
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+
+/**
+ * What processing an item led to: a `task`, a `comment` on one, an `archived` mail, `nothing` to do, `triage`, a
+ * mail awaiting the person's decision, or `handled`: mail taken in as processed by a Gmail source's first sync,
+ * because it carried the source's `handledLabel` (work done before the ledger existed).
+ */
+export const LEDGER_OUTCOMES = ['task', 'comment', 'archived', 'nothing', 'triage', 'handled'] as const;
+export type LedgerOutcome = (typeof LEDGER_OUTCOMES)[number];
+
+/**
+ * One thing that reached the person, or that the agent did. It identifies and finds the item in its source and keeps
+ * the first line of it as its title, which is what makes the ledger searchable by words; the rest of the content stays
+ * in the source, where the agent reads it.
+ *
+ * After changing this file, generate its migration from the repo root with drizzle-kit 0.31.11, installed with
+ * drizzle-orm 0.45.4 in a scratch folder (drizzle-kit needs drizzle-orm beside it, and is not a dependency here):
+ * `<scratch>/node_modules/.bin/drizzle-kit generate --dialect sqlite
+ * --schema ./packages/assistant/src/ledger/ledgerSchema.ts --out ./packages/assistant/migrations/ledger --name <change>`,
+ * from nzyme's root. A ledger applies the new migrations when it next opens.
+ */
+export const ledgerItems = sqliteTable(
+    'items',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        /** The name of the source it came from (`gmail`, `slack`…), or `agent` for what the agent did itself. */
+        source: text('source').notNull(),
+        /** The item's id in its source, unique per source: a second sync of the same message is ignored. */
+        sourceId: text('source_id').notNull(),
+        /** Where it happened, as the source names it: a channel or chat id, a mail thread, an issue. */
+        place: text('place').notNull(),
+        /** The place as a person reads it: `#general`, `@Anna Kowalska`. */
+        placeName: text('place_name').notNull(),
+        /** The thread inside the place, when the item is a reply (a Slack thread's ts). */
+        thread: text('thread'),
+        author: text('author'),
+        /**
+         * A mail's subject, or the first line of a message or comment, shortened to 100 characters: for a short chat
+         * message that is all of it. Kept even after the message is deleted at its source.
+         */
+        title: text('title').notNull(),
+        link: text('link'),
+        happenedAt: integer('happened_at', { mode: 'timestamp_ms' }).notNull(),
+        syncedAt: integer('synced_at', { mode: 'timestamp_ms' }).notNull(),
+        /** When the agent finished acting on it; `null` means new. */
+        processedAt: integer('processed_at', { mode: 'timestamp_ms' }),
+        outcome: text('outcome', { enum: LEDGER_OUTCOMES }),
+        /** The issue, task or comment the item led to. */
+        outcomeLink: text('outcome_link'),
+        /** When the agent brought it up with the person; only that counts as told. */
+        toldAt: integer('told_at', { mode: 'timestamp_ms' }),
+    },
+    table => [
+        uniqueIndex('items_source_id').on(table.source, table.sourceId),
+        // Where each place's sync goes on from: its newest item.
+        index('items_place').on(table.source, table.place, table.thread, table.happenedAt),
+        index('items_state').on(table.processedAt, table.toldAt),
+    ],
+);
+
+/** An item belongs to the matters (documents, by URL) it was linked to while processing. */
+export const ledgerItemMatters = sqliteTable(
+    'item_matters',
+    {
+        itemId: integer('item_id')
+            .notNull()
+            .references(() => ledgerItems.id, { onDelete: 'cascade' }),
+        matter: text('matter').notNull(),
+        linkedAt: integer('linked_at', { mode: 'timestamp_ms' }).notNull(),
+    },
+    table => [primaryKey({ columns: [table.itemId, table.matter] }), index('item_matters_matter').on(table.matter)],
+);
+
+export type LedgerItem = typeof ledgerItems.$inferSelect;
+export type NewLedgerItem = typeof ledgerItems.$inferInsert;
+
+/**
+ * Where a source's sync goes on from, for the sources whose rows cannot say it (Gmail's `historyId`, a cursor), keyed
+ * by the source's name. Written only once a sync has stored everything it read.
+ */
+export const ledgerSyncState = sqliteTable(
+    'sync_state',
+    {
+        source: text('source').notNull(),
+        key: text('key').notNull(),
+        value: text('value').notNull(),
+        updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+    },
+    table => [primaryKey({ columns: [table.source, table.key] })],
+);

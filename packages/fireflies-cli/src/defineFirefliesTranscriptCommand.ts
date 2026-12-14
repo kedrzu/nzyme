@@ -6,7 +6,6 @@ import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { isFile } from '@nzyme/node-utils/isFile.js';
 
-import { createFirefliesClient } from './createFirefliesClient.js';
 import type { FirefliesCommandParams } from './FirefliesCommandsOptions.js';
 import type { FirefliesTranscript } from './FirefliesTypes.js';
 import { renderFirefliesTranscript } from './renderFirefliesTranscript.js';
@@ -61,10 +60,7 @@ export function defineFirefliesTranscriptCommand(params: FirefliesCommandParams)
                 throw new UsageError(`${path} already exists; it is not overwritten.`);
             }
 
-            const client = createFirefliesClient({
-                apiKey: () => this.container.resolve(params.apiKey),
-                endpoint: params.endpoint,
-            });
+            const client = this.container.resolve(params.client);
             const transcript = await client<FirefliesTranscript>({
                 operation: 'transcript',
                 query: TRANSCRIPT_QUERY,

@@ -26,13 +26,6 @@ from every `package.json`.
 - **Used in**: the root plus every workspace — this is `tsgo`, the whole typecheck.
 - **Decision**: **keep**, with a dated re-check — it is being superseded on schedule, not abandoned under us. Checked upstream on 2026-10-26: TypeScript 7.0 ships **no programmatic API at all, deliberately**, and Microsoft names running 7.0 side-by-side with 6.0 as the intended arrangement "for utilities that still need some programmatic access to the compiler (such as typescript-eslint)". That is precisely our setup. The real target is **7.1**, which carries the new API and content mappers, and is published as `typescript@7.1.0-beta` with daily nightlies. Both tools that block us are building against it in the open: typescript-eslint in [PR #12803](https://github.com/typescript-eslint/typescript-eslint/pull/12803) (open, non-draft, 125 files) and Volar in [PR #6170](https://github.com/vuejs/language-tools/pull/6170) (draft, actively pushed). A frozen dev dependency that still compiles costs nothing, and `tsgo` is green across the whole protocol. The three re-check conditions live in `docs/package_update.md` → `typescript 7.x`. Revisit when all three clear; do not open a migration task before then.
 
-### s3-sync-client
-
-- **Signal**: README: "This repository is now archived. Consider using [Mountpoint for Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mountpoint.html) instead." Nothing was released between 4.3.1 (2023-07-03) and 2026-12-13, when the author un-archived the repo for a day and published 4.3.2 plus backports to 1.x–3.x. Those releases carry only a path-traversal fix for bucket-to-local downloads (same publisher, no install scripts, dependencies unchanged); this package only uploads. The README still reads archived.
-- **Successor**: none as a library. Mountpoint is a filesystem mount, not an npm package; a replacement would be a small in-house sync over `@aws-sdk/client-s3`.
-- **Used in**: `@nzyme/aws`
-- **Decision**: **migrate** (2026-12-14) — replace it with an in-house sync over `@aws-sdk/client-s3` behind the unchanged `uploadFilesToS3Bucket` signature; tracked by a consumer's issue.
-
 ### rollup-plugin-sourcemaps
 
 - **Signal**: no archive or deprecation notice, but an open issue asks for new maintainers — "Hand over ownership to new maintainers?" (https://github.com/maxdavidson/rollup-plugin-sourcemaps/issues/130), stating "This project doesn't seem to be actively maintained", with no owner reply. Last release 0.6.3 (2020-10-07), last repo push 2024-08-10; "Support watching for source changes with Rollup 4" (2024-08) and PR #125 are unanswered. It still depends on `@rollup/pluginutils` ^3.

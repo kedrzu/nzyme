@@ -1,7 +1,8 @@
 import { DeleteObjectsCommand, ListObjectsV2Command, ListObjectVersionsCommand, S3Client } from '@aws-sdk/client-s3';
-import type { DeleteObjectsCommandOutput } from '@aws-sdk/client-s3';
 
 import type { Logger } from '@nzyme/logging/Logger.js';
+
+import { throwIfS3DeleteErrors } from './throwIfS3DeleteErrors.js';
 
 /** Options for emptying an S3 bucket. */
 export interface EmptyS3BucketOptions {
@@ -84,7 +85,7 @@ async function deleteAllObjects(s3Client: S3Client, bucket: string, bypassGovern
                     },
                 }),
             );
-            throwIfDeleteErrors(bucket, deleteResponse.Errors);
+            throwIfS3DeleteErrors(bucket, deleteResponse.Errors);
             deleted += objects.length;
         }
 
@@ -124,7 +125,7 @@ async function deleteAllVersions(s3Client: S3Client, bucket: string, bypassGover
                     },
                 }),
             );
-            throwIfDeleteErrors(bucket, deleteResponse.Errors);
+            throwIfS3DeleteErrors(bucket, deleteResponse.Errors);
             deleted += entries.length;
         }
 
@@ -134,16 +135,4 @@ async function deleteAllVersions(s3Client: S3Client, bucket: string, bypassGover
     }
 
     return deleted;
-}
-
-function throwIfDeleteErrors(bucket: string, errors: DeleteObjectsCommandOutput['Errors']) {
-    if (!errors || errors.length === 0) {
-        return;
-    }
-
-    const summary = errors
-        .map(err => `${err.Key}${err.VersionId ? `@${err.VersionId}` : ''}: ${err.Code} ${err.Message}`)
-        .join('; ');
-
-    throw new Error(`Failed to delete ${errors.length} object(s) from bucket ${bucket}: ${summary}`);
 }

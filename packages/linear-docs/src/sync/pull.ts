@@ -152,16 +152,6 @@ export async function pull(options: PullOptions): Promise<PullReport> {
                     (entry.kind === 'overview' && changedProjects.has(entry.id)),
             ),
         );
-        state.viewer = viewer;
-        state.documents = Object.fromEntries(documents.map(document => [document.id, document]));
-        state.projects = Object.fromEntries(projects.map(project => [project.id, project]));
-        const listedEntries = [...entries.updates, ...entries.comments].map((entry): [string, string] => [
-            entry.id,
-            entry.updatedAt,
-        ]);
-        state.entries = full
-            ? Object.fromEntries(listedEntries)
-            : { ...previous.entries, ...Object.fromEntries(listedEntries) };
 
         const ordered = [...layout.entries.values()].toSorted(
             (a, b) => pathDepth(a.path) - pathDepth(b.path) || a.path.localeCompare(b.path),
@@ -178,6 +168,19 @@ export async function pull(options: PullOptions): Promise<PullReport> {
                     break;
             }
         }
+
+        // Only once every file is in place: a pull that fails before keeps the old `updatedAt`s, so the next one
+        // fetches again what this one did not write.
+        state.viewer = viewer;
+        state.documents = Object.fromEntries(documents.map(document => [document.id, document]));
+        state.projects = Object.fromEntries(projects.map(project => [project.id, project]));
+        const listedEntries = [...entries.updates, ...entries.comments].map((entry): [string, string] => [
+            entry.id,
+            entry.updatedAt,
+        ]);
+        state.entries = full
+            ? Object.fromEntries(listedEntries)
+            : { ...previous.entries, ...Object.fromEntries(listedEntries) };
 
         if (full) {
             await dropVanished(new Set(layout.entries.keys()), holders);

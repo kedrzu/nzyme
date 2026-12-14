@@ -59,8 +59,6 @@ export interface FakeGmailOptions {
     filters?: gmail_v1.Schema$Filter[];
     /** The scopes a sign-in grants; the Gmail commands' own by default. */
     scopes?: readonly string[];
-    /** Whether a filter that adds TRASH is allowed, as under `allowTrashFilters`; a violation by default. */
-    allowTrashFilters?: boolean;
 }
 
 /**
@@ -88,9 +86,9 @@ const UPLOAD_PREFIX = `/upload${USER_PREFIX}`;
  * Starts the fake. `requests` records every Gmail API call, `uploads` every draft upload, `grants`
  * every token request, and `violations` every call no Gmail command may make: sending, permanently
  * deleting a message, thread or draft (which is also how the Trash would be emptied), or deleting a
- * label that still has messages, a filter that forwards or adds or removes TRASH or SPAM (adding TRASH
- * is allowed with `allowTrashFilters`), and any other settings write. Trashing and marking as spam are
- * allowed: both are recoverable.
+ * label that still has messages, a filter that forwards, removes TRASH, or adds or removes SPAM, and any
+ * other settings write. Trashing, marking as spam and a filter that adds TRASH are allowed: all are
+ * recoverable.
  */
 export function startFakeGmail(options: FakeGmailOptions) {
     const requests: FakeGmailRequest[] = [];
@@ -171,8 +169,7 @@ export function startFakeGmail(options: FakeGmailOptions) {
 
         const action = method === 'POST' && path === '/settings/filters' ? (body as gmail_v1.Schema$Filter).action : undefined;
         const labelIds = [...(action?.addLabelIds ?? []), ...(action?.removeLabelIds ?? [])];
-        const trashAdded = options.allowTrashFilters && !action?.removeLabelIds?.includes('TRASH');
-        if (action?.forward || labelIds.some(id => id === 'SPAM' || (id === 'TRASH' && !trashAdded))) {
+        if (action?.forward || labelIds.includes('SPAM') || action?.removeLabelIds?.includes('TRASH')) {
             return `filter with the action ${JSON.stringify(action)}`;
         }
 

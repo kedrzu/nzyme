@@ -30,21 +30,16 @@ import { assertLabelRules } from './labelRules.js';
  * permanently delete a message, thread or draft, so none can empty the Trash. Moving a thread to the
  * Trash or Spam (`thread label --add TRASH`/`SPAM`) and discarding a draft are allowed: both are
  * recoverable. Only labels no message carries are deleted. With `filters: true` it also defines the
- * filter commands, whose filters only add and remove labels (or, with `allowTrashFilters: true`, also
- * move mail to the Trash), and sign-in asks for their scope. Export them from a plugin module or spread
- * them into a product CLI's `execute({ commands })`. Throws when the label rules are malformed, or when
- * `allowTrashFilters` is set without `filters`.
+ * filter commands, whose filters add and remove labels or move mail to the Trash, and sign-in asks for their scope.
+ * Export them from a plugin module or spread them into a product CLI's `execute({ commands })`. Throws
+ * when the label rules are malformed.
  * @__NO_SIDE_EFFECTS__
  */
 export function defineGmailCommands(options: GmailCommandsOptions): CommandClass[] {
-    const { prefix = 'gmail', auth, labels, reply, filters = false, allowTrashFilters = false } = options;
+    const { prefix = 'gmail', auth, labels, reply, filters = false } = options;
 
     if (labels) {
         assertLabelRules(labels);
-    }
-
-    if (allowTrashFilters && !filters) {
-        throw new Error('allowTrashFilters needs filters: true, which registers the filter commands.');
     }
 
     const service = filters ? gmailFiltersService : gmailService;
@@ -77,7 +72,7 @@ export function defineGmailCommands(options: GmailCommandsOptions): CommandClass
     if (filters) {
         commands.push(
             defineGmailFiltersListCommand(params),
-            defineGmailFiltersCreateCommand(params, { allowTrash: allowTrashFilters }),
+            defineGmailFiltersCreateCommand(params),
             defineGmailFiltersDeleteCommand(params),
         );
     }

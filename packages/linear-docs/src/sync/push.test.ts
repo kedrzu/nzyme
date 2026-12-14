@@ -119,6 +119,37 @@ test('a create whose answer was lost is retried under the id written into the fi
     expect((await world.pull()).written).toEqual([]);
 });
 
+test('a create whose lost answer a pull found in Linear never lends its id to a later new file at the same path', async () => {
+    const world = await setup();
+    await world.pull();
+    await world.write('private/draft.md', '# Idea\n\nText.\n');
+    const lost = world.linear.backendAs(world.ana);
+    await expect(
+        world.push({
+            ...lost,
+            async createDocument(params) {
+                await lost.createDocument(params);
+                throw new Error('connection reset');
+            },
+        }),
+    ).rejects.toThrow('connection reset');
+    const ideaId = (await world.read('private/draft.md')).match(/linear: (\S+)/)?.[1] ?? '';
+    // The first pull adopts the file, the second moves it where Linear's title puts it.
+    await world.pull();
+    expect((await world.pull()).moved).toEqual([{ from: 'private/draft.md', to: 'private/idea.md' }]);
+
+    await world.write('private/draft.md', '# Another\n\nOther text.\n');
+    const report = await world.push();
+
+    expect(report.created).toEqual(['private/draft.md']);
+    const anotherId = (await world.read('private/draft.md')).match(/linear: (\S+)/)?.[1] ?? '';
+    expect(anotherId).not.toBe(ideaId);
+    expect(world.linear.document(ideaId)?.content).toBe('Text.\n');
+    expect(world.linear.document(anotherId)?.content).toBe('Other text.\n');
+    expect(await world.read('private/idea.md')).toContain('Text.');
+    expect(report.state.pendingCreates).toEqual([]);
+});
+
 test('files that must not be sent are reported and leave Linear untouched', async () => {
     const world = await setup();
     const website = world.linear.addProject('Website');

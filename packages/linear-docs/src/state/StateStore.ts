@@ -46,8 +46,11 @@ export interface SyncState {
     projects: Record<string, LinearProjectMeta>;
     /** By `fileKey`. */
     files: Record<string, FileState>;
-    /** File path to the id generated for it, recorded before the create is sent. */
-    pendingCreates: Record<string, string>;
+    /**
+     * Ids generated for new files, recorded before the create is sent and dropped once tracked: a file carrying one
+     * is created under it, so a create whose answer was lost is retried, never made twice.
+     */
+    pendingCreates: string[];
     viewer?: LinearViewer;
     cursors: PullCursors;
     /** ISO time the last full pass finished. */
@@ -148,7 +151,7 @@ function emptyState(): SyncState {
         documents: {},
         projects: {},
         files: {},
-        pendingCreates: {},
+        pendingCreates: [],
         cursors: {},
         lastFullPass: null,
         toldSessions: {},

@@ -73,6 +73,8 @@ export async function push(options: PushOptions): Promise<PushReport> {
         stoppedAtDeadline: false,
     };
 
+    // A create whose answer was lost and that a pull found in Linear since is no longer pending.
+    state.pendingCreates = state.pendingCreates.filter(id => state.files[id] == null);
     const holders = new Map<string, LocalFile[]>();
     let readOnly = new Map<string, FileState>();
     let folders: Map<string, LinearDocumentPlacement> | null = null;
@@ -137,12 +139,12 @@ export async function push(options: PushOptions): Promise<PushReport> {
             return;
         }
         if (file.id == null) {
-            await createFromFile(file, state.pendingCreates[file.path]);
+            await createFromFile(file);
             return;
         }
         const known = state.files[file.id];
         if (known == null) {
-            if (Object.values(state.pendingCreates).includes(file.id)) {
+            if (state.pendingCreates.includes(file.id)) {
                 await createFromFile(file, file.id);
             } else {
                 report.skipped.push({ path: file.path, reason: unknownId(file.id) });
@@ -249,7 +251,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
     }
 
     /** Creates the document for a new file; `pendingId` is the id an earlier, unfinished create used. */
-    async function createFromFile(file: LocalFile, pendingId: string | undefined) {
+    async function createFromFile(file: LocalFile, pendingId?: string) {
         const folder = dirname(file.path);
         folders ??= computeLayout({
             viewer: state.viewer ?? (state.viewer = await backend.viewer()),
@@ -269,8 +271,10 @@ export async function push(options: PushOptions): Promise<PushReport> {
         const id = pendingId ?? crypto.randomUUID();
         // The id is recorded, then written into the file, before Linear is asked: a create whose answer is lost
         // is sent again under the same id, so it never makes a second document.
-        state.pendingCreates[file.path] = id;
-        await store.save(state);
+        if (!state.pendingCreates.includes(id)) {
+            state.pendingCreates.push(id);
+            await store.save(state);
+        }
         let startHash = file.hash;
         if (doc.id !== id) {
             const withId = serializeDocFile({ ...doc, id });
@@ -293,7 +297,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
         }
         state.files[id] = { kind: 'document', id, path: file.path, localHash: '', updatedAt: remote.updatedAt };
         await settle(file.path, startHash, remote, doc.extra);
-        delete state.pendingCreates[file.path];
+        state.pendingCreates = state.pendingCreates.filter(pending => pending !== id);
         report.created.push(file.path);
     }
 

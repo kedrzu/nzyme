@@ -5,6 +5,7 @@ import { Command } from '@nzyme/cli-core/Command.js';
 import type { TodoistCommandParams } from './defineTodoistCommands.js';
 import { TodoistTaskGet } from './TodoistTaskGet.js';
 import { TodoistTaskUpdate } from './TodoistTaskUpdate.js';
+import { assertTodoistLabelsExist } from './utils/assertTodoistLabelsExist.js';
 import { formatTodoistTaskLine } from './utils/formatTodoistTask.js';
 import { parseTodoistId } from './utils/parseTodoistId.js';
 import { parseTodoistPriority } from './utils/todoistPriority.js';
@@ -24,7 +25,8 @@ export function defineTodoistTaskUpdateCommand(params: TodoistCommandParams): Co
             description: "Edit a task's content, description, priority or labels",
             details: `
                 Only the fields given change. Labels are added and removed one by one against the task's
-                current labels, so labels set by hand are never dropped. The due date is not touched; use
+                current labels, so labels set by hand are never dropped. An --add-label must already exist:
+                an unknown name is refused before anything is written. The due date is not touched; use
                 \`${prefix} task reschedule\`. Prints the task's line.
             `,
             examples: [
@@ -37,7 +39,7 @@ export function defineTodoistTaskUpdateCommand(params: TodoistCommandParams): Co
         content = Option.String('--content', { description: 'The new content' });
         description = Option.String('--description', { description: 'The new description' });
         priority = Option.String('--priority', { description: 'p1 (most urgent) to p4' });
-        addLabels = Option.Array('--add-label', [], { description: 'A label to add; repeatable' });
+        addLabels = Option.Array('--add-label', [], { description: 'An existing label to add; repeatable' });
         removeLabels = Option.Array('--remove-label', [], { description: 'A label to remove; repeatable' });
 
         override async run() {
@@ -56,6 +58,7 @@ export function defineTodoistTaskUpdateCommand(params: TodoistCommandParams): Co
             }
 
             const client = this.container.resolve(params.client);
+            await assertTodoistLabelsExist(client, this.addLabels);
             let labels: string[] | undefined;
             if (changesLabels) {
                 const current = await client(TodoistTaskGet, { id });

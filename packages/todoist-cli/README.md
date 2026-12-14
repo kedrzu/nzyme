@@ -125,7 +125,10 @@ Values:
   account.
 - Ids that go into a path must be letters, digits, `-` and `_`: an id such as
   `x/../../labels/shared/remove` would otherwise normalise into another endpoint.
-- Nothing creates a project, section or label, sets an assignee, a reminder or a deadline.
+- Nothing creates a project, section or label, sets an assignee, a reminder or a deadline. A label
+  given to `task add --label` or `task update --add-label` must already exist, personal or shared,
+  with the exact name: the commands read the account's labels first (`GET /api/v1/labels` and
+  `/labels/shared`) and refuse an unknown name with a usage error, writing nothing.
 
 A test asserts the command set and runs every command against a fake API, checking every request
 against the allowlist above.

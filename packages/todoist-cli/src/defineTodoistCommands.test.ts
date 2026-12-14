@@ -28,6 +28,8 @@ const ALLOWED_REQUESTS = [
     /^GET \/api\/v1\/activities$/,
     /^GET \/api\/v1\/projects$/,
     /^GET \/api\/v1\/sections$/,
+    /^GET \/api\/v1\/labels$/,
+    /^GET \/api\/v1\/labels\/shared$/,
     /^POST \/api\/v1\/tasks$/,
     /^POST \/api\/v1\/tasks\/[\w-]+$/,
     /^POST \/api\/v1\/tasks\/[\w-]+\/move$/,
@@ -200,6 +202,7 @@ test('a write command reports an HTTP failure with method, path, status and the 
 
 test('task add maps p1 to the API priority 4, sends --date as due_date, and prints the task with p1', async () => {
     const fake = startFake({
+        ...labelRoutes(['home'], []),
         'POST /api/v1/tasks': request => ({
             json: fakeTodoistTask({
                 id: 'n1',
@@ -224,7 +227,7 @@ test('task add maps p1 to the API priority 4, sends --date as due_date, and prin
         'home',
     ]);
 
-    expect(fake.requests[0]?.body).toEqual({
+    expect(fake.requests.at(-1)?.body).toEqual({
         content: 'Pay rent',
         labels: ['home'],
         priority: 4,
@@ -281,6 +284,7 @@ test.each([{ option: ['--due', 'tomorrow'] }, { option: ['--date', '2026-12-20']
 
 test('task update edits labels against the current set without dropping others', async () => {
     const fake = startFake({
+        ...labelRoutes(['home', 'next'], ['waiting']),
         'GET /api/v1/tasks/t1': { json: fakeTodoistTask({ labels: ['home', 'manual', 'next'] }) },
         'POST /api/v1/tasks/t1': { json: fakeTodoistTask() },
     });
@@ -299,6 +303,20 @@ test('task update edits labels against the current set without dropping others',
 
     expect(result.exitCode).toBe(0);
     expect(fake.requests.at(-1)?.body).toEqual({ labels: ['home', 'manual', 'waiting'] });
+});
+
+test.each([
+    { args: ['task', 'add', 'x', '--label', 'home', '--label', 'wating'] },
+    { args: ['task', 'update', 't1', '--add-label', 'wating', '--add-label', 'Home'] },
+])('$args.0 $args.1 refuses a label the account does not have, before any write', async ({ args }) => {
+    const fake = startFake(allRoutes());
+
+    const result = await run(fake, args);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.errors).toContain('Unknown label wating');
+    expect(result.errors).toContain('Existing labels: home, shop, errands.');
+    expect(fake.requests.map(request => request.method)).not.toContain('POST');
 });
 
 test('task close prints closed for a completed task and advanced with the next date for a recurring one', async () => {
@@ -462,12 +480,23 @@ function allRoutes(): Record<string, FakeTodoistResponse> {
         'GET /api/v1/activities': page([activityEvent('t1')]),
         'GET /api/v1/projects': page([{ id: 'p1', name: 'Inbox', parent_id: null }]),
         'GET /api/v1/sections': page([{ id: 's1', project_id: 'p1', name: 'Next' }]),
+        ...labelRoutes(['home', 'shop'], ['errands']),
         'POST /api/v1/tasks': task,
         'POST /api/v1/tasks/t1': task,
         'POST /api/v1/tasks/t1/move': task,
         'POST /api/v1/tasks/t1/close': {},
         'POST /api/v1/tasks/t1/reopen': {},
         'POST /api/v1/comments': { json: { id: 'c1', content: 'Done', posted_at: null } },
+    };
+}
+
+/** Answers the label lists with these personal and shared label names. */
+function labelRoutes(personal: string[], shared: string[]): Record<string, FakeTodoistResponse> {
+    return {
+        'GET /api/v1/labels': {
+            json: { results: personal.map((name, index) => ({ id: `l${index}`, name })), next_cursor: null },
+        },
+        'GET /api/v1/labels/shared': { json: { results: shared, next_cursor: null } },
     };
 }
 

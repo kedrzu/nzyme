@@ -47,6 +47,12 @@ export interface TodoistProject {
     parent_id: string | null;
 }
 
+/** A personal label. */
+export interface TodoistLabel {
+    id: string;
+    name: string;
+}
+
 /** A section of a project. */
 export interface TodoistSection {
     id: string;

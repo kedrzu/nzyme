@@ -4,6 +4,7 @@ import { Command } from '@nzyme/cli-core/Command.js';
 
 import type { TodoistCommandParams } from './defineTodoistCommands.js';
 import { TodoistTaskCreate } from './TodoistTaskCreate.js';
+import { assertTodoistLabelsExist } from './utils/assertTodoistLabelsExist.js';
 import { formatTodoistTaskLine } from './utils/formatTodoistTask.js';
 import { parseTodoistDue } from './utils/parseTodoistDue.js';
 import { parseTodoistPriority } from './utils/todoistPriority.js';
@@ -23,7 +24,8 @@ export function defineTodoistTaskAddCommand(params: TodoistCommandParams): Comma
             details: `
                 Goes to the Inbox unless --project, --section or --parent says otherwise. --due takes the
                 schedule in natural language and may recur (\`every monday\`, \`tomorrow 9:00\`); --date takes
-                YYYY-MM-DD or an RFC 3339 date-time; give one of them at most. Prints the new task's line,
+                YYYY-MM-DD or an RFC 3339 date-time; give one of them at most. A --label must already exist:
+                an unknown name is refused before anything is written. Prints the new task's line,
                 as \`${prefix} tasks\` does.
             `,
             examples: [
@@ -40,7 +42,7 @@ export function defineTodoistTaskAddCommand(params: TodoistCommandParams): Comma
         project = Option.String('--project', { description: 'Project id' });
         section = Option.String('--section', { description: 'Section id' });
         parent = Option.String('--parent', { description: 'Parent task id, for a subtask' });
-        labels = Option.Array('--label', [], { description: 'A label name; repeatable' });
+        labels = Option.Array('--label', [], { description: 'An existing label name; repeatable' });
         priority = Option.String('--priority', { description: 'p1 (most urgent) to p4' });
         due = Option.String('--due', { description: 'The schedule in natural language, may recur' });
         date = Option.String('--date', { description: 'YYYY-MM-DD or an RFC 3339 date-time' });
@@ -53,6 +55,7 @@ export function defineTodoistTaskAddCommand(params: TodoistCommandParams): Comma
             const priority = this.priority == null ? undefined : parseTodoistPriority(this.priority);
             const date = this.date == null ? {} : parseTodoistDue(this.date);
             const client = this.container.resolve(params.client);
+            await assertTodoistLabelsExist(client, this.labels);
 
             const task = await client(TodoistTaskCreate, {
                 content: this.content,

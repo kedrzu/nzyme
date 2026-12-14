@@ -182,6 +182,47 @@ test('a record gone from Linear removes its file only after a complete listing, 
     expect(await world.read('INDEX.md')).not.toContain('old.md');
 });
 
+test('a file kept at its own name beside an untracked one stays there, and INDEX.md lists where each file is', async () => {
+    const world = await setup();
+    const { linear, bob } = world;
+    linear.addDocument({ title: 'Notes', content: 'N.', container: { kind: 'workspace' }, by: bob });
+    const memo = linear.addDocument({ title: 'Memo', content: 'M.', container: { kind: 'workspace' }, by: bob });
+    await world.write('workspace/notes.md', '# Mine\n\nNot synced yet.');
+    await world.pull();
+    expect(await world.read('workspace/notes-2.md')).toContain('N.');
+    await world.write('workspace/memo.md', `---\nlinear: ${memo.id}\n---\n# Memo\n\nM, edited here.`);
+    linear.editDocument(memo.id, { title: 'Memo renamed', by: bob });
+
+    const report = await world.pull();
+
+    expect(report.moved).toEqual([]);
+    expect(await world.read('workspace/notes-2.md')).toContain('N.');
+    const index = await world.read('INDEX.md');
+    expect(index).toContain('| `workspace/notes-2.md` | Notes |');
+    expect(index).toContain('| `workspace/memo.md` | Memo renamed |');
+    expect(index).not.toContain('memo-renamed.md');
+    expect((await world.pull()).moved).toEqual([]);
+});
+
+test('a file holding an id the state lost is merged with Linear on the push, never sent over it', async () => {
+    const world = await setup();
+    const { linear, bob } = world;
+    const doc = linear.addDocument({ title: 'Plan', content: 'Old.', container: { kind: 'workspace' }, by: bob });
+    await world.pull();
+    await world.write('workspace/plan.md', `---\nlinear: ${doc.id}\n---\n# Plan\n\nAna's text.`);
+    linear.editDocument(doc.id, { content: "Bob's text.", by: bob });
+    await world.forgetState();
+
+    await world.pull();
+    const report = await world.push();
+
+    expect(report.conflicts).toEqual(['workspace/plan.md']);
+    expect(linear.document(doc.id)?.content).toBe("Bob's text.");
+    const file = await world.read('workspace/plan.md');
+    expect(file).toContain("Ana's text.");
+    expect(file).toContain("Bob's text.");
+});
+
 test('a text-only edit in Linear, which leaves updatedAt alone, reaches the file on the next pull', async () => {
     const world = await setup();
     const { linear, bob } = world;
@@ -256,6 +297,8 @@ async function setup(options: { normalizeContent?: (content: string) => string }
             await writeFile(join(documents, path), content);
         },
         exists: (path: string) => pathExists(join(documents, path)),
+        /** Deletes the state and the merge bases, as when `state.json` is lost. */
+        forgetState: () => rm(join(root, 'state'), { recursive: true, force: true }),
     };
 }
 

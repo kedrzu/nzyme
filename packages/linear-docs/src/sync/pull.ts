@@ -226,8 +226,8 @@ export async function pull(options: PullOptions): Promise<PullReport> {
         const theirs = recordFile(remote, extra);
         if (unsent && current.content !== theirs) {
             if (known == null) {
-                // A file holding the id with no state at all: what it last agreed with Linear is unknown.
-                await store.writeBase(entry.key, theirs);
+                // A file holding the id with no state at all: what it last agreed with Linear is unknown, so no
+                // base is kept and the push merges the two as if both were new, never sending the file over Linear's.
                 state.files[entry.key] = { ...tracked, path, localHash: contentHash(theirs) };
             }
             if (!report.kept.some(note => note.path === path)) {
@@ -253,11 +253,11 @@ export async function pull(options: PullOptions): Promise<PullReport> {
         if (content == null) {
             return;
         }
-        if (known != null && known.path !== entry.path) {
+        const path = known?.path === entry.path ? entry.path : await freePath(entry.path, known?.path);
+        if (known != null && known.path !== path) {
             await rm(join(documentsDir, known.path), { force: true });
             await removeEmptyFolders(dirname(join(documentsDir, known.path)));
         }
-        const path = known?.path === entry.path ? entry.path : await freePath(entry.path);
         const current = await readTextIfExists(join(documentsDir, path));
         if (current !== content) {
             await writeFileAtomic(join(documentsDir, path), content);
@@ -299,7 +299,13 @@ export async function pull(options: PullOptions): Promise<PullReport> {
     }
 
     async function writeIndex(layoutEntries: Iterable<LayoutEntry>) {
-        const present = [...layoutEntries].filter(entry => state.files[entry.key] != null);
+        const present: LayoutEntry[] = [];
+        for (const entry of layoutEntries) {
+            const file = state.files[entry.key];
+            if (file != null) {
+                present.push({ ...entry, path: file.path });
+            }
+        }
         const content = renderIndex(present);
         const path = join(documentsDir, INDEX_FILE);
         if ((await readTextIfExists(path)) !== content) {
@@ -308,7 +314,10 @@ export async function pull(options: PullOptions): Promise<PullReport> {
     }
 
     async function moveFile(from: string, to: string) {
-        const target = await freePath(to);
+        const target = await freePath(to, from);
+        if (target === from) {
+            return from;
+        }
         await mkdir(dirname(join(documentsDir, target)), { recursive: true });
         await rename(join(documentsDir, from), join(documentsDir, target));
         await removeEmptyFolders(dirname(join(documentsDir, from)));
@@ -322,13 +331,17 @@ export async function pull(options: PullOptions): Promise<PullReport> {
         }
     }
 
-    /** `path`, or the first free `name-2.md` style name in its folder when a file already sits there. */
-    async function freePath(path: string) {
+    /**
+     * `path`, or the first free `name-2.md` style name in its folder when a file already sits there; `own`, the file's
+     * current path, counts as free, so a file already at its free name keeps it.
+     */
+    async function freePath(path: string, own?: string) {
         if (!(await pathExists(join(documentsDir, path)))) {
             return path;
         }
         const folder = dirname(path);
-        const taken = await readdir(join(documentsDir, folder)).catch(() => []);
+        const names = await readdir(join(documentsDir, folder)).catch(() => []);
+        const taken = own != null && dirname(own) === folder ? names.filter(name => name !== basename(own)) : names;
         const name = pickFreeName(basename(path, '.md'), taken, '.md');
         return folder === '.' ? name : `${folder}/${name}`;
     }

@@ -70,6 +70,20 @@ test('a cursor returned twice fails instead of looping or returning a partial li
     expect(fake.requests).toHaveLength(2);
 });
 
+test('a list running past 100 pages fails instead of running forever', async () => {
+    const fake = startFake({
+        'GET /api/v1/tasks': request => {
+            const page = Number(request.query.get('cursor') ?? 0) + 1;
+            return { json: { results: [fakeTodoistTask({ id: `t${page}` })], next_cursor: String(page) } };
+        },
+    });
+
+    const error = await catchTodoistError(fetchAllTodoistPages(createClient(fake.baseUrl), TodoistTaskList, {}));
+
+    expect(error.message).toBe('Todoist GET /api/v1/tasks failed: 200\nthe list ran past 100 pages');
+    expect(fake.requests).toHaveLength(100);
+});
+
 function startFake(routes: Parameters<typeof startFakeTodoist>[0]) {
     const fake = startFakeTodoist(routes);
     fakes.push(fake);

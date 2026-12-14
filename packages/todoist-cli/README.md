@@ -91,7 +91,8 @@ Values:
   language Todoist parses, and may recur.
 - **`--since` / `--until`** take `YYYY-MM-DD` (midnight UTC; a bare `--until` includes its whole day) or
   an RFC 3339 date-time.
-- Every list reads every page; a list never stops early without failing.
+- Every list reads every page; a list never stops early without failing. A list longer than 100
+  pages (20,000 items) fails rather than run on.
 
 ## Output
 

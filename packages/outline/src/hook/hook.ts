@@ -12,7 +12,7 @@ import type { OutlineUser } from '../outline/OutlineTypes.js';
 import { acquireLock, tryAcquireLock } from '../state/lock.js';
 import type { LockHandle } from '../state/lock.js';
 import type { StateStore, SyncState } from '../state/StateStore.js';
-import { isErrorCode } from '../utils/isErrorCode.js';
+import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 import { resolveWorkspace } from '../sync/resolveWorkspace.js';
 import type { Workspace } from '../sync/resolveWorkspace.js';
 import { syncOnce } from '../sync/syncOnce.js';

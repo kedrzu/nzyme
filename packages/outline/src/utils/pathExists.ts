@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 
-import { isErrorCode } from './isErrorCode.js';
+import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 
 /**
  * Whether anything exists at `path` (a symlink counts by its target); errors other than a missing path throw.

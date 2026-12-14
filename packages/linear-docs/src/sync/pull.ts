@@ -19,7 +19,7 @@ import { renderIndex } from '../layout/renderIndex.js';
 import { contentHash } from '../state/contentHash.js';
 import { fileKey } from '../state/StateStore.js';
 import type { FileState, PullCursors, StateStore, SyncState } from '../state/StateStore.js';
-import { isErrorCode } from '../utils/isErrorCode.js';
+import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 import { isInside } from '../utils/isInside.js';
 import { pathDepth } from '../utils/pathDepth.js';
 import { pathExists } from '../utils/pathExists.js';

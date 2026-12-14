@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 
-import { isErrorCode } from './isErrorCode.js';
+import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 
 /**
  * The bytes of the file, or `null` when there is no file at `path`; any other read error throws.

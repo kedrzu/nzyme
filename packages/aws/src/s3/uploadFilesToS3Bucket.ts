@@ -16,6 +16,8 @@ import { throwIfS3DeleteErrors } from './throwIfS3DeleteErrors.js';
 /**
  * Options for uploading files to an S3 bucket.
  *
+ * A file is synced when it passes {@link include} (if set) and does not match {@link exclude} (if set).
+ *
  * Two kinds of key reach the callbacks. `include` and `exclude` get the file's POSIX path relative to
  * {@link sourcePath}. `rename`, `cacheControl`, `contentType` and `tags` get the full object key:
  * the destination prefix joined with that relative path, and for all but `rename` already renamed.
@@ -27,8 +29,9 @@ export interface UploadFilesOptions {
     cacheControl?: ((key: string) => string) | string;
     /**
      * Whether to delete the objects under the destination prefix that have no local file. An object
-     * the filters exclude is never deleted: on this side they get the object's key relative to the
-     * prefix, which is the renamed path when {@link rename} is set.
+     * the filters leave out (one failing {@link include} or matching {@link exclude}) is never deleted:
+     * on this side they get the object's key relative to the prefix, which is the renamed path when
+     * {@link rename} is set.
      */
     deleteMissing?: boolean;
     /**
@@ -36,11 +39,12 @@ export interface UploadFilesOptions {
      */
     destinationPath: string;
     /**
-     * A filter for the files to exclude. A file it matches is skipped unless {@link include} matches it.
+     * A filter for the files to skip: a file it matches is not synced, even when {@link include} matches it.
      */
     exclude?: Filter | RegExp;
     /**
-     * A filter that brings back files {@link exclude} matched. Without `exclude` it filters nothing.
+     * A filter for the files to sync: when set, a file it does not match is not synced. {@link exclude}
+     * still applies to the files it matches.
      */
     include?: Filter | RegExp;
     /**
@@ -50,13 +54,19 @@ export interface UploadFilesOptions {
     /**
      * AWS region of the destination bucket. Required when the bucket does not live in the ambient
      * `AWS_REGION` — e.g. global/edge app buckets pinned to `us-east-1`. Without it the SDK uses the
-     * ambient region and S3 answers cross-region requests with `PermanentRedirect`.
+     * ambient region and S3 answers cross-region requests with `PermanentRedirect`. Ignored when
+     * {@link s3Client} is supplied.
      */
     region?: string;
     /**
      * A function to rename the files.
      */
     rename?: (key: string) => string;
+    /**
+     * Optional S3 client to use, left open afterwards. Defaults to a new client for {@link region},
+     * destroyed when the sync ends.
+     */
+    s3Client?: S3Client;
     /**
      * A function to set the content type for the files.
      * Should return `null` or `undefined` to fall back to the default content type.
@@ -100,8 +110,8 @@ const DELETE_BATCH_SIZE = 1000;
 export async function uploadFilesToS3Bucket(options: UploadFilesOptions) {
     const { sourcePath, destinationPath, logger } = options;
     const { bucket, prefix } = parseS3Destination(destinationPath);
-    const isExcluded = createExclusionCheck(options);
-    const s3Client = new S3Client({ region: options.region });
+    const isSynced = createSyncFilter(options);
+    const s3Client = options.s3Client ?? new S3Client({ region: options.region });
 
     try {
         logger?.info('Uploading files to S3', { sourcePath, destinationPath });
@@ -121,7 +131,7 @@ export async function uploadFilesToS3Bucket(options: UploadFilesOptions) {
         const created: string[] = [];
         const updated: string[] = [];
         for (const [key, file] of localFilesByKey) {
-            if (isExcluded(file.relativePath)) {
+            if (!isSynced(file.relativePath)) {
                 continue;
             }
 
@@ -144,7 +154,7 @@ export async function uploadFilesToS3Bucket(options: UploadFilesOptions) {
 
         const deleted = options.deleteMissing
             ? [...bucketObjects.keys()].filter(
-                  key => !localFilesByKey.has(key) && !isExcluded(key.slice(prefix ? prefix.length + 1 : 0)),
+                  key => !localFilesByKey.has(key) && isSynced(key.slice(prefix ? prefix.length + 1 : 0)),
               )
             : [];
 
@@ -166,7 +176,9 @@ export async function uploadFilesToS3Bucket(options: UploadFilesOptions) {
             deleted: deleted.length,
         });
     } finally {
-        s3Client.destroy();
+        if (!options.s3Client) {
+            s3Client.destroy();
+        }
     }
 
     async function uploadFile(key: string, file: LocalFile) {
@@ -202,18 +214,12 @@ function joinKey(prefix: string, relativePath: string) {
     return prefix ? `${prefix}/${relativePath}` : relativePath;
 }
 
-/** Excluded means `exclude` matches and `include` does not: `include` only brings back what `exclude` dropped. */
-function createExclusionCheck(options: UploadFilesOptions): Filter {
-    const exclude = toFilter(options.exclude);
+/** Synced means `include` matches (or is not set) and `exclude` does not. */
+function createSyncFilter(options: UploadFilesOptions): Filter {
     const include = toFilter(options.include);
+    const exclude = toFilter(options.exclude);
 
-    return relativePath => {
-        if (!exclude?.(relativePath)) {
-            return false;
-        }
-
-        return !include?.(relativePath);
-    };
+    return relativePath => (include?.(relativePath) ?? true) && !exclude?.(relativePath);
 }
 
 function toFilter(filter: Filter | RegExp | undefined): Filter | undefined {

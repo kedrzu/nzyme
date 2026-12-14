@@ -261,7 +261,7 @@ async function signedIn<T>(work: () => Promise<T>): Promise<T> {
 
 /** The text of a comment or an update from stdin; a terminal has none to give, and waiting for it would hang. */
 async function readPipedText(stdin: Readable): Promise<string> {
-    if ('isTTY' in stdin && stdin.isTTY === true) {
+    if (isTerminal(stdin)) {
         throw new UsageError('Pass the text as the last argument, or pipe it on stdin.');
     }
     return await text(stdin);
@@ -269,5 +269,9 @@ async function readPipedText(stdin: Readable): Promise<string> {
 
 /** A terminal gives no hook input; waiting for one would hang. */
 async function readStdin(stdin: Readable): Promise<string> {
-    return 'isTTY' in stdin && stdin.isTTY === true ? '' : await text(stdin);
+    return isTerminal(stdin) ? '' : await text(stdin);
+}
+
+function isTerminal(stdin: Readable): boolean {
+    return 'isTTY' in stdin && stdin.isTTY === true;
 }

@@ -6,7 +6,6 @@ import { readPackageSources } from '@nzyme/node-utils/readPackageSources.js';
 // commands from it. Comments count too: a mention is either a call or an invitation to write one.
 // `.acl.` is any call of the sharing resource, `calendarList.` the account's list of calendars.
 const FORBIDDEN = [
-    'events.insert',
     'events.update',
     'events.patch',
     'events.delete',
@@ -23,7 +22,7 @@ const FORBIDDEN = [
     'calendarList.',
 ];
 
-test('no Calendar source creates, changes or deletes an event, a calendar or its sharing', async () => {
+test('no Calendar source changes or deletes an event, or touches a calendar or its sharing', async () => {
     const texts = await readPackageSources(import.meta.dir);
     const sources = texts.map(({ file }) => file);
 
@@ -33,4 +32,13 @@ test('no Calendar source creates, changes or deletes an event, a calendar or its
 
     expect(sources).toContain('readBusyTimes.ts');
     expect(found).toEqual([]);
+});
+
+// Creating an event sends invitations: only the command that does it after the person agreed, with an
+// id derived from the request so that a retry never invites twice.
+test('events.insert is called only from the create command', async () => {
+    const sources = await readPackageSources(import.meta.dir);
+
+    const callers = sources.filter(({ text }) => text.includes('events.insert')).map(({ file }) => file);
+    expect(callers).toEqual(['defineCalendarCreateCommand.ts']);
 });

@@ -3,6 +3,7 @@ import type { calendar_v3 } from '@googleapis/calendar';
 import { formatHeaderBlock } from '@nzyme/cli-core/utils/formatHeaderBlock.js';
 
 import { formatInterval } from './intervals.js';
+import { eventConferenceLink } from './utils/eventConferenceLink.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -23,7 +24,7 @@ export function formatCalendarEvent(event: calendar_v3.Schema$Event, timeZone: s
         ['response', attendees.find(attendee => attendee.self)?.responseStatus ?? ''],
         ['organizer', event.organizer?.email ?? ''],
         ['attendees', attendees.length ? String(attendees.length) : ''],
-        ['conference', conferenceLink(event)],
+        ['conference', eventConferenceLink(event)],
         ['location', event.location ?? ''],
         ['id', event.id ?? ''],
     ]);
@@ -42,13 +43,4 @@ function formatEventTime({ start, end }: calendar_v3.Schema$Event, timeZone: str
     }
 
     return '';
-}
-
-/** The Meet link, or the conference's video entry point. */
-function conferenceLink(event: calendar_v3.Schema$Event) {
-    return (
-        event.hangoutLink ??
-        event.conferenceData?.entryPoints?.find(entryPoint => entryPoint.entryPointType === 'video')?.uri ??
-        ''
-    );
 }

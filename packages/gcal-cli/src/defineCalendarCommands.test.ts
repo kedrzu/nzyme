@@ -11,7 +11,7 @@ import { createMemoryStore } from '@nzyme/secrets/__fixtures__/createMemoryStore
 import { defineService } from '@nzyme/ioc/Service.js';
 import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 
-import type { FakeCalendarOptions } from './__fixtures__/fakeCalendar.js';
+import type { FakeCalendar, FakeCalendarOptions } from './__fixtures__/fakeCalendar.js';
 import { startFakeCalendar } from './__fixtures__/fakeCalendar.js';
 import type { CalendarPeople, CalendarPerson } from './CalendarPeople.js';
 import { defineCalendarCommands } from './defineCalendarCommands.js';
@@ -44,8 +44,8 @@ test('--help lists the Calendar commands, slots and timezone only with a people 
     const without = await run(calendar, ['--help']);
     const withPeople = await run(calendar, ['--help'], []);
 
-    expect(listedCommands(without)).toEqual(['accounts', 'auth', 'busy', 'events']);
-    expect(listedCommands(withPeople)).toEqual(['accounts', 'auth', 'busy', 'events', 'slots', 'timezone']);
+    expect(listedCommands(without)).toEqual(['accounts', 'auth', 'busy', 'create', 'events']);
+    expect(listedCommands(withPeople)).toEqual(['accounts', 'auth', 'busy', 'create', 'events', 'slots', 'timezone']);
 });
 
 test('events lists the range of the account calendar in --tz, all-day events as dates', async () => {
@@ -319,6 +319,100 @@ test('slots start on the step grid of the local clock, in a zone half an hour of
     // 09:00 local is 03:30 UTC: a grid counted from UTC midnight would offer 09:30 first.
     expect(result.stdout).toContain('2099-01-05 09:00–09:30\n');
     expect(result.stdout).toContain('2099-01-05 10:00–10:30\n');
+});
+
+test('create invites exactly the attendees named, through Google, at the time read in --tz, with a Meet link', async () => {
+    const calendars: Record<string, FakeCalendar> = {};
+    const calendar = fake({ calendars });
+
+    const result = await run(calendar, [
+        'calendar',
+        'create',
+        '--title',
+        'Weekly sync',
+        '--start',
+        '2026-12-15T10:00',
+        '--duration',
+        '30m',
+        '--with',
+        'Ann@example.com',
+        '--with',
+        'bob@example.com, ann@example.com',
+        '--with',
+        EMAIL,
+        '--meet',
+        '--tz',
+        NEW_YORK,
+    ]);
+
+    expect(result.errors).toBe('');
+    const [event, ...others] = calendars.primary?.events ?? [];
+    expect(others).toEqual([]);
+    // Each named once, the account itself not invited to its own event, nobody else.
+    expect(event?.attendees).toEqual([{ email: 'ann@example.com' }, { email: 'bob@example.com' }]);
+    expect(event?.start).toEqual({ dateTime: '2026-12-15T15:00:00.000Z', timeZone: NEW_YORK });
+    expect(event?.end).toEqual({ dateTime: '2026-12-15T15:30:00.000Z', timeZone: NEW_YORK });
+    const insert = calendar.requests.find(request => request.method === 'POST');
+    // Google emails the invitations only when asked to.
+    expect(insert?.query.get('sendUpdates')).toBe('all');
+    expect(result.stdout).toBe(
+        [
+            'Created:',
+            'when: 2026-12-15 10:00–10:30 (America/New_York)',
+            'title: Weekly sync',
+            'attendees: ann@example.com, bob@example.com',
+            `meet: ${event?.hangoutLink}`,
+            `link: ${event?.htmlLink}`,
+            `id: ${event?.id}`,
+            '',
+        ].join('\n'),
+    );
+    expect(event?.hangoutLink).toStartWith('https://meet.google.com/');
+});
+
+test('create run again for the same event prints the one created before instead of inviting twice', async () => {
+    const calendars: Record<string, FakeCalendar> = {};
+    const calendar = fake({ calendars });
+    const event = ['calendar', 'create', '--title', 'Weekly sync', '--start', '2026-12-15T10:00', '--tz', NEW_YORK];
+
+    const first = await run(calendar, [...event, '--duration', '30m', '--with', 'ann@example.com,bob@example.com']);
+    // The same event: attendees in another order, its end instead of its length.
+    const retry = await run(calendar, [
+        ...event,
+        '--end',
+        '2026-12-15T10:30',
+        '--with',
+        'bob@example.com,ann@example.com',
+    ]);
+    const other = await run(calendar, [...event, '--duration', '30m', '--with', 'ann@example.com']);
+
+    expect([first.errors, retry.errors, other.errors]).toEqual(['', '', '']);
+    const events = calendars.primary?.events ?? [];
+    expect(events.map(created => created.attendees?.map(attendee => attendee.email))).toEqual([
+        ['ann@example.com', 'bob@example.com'],
+        ['ann@example.com'],
+    ]);
+    expect(retry.stdout).toStartWith('Already exists, created by an earlier run:\n');
+    expect(retry.stdout).toContain('attendees: ann@example.com, bob@example.com\n');
+    expect(retry.stdout).toEndWith(`id: ${events[0]?.id}\n`);
+});
+
+test('create refuses to pass off a deleted event with the same details as existing', async () => {
+    const calendars: Record<string, FakeCalendar> = {};
+    const calendar = fake({ calendars });
+    const args = ['calendar', 'create', '--title', 'Sync', '--start', '2026-12-15T10:00Z', '--duration', '1h'];
+
+    await run(calendar, args);
+    const [deleted] = calendars.primary?.events ?? [];
+    if (deleted) {
+        deleted.status = 'cancelled';
+    }
+
+    const result = await run(calendar, args);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.errors).toContain(`This event was created before and then deleted (id ${deleted?.id})`);
+    expect(calendars.primary?.events).toHaveLength(1);
 });
 
 test('timezone publishes the machine time zone when the entry holds another, then reports it current', async () => {

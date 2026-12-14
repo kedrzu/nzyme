@@ -10,7 +10,7 @@ import { calendarService } from '../calendarService.js';
 
 /** A calendar the fake holds, by its id. */
 export interface FakeCalendar {
-    /** Every event, all fields, whatever `fields` a request asks for. */
+    /** Every event, all fields, whatever `fields` a request asks for; an inserted one is added here. */
     events?: calendar_v3.Schema$Event[];
     /** What `freebusy.query` answers; busy periods outside the range are left out. */
     busy?: calendar_v3.Schema$TimePeriod[];
@@ -39,10 +39,12 @@ export interface FakeCalendarRequest {
 const API_PREFIX = '/calendar/v3';
 /** Calendars one `freebusy.query` may name; Google errors on the rest. */
 const FREEBUSY_LIMIT = 50;
+/** An id a client may choose: base32hex, 5 to 1024 characters. */
+const CLIENT_EVENT_ID = /^[a-v0-9]{5,1024}$/;
 
 /**
- * Starts the fake. `requests` records every Calendar API call, and `violations` every call no M1
- * command may make: anything but reading a calendar, listing its events and `freeBusy`.
+ * Starts the fake. `requests` records every Calendar API call, and `violations` every call no command
+ * may make: anything but reading a calendar, listing, reading and inserting its events and `freeBusy`.
  */
 export function startFakeCalendar(options: FakeCalendarOptions) {
     const requests: FakeCalendarRequest[] = [];
@@ -70,6 +72,10 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
                 return id === 'primary' ? Response.json({ id: options.email }) : error(404, 'Not Found');
             case 'GET calendars/events':
                 return listEvents(id, url.searchParams);
+            case 'GET calendars/events/…':
+                return getEvent(id, rest[0]);
+            case 'POST calendars/events':
+                return insertEvent(id, url.searchParams, body);
             case 'POST freeBusy':
                 return queryFreeBusy(body);
             default: {
@@ -104,6 +110,51 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
         return Response.json({ items });
     }
 
+    function getEvent(calendarId: string | undefined, eventId: string | undefined) {
+        const event = findEvent(calendarId, eventId);
+        return event ? Response.json(event) : error(404, 'Not Found');
+    }
+
+    /**
+     * As Google: an id the client chose must be base32hex and new to the calendar, a deleted event's
+     * too (409 `duplicate`); a Meet link is created only with `conferenceDataVersion=1`.
+     */
+    function insertEvent(calendarId: string | undefined, query: URLSearchParams, body: unknown) {
+        if (calendarId === undefined || !isEvent(body)) {
+            return error(400, 'Bad Request');
+        }
+
+        const id = body.id ?? `generated${requests.length}`;
+        if (!CLIENT_EVENT_ID.test(id)) {
+            return error(400, 'Invalid resource id value.');
+        }
+
+        if (findEvent(calendarId, id)) {
+            return Response.json(
+                { error: { code: 409, message: 'The requested identifier already exists.', errors: [{ reason: 'duplicate' }] } },
+                { status: 409 },
+            );
+        }
+
+        const meet = query.get('conferenceDataVersion') === '1' && body.conferenceData?.createRequest;
+        const event: calendar_v3.Schema$Event = {
+            ...body,
+            id,
+            status: 'confirmed',
+            htmlLink: `https://www.google.com/calendar/event?eid=${id}`,
+            organizer: { email: options.email, self: true },
+            hangoutLink: meet ? `https://meet.google.com/${id.slice(0, 3)}-${id.slice(3, 7)}-${id.slice(7, 10)}` : undefined,
+        };
+        const calendar = (calendars[calendarId] ??= {});
+        calendar.events = [...(calendar.events ?? []), event];
+        return Response.json(event);
+    }
+
+    function findEvent(calendarId: string | undefined, eventId: string | undefined) {
+        const calendar = calendarId === undefined ? undefined : calendars[calendarId];
+        return calendar?.events?.find(event => event.id === eventId);
+    }
+
     function queryFreeBusy(body: unknown) {
         const request = isRecord(body) ? body : {};
         const timeMin = typeof request.timeMin === 'string' ? request.timeMin : '';
@@ -130,6 +181,11 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
 /** Whether a span reaches into `[timeMin, timeMax)`; a date parses as midnight UTC. */
 function overlaps(start: string | null | undefined, end: string | null | undefined, timeMin: string, timeMax: string) {
     return Date.parse(start ?? '') < Date.parse(timeMax) && Date.parse(end ?? '') > Date.parse(timeMin);
+}
+
+/** An event body: an object whose `id`, when set, is a string. */
+function isEvent(value: unknown): value is calendar_v3.Schema$Event {
+    return isRecord(value) && (value.id === undefined || typeof value.id === 'string');
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

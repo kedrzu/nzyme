@@ -56,8 +56,27 @@ export function parseTimeZone(value: string): string {
     }
 }
 
+/**
+ * A date-time option (`2026-12-15T09:30`, with an optional offset) as an instant, read in the time zone
+ * when it carries no offset. A bare date is refused: it names a day, not a moment.
+ * @__NO_SIDE_EFFECTS__
+ */
+export function parseDateTime(value: string, option: string, timeZone: string): number {
+    const time = parseCalendarTime(value, option, timeZone);
+    if (time.isDate) {
+        throw new UsageError(`${option} must be a date-time (2026-12-15T09:30), got "${value}".`);
+    }
+
+    return time.start;
+}
+
+/** What {@link parseCalendarTime} read: the span, and whether the value was a bare date. */
+interface CalendarTime extends TimeInterval {
+    isDate: boolean;
+}
+
 /** A date as the whole day it names; a date-time as the instant, `start` and `end` alike. */
-function parseCalendarTime(value: string, option: string, timeZone: string): TimeInterval {
+function parseCalendarTime(value: string, option: string, timeZone: string): CalendarTime {
     const match = CALENDAR_TIME.exec(value.trim());
     if (!match) {
         throw new UsageError(
@@ -80,14 +99,14 @@ function parseCalendarTime(value: string, option: string, timeZone: string): Tim
 
     if (hour === undefined) {
         const start = zonedTimeToEpoch(wall, timeZone);
-        return { start, end: addDays(start, 1, timeZone) };
+        return { start, end: addDays(start, 1, timeZone), isDate: true };
     }
 
     const instant =
         offset === undefined
             ? zonedTimeToEpoch(wall, timeZone)
             : Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second) - offsetMs(offset);
-    return { start: instant, end: instant };
+    return { start: instant, end: instant, isDate: false };
 }
 
 function startOfDay(epochMs: number, timeZone: string) {

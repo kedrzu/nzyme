@@ -119,6 +119,44 @@ test('a create whose answer was lost is retried under the id written into the fi
     expect((await world.pull()).written).toEqual([]);
 });
 
+test('a create whose answer was lost and whose file was edited since sends the edit on the retry', async () => {
+    const world = await setup();
+    await world.pull();
+    await world.write('private/idea.md', '# Idea\n\nText.\n');
+    const lost = world.linear.backendAs(world.ana);
+    await expect(
+        world.push({
+            ...lost,
+            async createDocument(params) {
+                await lost.createDocument(params);
+                throw new Error('connection reset');
+            },
+        }),
+    ).rejects.toThrow('connection reset');
+    const id = (await world.read('private/idea.md')).match(/linear: (\S+)/)?.[1] ?? '';
+    await world.write('private/idea.md', `---\nlinear: ${id}\n---\n# Idea\n\nText, edited after the lost answer.\n`);
+
+    const report = await world.push();
+
+    expect(report.created).toEqual(['private/idea.md']);
+    expect(report.updated).toEqual(['private/idea.md']);
+    expect(world.linear.document(id)?.content).toBe('Text, edited after the lost answer.\n');
+    expect(await world.read('private/idea.md')).toContain('Text, edited after the lost answer.');
+});
+
+test('a new page under a document created in the same push goes into that document', async () => {
+    const world = await setup();
+    await world.pull();
+    await world.write('private/idea.md', '# Idea\n\nThe idea.\n');
+    await world.write('private/idea/details.md', '# Details\n\nThe details.\n');
+
+    const report = await world.push();
+
+    expect(report.created).toEqual(['private/idea.md', 'private/idea/details.md']);
+    const idea = world.state().pendingIdOf('private/idea.md');
+    expect(world.linear.document(world.state().pendingIdOf('private/idea/details.md'))?.parentId).toBe(idea);
+});
+
 test('a create whose lost answer a pull found in Linear never lends its id to a later new file at the same path', async () => {
     const world = await setup();
     await world.pull();

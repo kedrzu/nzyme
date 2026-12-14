@@ -269,13 +269,13 @@ export async function push(options: PushOptions): Promise<PushReport> {
             state.pendingCreates.push(id);
             await store.save(state);
         }
-        let startHash = file.hash;
+        let sent = file;
         if (doc.id !== id) {
             const withId = serializeDocFile({ ...doc, id });
             if (!(await writeIfUnchanged(file.path, file.hash, withId))) {
                 return;
             }
-            startHash = contentHash(withId);
+            sent = { ...file, id, content: withId, hash: contentHash(withId) };
             report.rewritten.push(file.path);
         }
 
@@ -287,12 +287,33 @@ export async function push(options: PushOptions): Promise<PushReport> {
             if (existing == null) {
                 throw error;
             }
-            remote = existing;
+            await adoptCreated(sent, existing, doc.extra);
+            return;
         }
         state.files[id] = { kind: 'document', id, path: file.path, localHash: '' };
-        await settle(file.path, startHash, remote, doc.extra);
+        await settle(file.path, sent.hash, remote, doc.extra);
         state.pendingCreates = state.pendingCreates.filter(pending => pending !== id);
+        // The next new file's folder may be a page folder of this document.
+        folders = null;
         report.created.push(file.path);
+    }
+
+    /**
+     * An earlier create made the document, but its answer was lost: what Linear stored becomes the base, and the file,
+     * possibly edited since, goes out as an update.
+     */
+    async function adoptCreated(file: LocalFile, remote: LinearDocument, extra: Record<string, unknown>) {
+        const theirs = recordFile(remote, extra);
+        await store.writeBase(remote.id, theirs);
+        const known: FileState = { kind: 'document', id: remote.id, path: file.path, localHash: contentHash(theirs) };
+        state.files[remote.id] = known;
+        state.documents[remote.id] = metaOf(remote);
+        state.pendingCreates = state.pendingCreates.filter(pending => pending !== remote.id);
+        folders = null;
+        report.created.push(file.path);
+        if (file.hash !== known.localHash) {
+            await updateFromFile(file, known);
+        }
     }
 
     /**

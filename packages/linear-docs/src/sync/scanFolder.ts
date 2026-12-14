@@ -1,10 +1,11 @@
 import { readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
+import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
+
 import { parseDocFile } from '../doc/codec.js';
 import { INDEX_FILE } from '../layout/computeLayout.js';
 import { contentHash } from '../state/contentHash.js';
-import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 import { readFileIfExists } from '../utils/readFileIfExists.js';
 
 /** A Markdown file found in the documents folder. */

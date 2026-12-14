@@ -1,6 +1,8 @@
 import { mkdir, readdir, rename, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
+import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
+
 import type {
     LinearDocsBackend,
     LinearDocumentMeta,
@@ -19,7 +21,6 @@ import { renderIndex } from '../layout/renderIndex.js';
 import { contentHash } from '../state/contentHash.js';
 import { fileKey } from '../state/StateStore.js';
 import type { FileState, PullCursors, StateStore, SyncState } from '../state/StateStore.js';
-import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 import { isInside } from '../utils/isInside.js';
 import { pathDepth } from '../utils/pathDepth.js';
 import { pathExists } from '../utils/pathExists.js';

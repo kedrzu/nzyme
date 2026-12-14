@@ -58,9 +58,10 @@ try {
   `code` is `missing`, `unreadable` or `unsupportedRuntime`.
 - `findChat(query)` returns `{ status: 'found', chat }`, `{ status: 'notFound' }` or
   `{ status: 'ambiguous', candidates }`: a chat that is not found is a result, not an error.
-- `listChats({ query?, limit? })`, `readMessages({ chat?, grep?, since?, until?, limit? })` and
-  `readMedia({ chat?, kind?, since?, until?, limit? })` return plain objects (`WhatsAppTypes.ts`). Without `limit`,
-  all of them.
+- `listChats({ query?, limit?, includeRemoved? })`, `readMessages({ chat?, exclude?, grep?, since?, until?, limit? })`
+  and `readMedia({ chat?, kind?, since?, until?, limit? })` return plain objects (`WhatsAppTypes.ts`). Without
+  `limit`, all of them. `includeRemoved` adds the chats the app marks removed (hidden by default, though their
+  messages are still read); `exclude` is a list of chats whose messages `readMessages` leaves out.
 - `copyWhatsAppFile({ message, dir })` copies an attachment out under the `--copy` name.
 - `defineWhatsAppCommands({ prefix? })` registers the commands in a product CLI (prefix `whatsapp` by default).
 

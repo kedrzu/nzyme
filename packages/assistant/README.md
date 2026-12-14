@@ -97,7 +97,16 @@ migrations ship in the package (`migrations/ledger/`).
   desktop app's database through `@nzyme/whatsapp-cli`, opened by `OpenWhatsAppDatabaseCommand` (a test sets a
   fake database in its place): `chats: 'all'` reads every chat, or a function returns the only chats read
   (`{ groups, people }`): a person is the chat with their JID, a group the group chat with that name (case and
-  diacritics ignored). A listed chat that no chat or several match is `NOT SYNCED`; a database
+  diacritics ignored). A listed chat that no chat or several match is `NOT SYNCED`. `chats: 'all'` also takes
+  `exclude`, a function returning the chats to leave out, loaded at every sync (a type error next to a list):
+  `exclude: async () => ['Family', '48500@s.whatsapp.net', /sigma/i, chat => chat.kind === 'broadcast']`. A string
+  containing `@` is the chat with exactly that JID; any other string is every chat of any kind whose name equals it,
+  case and diacritics ignored; a `RegExp` is tested against the name; a function gets the whole chat. At every
+  sync the phone's chats, those the app marks removed included, are matched again, so a chat created later is caught,
+  and the database is asked not to read the matched ones: their messages are never read nor stored. The report line
+  ends `; N chats left out` (chats the matchers hit, whether or not they had new messages); a matcher that hits
+  nothing is fine. What a chat stored before it was excluded stays in the ledger, and a chat taken back out of
+  `exclude` comes in only from the source's one cursor on. A database
   that is missing or cannot be read (no Full Disk Access) fails the source with what to do.
 
 ## Add a source

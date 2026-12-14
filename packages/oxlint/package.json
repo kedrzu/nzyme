@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/oxlint",
-    "version": "0.22.1",
+    "version": "0.22.2",
     "description": "Custom oxlint rules, as a JS plugin (framework)",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

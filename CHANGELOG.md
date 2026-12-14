@@ -1,3 +1,18 @@
+## 0.22.2 (2026-12-14)
+
+### 🚀 Features
+
+- **assistant:** leave chats out of the WhatsApp ledger source's all mode ([#399](https://github.com/kedrzu/nzyme/pull/399))
+- **utils:** add getTrustedClientIp for the client address behind a load balancer ([#392](https://github.com/kedrzu/nzyme/pull/392))
+
+### 🩹 Fixes
+
+- **gmail-cli:** show the newest reply in search, keep inline answers and Gmail forwards ([#398](https://github.com/kedrzu/nzyme/pull/398))
+
+### ❤️ Thank You
+
+- Michał Kędrzyński
+
 ## 0.22.1 (2026-12-14)
 
 ### 🚀 Features

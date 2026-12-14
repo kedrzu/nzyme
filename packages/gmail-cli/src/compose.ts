@@ -15,6 +15,7 @@ import TurndownService from 'turndown';
 import { assert } from '@nzyme/utils/assert.js';
 import { immutable } from '@nzyme/utils/immutable.js';
 
+import { collapseBlankLines } from './utils/collapseBlankLines.js';
 import { escapeHtml } from './utils/escapeHtml.js';
 
 export type BodyFormat = 'markdown' | 'html';
@@ -49,10 +50,7 @@ export function renderMarkdown(md: string): string {
  * @__NO_SIDE_EFFECTS__
  */
 export function htmlToPlain(html: string): string {
-    return createPlainTurndown()
-        .turndown(html)
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
+    return collapseBlankLines(createPlainTurndown().turndown(html)).trim();
 }
 
 /**

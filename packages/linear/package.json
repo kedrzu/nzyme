@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/linear",
-    "version": "0.22.1",
+    "version": "0.22.2",
     "private": true,
     "description": "Linear API client and CLI commands",
     "license": "MIT",

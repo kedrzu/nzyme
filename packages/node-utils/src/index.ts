@@ -7,5 +7,6 @@ export * from './isFile.js';
 export * from './listenForOAuthCallback.js';
 export * from './openInBrowser.js';
 export * from './patchNodeWarnings.js';
+export * from './readPackageSources.js';
 export * from './safeFileName.js';
 export * from './uniqueSafeFileName.js';

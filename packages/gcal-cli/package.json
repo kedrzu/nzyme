@@ -32,6 +32,7 @@
         "@googleapis/calendar": "^20.2.0",
         "@nzyme/cli-core": "workspace:*",
         "@nzyme/google-auth": "workspace:*",
+        "@nzyme/node-utils": "workspace:*",
         "@nzyme/utils": "workspace:*"
     },
     "devDependencies": {

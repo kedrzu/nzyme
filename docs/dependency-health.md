@@ -2,9 +2,8 @@
 
 Last full review: 2026-11-30
 
-Weekly registry-flag check: 2026-12-07, from a consumer — every direct dependency queried, the root's
-toolchain included, no `deprecated` flag set. The full review due from 2026-11-26 was done in the same run and produced one
-new finding here, `rollup-plugin-sourcemaps`.
+Weekly registry-flag check: 2026-12-14, from a consumer — every direct dependency queried, the root's
+toolchain included, no `deprecated` flag set.
 
 Direct dependencies of nzyme's packages that were deprecated, renamed or abandoned, found by the
 registry `deprecated` check or the monthly full review of `/dev:update-packages`. The update run never

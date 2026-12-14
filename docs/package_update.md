@@ -1,6 +1,6 @@
 # Package Update Notes
 
-Last updated: 2026-12-07
+Last updated: 2026-12-14
 
 Read by every dependency update that touches this repository — a run started here, or one started in
 a project that consumes nzyme as a submodule. Entries never name a consumer: one that holds nzyme
@@ -194,9 +194,9 @@ never retried from inside this repository — only a run in a consumer can show 
 - **Problem**: a consumer is held on nuxt 4.4.8 and vite 7. nuxt 4.6 requires vite 8 (`@nuxt/vite-builder@4.6.2` depends on `vite: ^8.3.4`), and vite 8's bundler drops environment-gated branches from **dynamically imported** chunks even when the gate is true. A consumer that gates lazily-loaded, non-production-only code on build-time environment constants loses that code from its non-production builds.
 - **Error**: in the consumer's tree-shaking test, the lazy chunk builds down to its unconditional marker; both guarded markers are eliminated, while the entry chunk is correct. It happens with `minify: false` too, so it is the bundler, not terser. Typecheck and app builds stay green.
 - **Status**: blocked-by-consumer
-- **Notes**: re-checked at vite 8.4.1 on 2026-12-07: still all three environment cases red. Re-checked at vite 8.3.8 on 2026-11-23 and the consumer's tree-shaking test is **worse** — it now fails all three environment cases rather than two, so the production case loses a guarded branch too. Nothing has moved in our favour. Do not raise the `nuxt` or `vite` ranges or pins (`packages/nuxt-tools`, the Vue packages) past 4.4.x / 7.x, or the consumer gets a second Nuxt or Vite. nzyme's own share of the migration is known: nuxt 4.6 types the nitro hooks again, so the `@ts-expect-error nitro hooks are not typed` directive in `packages/nuxt-tools/src/outputFilesModule.ts` becomes an error (TS2578) and must go; `crossws` moves to the 0.4.x line with it (General Rules).
+- **Notes**: re-checked at vite 8.4.2 on 2026-12-14: still all three environment cases red. Re-checked at vite 8.4.1 on 2026-12-07: still all three environment cases red. Re-checked at vite 8.3.8 on 2026-11-23 and the consumer's tree-shaking test is **worse** — it now fails all three environment cases rather than two, so the production case loses a guarded branch too. Nothing has moved in our favour. Do not raise the `nuxt` or `vite` ranges or pins (`packages/nuxt-tools`, the Vue packages) past 4.4.x / 7.x, or the consumer gets a second Nuxt or Vite. nzyme's own share of the migration is known: nuxt 4.6 types the nitro hooks again, so the `@ts-expect-error nitro hooks are not typed` directive in `packages/nuxt-tools/src/outputFilesModule.ts` becomes an error (TS2578) and must go; `crossws` moves to the 0.4.x line with it (General Rules).
 
-### rollup 4.62.3 through 4.70.0 (re-checked 2026-12-07)
+### rollup 4.62.3 through 4.71.0 (re-checked 2026-12-14)
 
 - **Problem**: `packages/pulumi/src/compileFunction.worker.ts` stops compiling — the
   `bundleStats()` plugin no longer satisfies `InputPluginOption`.
@@ -209,7 +209,8 @@ never retried from inside this repository — only a run in a consumer can show 
   declares `file: string`, in 4.23.1 (published 2026-11-02) as in 4.22.3. Moving to the newest
   `rollup-plugin-stats` would not help: 3.0.2 declares `file: string` too. Nothing from 4.67.5 to
   4.70.0 was attempted either, for the same reason — re-checked 2026-12-07, `rollup-plugin-bundle-stats`
-  4.23.1 is still its latest and the vendored type is unchanged. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
+  4.23.1 is still its latest and the vendored type is unchanged; the same held on 2026-12-14, with
+  rollup at 4.71.0. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
   `grep -n 'file' node_modules/.bun/rollup-plugin-stats@*/node_modules/rollup-plugin-stats/dist/types.d.*`.
 
 ### rollup-plugin-bundle-stats 4.23.1 (not attempted, 2026-11-02)
@@ -256,7 +257,7 @@ classic API. typescript-eslint states it honestly: `typescript-estree@8.72.0` pe
 
 **Re-check — three conditions, all required:**
 
-1. `npm view typescript dist-tags` → `latest` on a 7.1.x. Checked 2026-12-07: still `7.0.2`, with
+1. `npm view typescript dist-tags` → `latest` on a 7.1.x. Checked 2026-12-14: still `7.0.2`, with
    7.1 on `rc` (`7.1.1-rc`) and `beta`.
 2. typescript-eslint PR #12803 merged **and** released.
 3. Volar PR #6170 out of draft **and** released in a `vue-tsc` that drops the classic-API requirement.
@@ -292,7 +293,7 @@ superseded on schedule by this path.
   return `R` instead of `void` (General Rules → vitest). vitest 5 peers `vite: ^6.4 || ^7 || ^8`, so
   vite 7 does not block it.
 
-### vite-plugin-checker 1.0.0 (not attempted 2026-11-09)
+### vite-plugin-checker 1.x (not attempted; 1.1.0 latest on 2026-12-14)
 
 - **Problem**: `packages/rollup-utils` declares `vite-plugin-checker: ^0.14.5`. Raising a published
   range to a new major is a breaking change of this repository, and nothing here needs 1.0.
@@ -304,18 +305,23 @@ superseded on schedule by this path.
   list of blockers gets shorter. Check with `npm view vite-plugin-checker@1.0.0 peerDependencies` and
   its changelog before raising the range.
 
-### @eslint/markdown 9.0.0, email-reply-parser 3.0.0 and oxc-parser 0.159.0 (not attempted 2026-11-23)
+### Published-range majors (not attempted; last listed 2026-12-14)
 
-- **Problem**: each is a **published range** of a package here, and each new version is outside it:
-  `@eslint/markdown: ^8.0.3` in `packages/eslint`, `email-reply-parser: ^2.3.5` in
-  `packages/gmail-cli`, `oxc-parser: ^0.152.0` in `packages/affected` and `packages/trace` (a `0.x`
-  minor is a major for semver).
+- **Problem**: each is a **published range** of a package here, and each new version is outside it
+  (a `0.x` minor is a major for semver). As of 2026-12-14:
+  - `@eslint/markdown: ^8.0.3` in `packages/eslint` — 9.0.0;
+  - `email-reply-parser: ^2.3.5` in `packages/gmail-cli` — 3.0.1;
+  - `oxc-parser: ^0.152.0` in `packages/affected` and `packages/trace` — 0.162.0;
+  - `@googleapis/drive: ^27.1.0` in `packages/gdrive-cli` — 28.0.0;
+  - `@inquirer/prompts: ^9.0.0` in `packages/cli-core` — 10.0.0;
+  - `oxfmt: ^0.76.0` in `packages/project-utils` — 0.82.0 (the root's own pin is already 0.82.0).
 - **Status**: skip — raising a published range across a major is a breaking change of this
   repository, and nothing here needs the new version.
 - **Notes**: each needs its own change with the `feat!` / `BREAKING CHANGE:` treatment, and a read of
   what the major actually changed — `oxc-parser` is the parser both `affected` and `trace` build their
   graphs on, so its AST shape is the thing to check, not its version. Grouped in one entry because the
-  reason is identical; split it when one of them gets attempted.
+  reason is identical; split it when one of them gets attempted. `vite-plugin-checker` (1.1.0 now) has
+  its own entry above.
 
 ### @linear/sdk and graphql — exact pins a consumer shares
 
@@ -327,7 +333,8 @@ superseded on schedule by this path.
   101.0.0 -> 101.1.0 and `graphql` 17.0.2 -> 17.1.0. On 2026-11-23: `@linear/sdk` 101.1.0 ->
   **103.0.0** (two majors, nothing we call changed, `graphql` stays on 17.1.0). On 2026-12-07:
   `@linear/sdk` 104.0.0 -> 104.1.0 (`graphql` still 17.1.0); the private `github-cli`'s exact
-  `simple-git` pin moved with it, 4.1.0 -> 4.2.1. An exact pin is
+  `simple-git` pin moved with it, 4.1.0 -> 4.2.1. On 2026-12-14: `@linear/sdk` 104.1.0 -> 104.2.0
+  and `simple-git` 4.2.1 -> 4.3.0 (`graphql` still 17.1.0). An exact pin is
   legitimate in a private package (the publishing lint does not require ranges there), but it means
   these two move on the consumer's schedule, not this repository's. Check them with
   `grep -n '"@linear/sdk"\|"graphql"' packages/*/package.json` at the start of any run here, and

@@ -303,6 +303,56 @@ describe('openApiFetch', () => {
         expect(result.contentType).toBe('application/json');
     });
 
+    it('leaves the content type of a FormData body to fetch, which adds the multipart boundary', async () => {
+        mockFetch.mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-type': 'application/json' }),
+            json: () => Promise.resolve({ message: 'File uploaded' }),
+        });
+        const form = new FormData();
+        form.append('file', new Blob(['content']), 'file.md');
+
+        const client = createOpenApiFetch<paths>({ fetch: mockFetch, baseUrl: 'https://api.example.com' });
+        await client({
+            method: 'POST',
+            path: '/pet/{petId}/uploadImage',
+            pathParams: { petId: 123 },
+            // The fixture spec declares no multipart operation; the body type is not what is under test.
+            body: form as never,
+        });
+
+        const [, options] = mockFetch.mock.calls[0] as [string, RequestInit];
+        expect(options.body).toBe(form);
+        expect(new Headers(options.headers).has('content-type')).toBe(false);
+    });
+
+    it('serializes a multipart object body to FormData without a boundary-less content type', async () => {
+        mockFetch.mockResolvedValue({
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-type': 'application/json' }),
+            json: () => Promise.resolve({ message: 'File uploaded' }),
+        });
+        const file = new Blob(['content']);
+
+        const client = createOpenApiFetch<paths>({ fetch: mockFetch, baseUrl: 'https://api.example.com' });
+        await client({
+            method: 'POST',
+            path: '/pet/{petId}/uploadImage',
+            pathParams: { petId: 123 },
+            contentType: 'multipart/form-data' as never,
+            body: { file, isMaterialChange: false } as never,
+        });
+
+        const [, options] = mockFetch.mock.calls[0] as [string, RequestInit];
+        expect(options.body).toBeInstanceOf(FormData);
+        const form = options.body as FormData;
+        expect(form.get('isMaterialChange')).toBe('false');
+        expect(form.get('file')).toBeInstanceOf(Blob);
+        expect(new Headers(options.headers).has('content-type')).toBe(false);
+    });
+
     it('should handle different content types', async () => {
         const mockResponse = {
             ok: true,

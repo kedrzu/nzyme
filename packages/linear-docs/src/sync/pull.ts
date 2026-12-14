@@ -323,10 +323,16 @@ export async function pull(options: PullOptions): Promise<PullReport> {
         state.files[entry.key] = { ...tracked, path, localHash: contentHash(theirs) };
     }
 
-    /** `updates.md` or `comments.md`: always Linear's, so a local edit is overwritten. */
+    /**
+     * `updates.md` or `comments.md`: always Linear's, so a local edit is overwritten. Without `content` (an incremental
+     * pull leaves an unchanged project's out) the file only follows its project's folder.
+     */
     async function placeReadOnly(entry: LayoutEntry, content: string | undefined) {
         const known = state.files[entry.key];
         if (content == null) {
+            if (known != null && known.path !== entry.path && (await pathExists(join(documentsDir, known.path)))) {
+                state.files[entry.key] = { ...known, path: await moveFile(known.path, entry.path) };
+            }
             return;
         }
         const path = known?.path === entry.path ? entry.path : await freePath(entry.path, known?.path);

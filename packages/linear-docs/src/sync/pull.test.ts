@@ -307,6 +307,24 @@ test('an incremental pull fetches only the records whose updatedAt moved, and th
     expect(world.fetched).toContain(shop.id);
 });
 
+test('an incremental pull moves an unchanged project’s updates and comments with its overview', async () => {
+    const world = await setup();
+    const { linear, bob } = world;
+    const old = linear.addProject('Old');
+    const shop = linear.addProject('Shop');
+    linear.addProjectComment(shop.id, 'Shop news.', bob);
+    await world.pull();
+
+    // The older project takes the slug, so the unchanged one moves to shop-2.
+    linear.editProject(old.id, { name: 'Shop' });
+    await world.pull('incremental');
+
+    expect(await world.read('projects/shop-2/overview.md')).toContain(`linear: ${shop.id}`);
+    expect(await world.read('projects/shop-2/comments.md')).toContain('Shop news.');
+    expect(await world.read('projects/shop/comments.md')).toContain('No comments yet.');
+    expect(await world.exists('projects/shop/comments-2.md')).toBe(false);
+});
+
 test('a document text sent by one person reaches another person’s incremental pull, as the push moves updatedAt', async () => {
     const linear = fakeLinear();
     const ana = linear.addUser('Ana');

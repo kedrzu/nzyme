@@ -4,6 +4,7 @@ import type { NextFunction } from 'connect';
 import { parsePath, parseQuery } from 'ufo';
 
 import type { HttpMethod } from '@nzyme/fetch-utils/HttpMethod.js';
+import { getTrustedClientIp } from '@nzyme/utils/getTrustedClientIp.js';
 
 import type { Router } from './createRouter.js';
 
@@ -60,7 +61,7 @@ export function createMiddleware(options: CreateMiddlewareOptions): RequestListe
             query: parseQuery(url.search),
             headers: req.headers,
             body: await getBody(req),
-            ip: getIp(req) || '::1',
+            ip: getTrustedClientIp(req.headers['x-forwarded-for']) ?? req.socket.remoteAddress ?? '::1',
         });
 
         // `setHeader` with an array sends each value as its own header line, which `Set-Cookie`
@@ -76,23 +77,6 @@ export function createMiddleware(options: CreateMiddlewareOptions): RequestListe
 
         await afterRequest?.(req, res);
         next?.();
-    }
-
-    function getIp(req: IncomingMessage) {
-        // Behind a load balancer the trustworthy client IP is the LAST x-forwarded-for entry (the
-        // one the LB appends); the leftmost entries are client-supplied and can be spoofed. If a
-        // second proxy is ever added in front, switch to an explicit trusted-hop count.
-        const xForwardedFor = req.headers['x-forwarded-for'];
-        const forwardedHeader = Array.isArray(xForwardedFor) ? xForwardedFor[xForwardedFor.length - 1] : xForwardedFor;
-        if (forwardedHeader) {
-            const parts = forwardedHeader.split(',');
-            const last = parts[parts.length - 1]?.trim();
-            if (last) {
-                return last;
-            }
-        }
-
-        return req.socket.remoteAddress;
     }
 }
 

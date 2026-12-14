@@ -76,6 +76,7 @@
                 "packages/spotify-cli/**",
                 "packages/stealth-browser/**",
                 "packages/ticketmaster-cli/**",
+                "packages/todoist-cli/**",
                 "packages/trace/**",
                 "packages/vite-svg-vue/**",
                 "packages/vitest/**"

@@ -29,6 +29,10 @@ interface RunOptions {
     credential?: OpenApiCommandsOptions['credential'];
     /** Overrides the base URL of the `discord` commands. */
     discordBaseUrl?: string;
+    /** Overrides the `drata` prefix. */
+    drataPrefix?: string;
+    /** The `refusedPaths` of the `drata` commands. */
+    drataRefusedPaths?: string[];
 }
 
 afterEach(() => {
@@ -237,6 +241,43 @@ test('usage errors exit 2 without a request or resolving the credential', async 
     expect(requests).toHaveLength(0);
 });
 
+test.each([
+    { args: ['drata', 'get', '/exports'] },
+    { args: ['drata', 'get', '/exports/url?id=1'] },
+    { args: ['drata', 'get', '/controls/../exports/url'] },
+    { args: ['drata', 'get', '/controls/%2e%2e/exports/url'] },
+    { args: ['drata', 'get', '/controls%2F..%2Fexports/url'] },
+    { args: ['drata', 'get', '//exports/url'] },
+    { args: ['drata', 'get', '/%65xports/url'] },
+    { args: ['drata', 'get', '/EXPORTS/url'] },
+    { args: ['drata', 'write', 'POST', '/exports/url'] },
+])(
+    'a refused path, however spelled, exits 2 without a request or resolving the credential: $args',
+    async ({ args }) => {
+        const requests = stubFetch(() => Response.json({}));
+
+        const result = await run(args, {
+            drataRefusedPaths: ['/exports', '/backups/'],
+            credential: () => {
+                throw new Error('the credential was read');
+            },
+        });
+
+        expect(result.exitCode).toBe(2);
+        expect(result.stderr).toContain('refused paths: /exports, /backups/');
+        expect(requests).toHaveLength(0);
+    },
+);
+
+test("a path that only shares a refused path's first letters is sent", async () => {
+    const requests = stubFetch(() => Response.json({}));
+
+    const result = await run(['drata', 'get', '/exports-list'], { drataRefusedPaths: ['/exports'] });
+
+    expect(result.exitCode).toBe(0);
+    expect(requests).toHaveLength(1);
+});
+
 test('an empty credential exits 1 without a request', async () => {
     const requests = stubFetch(() => Response.json({}));
 
@@ -255,6 +296,22 @@ test('get has no way to change the method: a method word is just a path and is r
 
     expect(result.exitCode).not.toBe(0);
     expect(requests).toHaveLength(0);
+});
+
+test('a multi-word prefix registers every command under its words', async () => {
+    const requests = stubFetch(() => Response.json({ ok: true }));
+    const options = { drataPrefix: ' my-cli  drata ' };
+
+    const get = await run(['my-cli', 'drata', 'get', '/controls'], options);
+    const write = await run(['my-cli', 'drata', 'write', 'POST', '/controls', '--data', '{}'], options);
+    const schema = await run(['my-cli', 'drata', 'schema'], options);
+
+    expect([get, write, schema].map(result => result.exitCode)).toEqual([0, 0, 0]);
+    expect(requests.map(request => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
+        'GET /public/v2/controls',
+        'POST /public/v2/controls',
+    ]);
+    expect(schema.stdout).toBe('Control Notes (2)\nControls (1)\n');
 });
 
 test('schema of a tagged spec needs neither the network nor the credential', async () => {
@@ -396,7 +453,7 @@ function stubFetch(makeResponse: () => Response): RecordedRequest[] {
     return requests;
 }
 
-async function run(args: string[], options: RunOptions = {}) {
+async function run(args: readonly string[], options: RunOptions = {}) {
     const credential = options.credential ?? (() => FAKE_CREDENTIAL);
     const stdoutStream = new PassThrough();
     const stderrStream = new PassThrough();
@@ -411,12 +468,13 @@ async function run(args: string[], options: RunOptions = {}) {
 
     const services: OpenApiCommandsOptions[] = [
         {
-            prefix: 'drata',
+            prefix: options.drataPrefix ?? 'drata',
             service: 'Drata',
             baseUrl: 'https://drata.test/public/v2',
             specPath: fileURLToPath(new URL('./__fixtures__/tagged.json', import.meta.url)),
             authScheme: 'Bearer',
             credential,
+            refusedPaths: options.drataRefusedPaths,
         },
         {
             prefix: 'discord',
@@ -436,7 +494,7 @@ async function run(args: string[], options: RunOptions = {}) {
         }
     }
 
-    const exitCode = await cli.run(args, {
+    const exitCode = await cli.run([...args], {
         container: createContainer(),
         stdin: Readable.from([options.stdin ?? '']),
         stdout: stdoutStream,

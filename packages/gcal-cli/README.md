@@ -1,7 +1,8 @@
 # @nzyme/gcal-cli
 
-Google Calendar commands for agents: the signed-in account's events, and when other people's calendars
-are busy or their owners away, without ever learning what they are doing. No command creates, changes or
+Google Calendar commands for agents: the signed-in account's events, when other people's calendars are
+busy or their owners away, and the times several people could meet, without ever learning what they are
+doing. No command creates, changes or
 deletes an event, a calendar or its sharing. An agent calls a CLI command, so no tool schema sits in its
 context in every session.
 
@@ -60,6 +61,7 @@ await execute({
 |-|-|-|
 |`auth`|required|The `GoogleAuthOptions` of [`@nzyme/google-auth`](../google-auth#options): `store`, `tokens`, `client`, `accounts`|
 |`prefix`|`calendar`|The command path prefix, space-separated|
+|`people`|unset|The product's `CalendarPeople` service (below); registers `slots` and `timezone`, which do not exist without it|
 
 The token's scopes are `calendar.events` (reading events), `calendar.events.freebusy` (busy times) and
 `calendar.calendars.readonly` (a calendar's properties, the primary calendar's id as the account's address).
@@ -78,6 +80,37 @@ offset are read, and every time is printed, in `--tz`: an IANA time zone, by def
 |-|-|
 |`calendar events`|The events of the account's primary calendar, or of `--calendar <id>`, recurring ones expanded: when, title, type unless default, the account's response, organizer, attendee count, conference link, location and id|
 |`calendar busy <calendar…>`|For each calendar (an email address or a calendar id): its busy intervals merged, its out-of-office intervals marked `away`, or `free`|
+|`calendar slots [--with <email>…]`|The earliest times the account and every `--with` attendee are all free: `--duration` (default `30m`) on a `--step` grid (default `15m`), at most `--limit` (default 10), from now to 14 days on unless `--from`/`--to` say otherwise. Each slot in `--tz`, then each attendee's own time for it|
+|`calendar timezone`|Writes the machine's time zone to the account's entry on the people list when it differs, printing the old and the new one|
+
+## People
+
+`slots` needs what Google cannot tell: which private calendars belong to whom, each person's working hours,
+and where they are. The product keeps it and passes a service implementing `CalendarPeople`:
+
+```ts
+interface CalendarPerson {
+    email: string; // the work account, lower-case
+    privateCalendars: string[]; // calendar ids shared as free/busy, may be empty
+    workingHours: WorkingHours; // { mon: [['09:00', '17:00']], … }, on the person's own clock
+    timeZone: string; // IANA, current
+}
+
+interface CalendarPeople {
+    list(): Promise<CalendarPerson[]>;
+    setTimeZone(email: string, timeZone: string): Promise<void>;
+}
+```
+
+`parseCalendarPerson(value, source)` checks a stored entry (parsed JSON) and throws an error naming the
+source and the bad field, so a product keeping people as files validates them with it. Hours are `HH:MM`
+pairs, start before end, `24:00` ending the day; a day left out is not worked. The time zone is not
+declared by hand: each person's own run calls `calendar timezone`, since only their machine knows where
+they are.
+
+A slot lies whole within every attendee's working hours in their current time zone, so a week in which only
+one side of the Atlantic has switched to daylight time moves the shared hours by one. It overlaps no busy or
+out-of-office time of their work calendar or of any of their private calendars.
 
 ## Privacy and safety limits
 
@@ -88,4 +121,7 @@ offset are read, and every time is printed, in `--tz`: an IANA time zone, by def
 - No command creates, changes or deletes an event, a calendar or its sharing, though the `calendar.events`
   scope would allow editing events. The guarantee is held by tests: a scan of the sources for the forbidden
   calls, and a recording fake API that fails on any other request.
+- `slots` reads only what `busy` reads. It never stays silent about what it could not check: a line starting
+  with `warning:` names an attendee missing from the people list (then only their work calendar counts, at
+  any hour) and each calendar that could not be read (left out of the search).
 - An account the project's `auth.accounts` excludes is listed as `not allowed` and cannot be used.

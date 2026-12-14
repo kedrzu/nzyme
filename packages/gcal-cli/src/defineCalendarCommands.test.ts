@@ -8,16 +8,26 @@ import {
     tokensValue,
 } from '@nzyme/google-auth/__fixtures__/googleTestCli.js';
 import { createMemoryStore } from '@nzyme/secrets/__fixtures__/createMemoryStore.js';
+import { defineService } from '@nzyme/ioc/Service.js';
 import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 
 import type { FakeCalendarOptions } from './__fixtures__/fakeCalendar.js';
 import { startFakeCalendar } from './__fixtures__/fakeCalendar.js';
+import type { CalendarPeople, CalendarPerson } from './CalendarPeople.js';
 import { defineCalendarCommands } from './defineCalendarCommands.js';
 
 const EMAIL = 'me@example.com';
 const TOKENS = defineSecret('CALENDAR_TOKENS');
 // Not the machine's zone, so a time printed in the machine's zone fails the test.
 const NEW_YORK = 'America/New_York';
+const WARSAW = 'Europe/Warsaw';
+const NINE_TO_FIVE: CalendarPerson['workingHours'] = {
+    mon: [['09:00', '17:00']],
+    tue: [['09:00', '17:00']],
+    wed: [['09:00', '17:00']],
+    thu: [['09:00', '17:00']],
+    fri: [['09:00', '17:00']],
+};
 
 const fakes: ReturnType<typeof startFakeCalendar>[] = [];
 
@@ -28,12 +38,14 @@ afterEach(async () => {
     expect(stopped.flatMap(calendar => calendar.violations)).toEqual([]);
 });
 
-test('--help lists the Calendar commands', async () => {
+test('--help lists the Calendar commands, slots and timezone only with a people list', async () => {
     const calendar = fake({});
 
-    const result = await run(calendar, ['--help']);
+    const without = await run(calendar, ['--help']);
+    const withPeople = await run(calendar, ['--help'], []);
 
-    expect(listedCommands(result)).toEqual(['accounts', 'auth', 'busy', 'events']);
+    expect(listedCommands(without)).toEqual(['accounts', 'auth', 'busy', 'events']);
+    expect(listedCommands(withPeople)).toEqual(['accounts', 'auth', 'busy', 'events', 'slots', 'timezone']);
 });
 
 test('events lists the range of the account calendar in --tz, all-day events as dates', async () => {
@@ -198,16 +210,115 @@ test('busy splits more calendars than one free/busy query takes', async () => {
     expect(result.stdout.match(/^ {2}free$/gm)).toHaveLength(51);
 });
 
+test("slots avoid busy and away times of every calendar of everyone, within everyone's hours, and warn of what is unknown", async () => {
+    const calendar = fake({
+        calendars: {
+            [EMAIL]: {},
+            'me.private@gmail.com': {
+                busy: [{ start: '2099-01-05T14:00:00Z', end: '2099-01-05T14:30:00Z' }],
+                events: [
+                    {
+                        summary: 'Dentist',
+                        start: { dateTime: '2099-01-05T14:00:00Z' },
+                        end: { dateTime: '2099-01-05T14:30:00Z' },
+                    },
+                ],
+            },
+            'ann@example.com': {
+                events: [
+                    {
+                        summary: 'Surgery at St. Mary',
+                        eventType: 'outOfOffice',
+                        start: { dateTime: '2099-01-05T15:30:00Z' },
+                        end: { dateTime: '2099-01-05T16:00:00Z' },
+                    },
+                ],
+            },
+            'bob@example.com': { busy: [{ start: '2099-01-05T14:30:00Z', end: '2099-01-05T15:00:00Z' }] },
+        },
+    });
+    const people: CalendarPerson[] = [
+        { email: EMAIL, privateCalendars: ['me.private@gmail.com'], workingHours: NINE_TO_FIVE, timeZone: WARSAW },
+        // Not shared with the account: free/busy answers notFound for it.
+        {
+            email: 'ann@example.com',
+            privateCalendars: ['ann.family@gmail.com'],
+            workingHours: NINE_TO_FIVE,
+            timeZone: NEW_YORK,
+        },
+    ];
+
+    // Monday 5 January 2099: Warsaw 9–17 is 08:00–16:00 UTC, New York 9–17 is 14:00–22:00 UTC.
+    const result = await run(
+        calendar,
+        [
+            'calendar',
+            'slots',
+            '--with',
+            'Ann@example.com',
+            '--with',
+            'bob@example.com',
+            '--from',
+            '2099-01-05',
+            '--to',
+            '2099-01-05',
+            '--step',
+            '30m',
+            '--tz',
+            WARSAW,
+        ],
+        people,
+    );
+
+    expect(result.errors).toBe('');
+    expect(result.stdout).toBe(
+        [
+            'Free 30m slots 2099-01-05 00:00 – 2099-01-06 00:00 (Europe/Warsaw) for me@example.com, ann@example.com, bob@example.com:',
+            '',
+            'warning: calendar ann.family@gmail.com of ann@example.com is not readable (notFound): it is left out.',
+            'warning: bob@example.com is not on the people list: only their work calendar is checked, at any hour of the day.',
+            '',
+            '2099-01-05 16:00–16:30',
+            '  me@example.com: 2099-01-05 16:00–16:30 (Europe/Warsaw)',
+            '  ann@example.com: 2099-01-05 10:00–10:30 (America/New_York)',
+            '  bob@example.com: time zone unknown',
+            '',
+        ].join('\n'),
+    );
+    expect(result.stdout).not.toContain('Dentist');
+    expect(result.stdout).not.toContain('Surgery');
+});
+
+test('timezone publishes the machine time zone when the entry holds another, then reports it current', async () => {
+    const calendar = fake({});
+    const machineZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const oldZone = machineZone === 'Pacific/Kiritimati' ? 'Pacific/Pago_Pago' : 'Pacific/Kiritimati';
+    const people: CalendarPerson[] = [
+        { email: EMAIL, privateCalendars: [], workingHours: NINE_TO_FIVE, timeZone: oldZone },
+        { email: 'ann@example.com', privateCalendars: [], workingHours: NINE_TO_FIVE, timeZone: NEW_YORK },
+    ];
+
+    const changed = await run(calendar, ['calendar', 'timezone'], people);
+    const current = await run(calendar, ['calendar', 'timezone'], people);
+
+    expect(changed.errors).toBe('');
+    expect(changed.stdout).toBe(`Time zone of ${EMAIL}: ${oldZone} → ${machineZone}\n`);
+    expect(current.stdout).toBe(`Time zone of ${EMAIL} is current: ${machineZone}\n`);
+    expect(people.map(person => person.timeZone)).toEqual([machineZone, NEW_YORK]);
+});
+
 function fake(options: Omit<FakeCalendarOptions, 'email'>) {
     const calendar = startFakeCalendar({ email: EMAIL, ...options });
     fakes.push(calendar);
     return calendar;
 }
 
-function run(calendar: ReturnType<typeof startFakeCalendar>, args: string[]) {
+/** Runs the commands; with `people`, a people list kept in that array, which `timezone` updates in place. */
+function run(calendar: ReturnType<typeof startFakeCalendar>, args: string[], people?: CalendarPerson[]) {
     const store = createMemoryStore({ id: 'only', data: { ...CLIENT_KEYS, [TOKENS.name]: tokensValue(EMAIL) } });
     const commands = defineCalendarCommands({
         auth: testAuthOptions({ store: store.store, tokens: TOKENS, accounts: ['*@example.com'] }),
+        people: people && peopleService(people),
     });
 
     return runCommands({ commands, args, endpoints: calendar.endpoints });
@@ -215,4 +326,21 @@ function run(calendar: ReturnType<typeof startFakeCalendar>, args: string[]) {
 
 function listedCommands(result: CommandRunResult) {
     return [...result.stdout.matchAll(/^\s+nzyme calendar ([a-z]+)\b/gm)].map(match => match[1]).toSorted();
+}
+
+function peopleService(people: CalendarPerson[]) {
+    return defineService<CalendarPeople>({
+        name: 'TestCalendarPeople',
+        setup: () => ({
+            list: () => Promise.resolve(people.map(person => ({ ...person }))),
+            setTimeZone(email, timeZone) {
+                const person = people.find(entry => entry.email === email);
+                if (person) {
+                    person.timeZone = timeZone;
+                }
+
+                return Promise.resolve();
+            },
+        }),
+    });
 }

@@ -15,12 +15,16 @@ const CALENDAR_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})
 export interface ParseTimeRangeParams {
     /** `--from`; unset starts today at 00:00. */
     from: string | undefined;
-    /** `--to`; unset ends {@link DEFAULT_DAYS} days after the start. */
+    /** `--to`; unset ends `defaultDays` after the start. */
     to: string | undefined;
     /** The zone a date or a date-time without an offset is read in. */
     timeZone: string;
     /** The current instant, for the default start. */
     now: number;
+    /** The start when `from` is unset; today at 00:00 by default. */
+    defaultStart?: number;
+    /** Days the range covers when `to` is unset; {@link DEFAULT_DAYS} by default. */
+    defaultDays?: number;
 }
 
 /**
@@ -29,9 +33,10 @@ export interface ParseTimeRangeParams {
  * included whole: the range ends at the next midnight.
  * @__NO_SIDE_EFFECTS__
  */
-export function parseTimeRange({ from, to, timeZone, now }: ParseTimeRangeParams): TimeInterval {
-    const start = from === undefined ? startOfDay(now, timeZone) : parseCalendarTime(from, '--from', timeZone).start;
-    const end = to === undefined ? addDays(start, DEFAULT_DAYS, timeZone) : parseCalendarTime(to, '--to', timeZone).end;
+export function parseTimeRange(params: ParseTimeRangeParams): TimeInterval {
+    const { from, to, timeZone, now, defaultStart = startOfDay(now, timeZone), defaultDays = DEFAULT_DAYS } = params;
+    const start = from === undefined ? defaultStart : parseCalendarTime(from, '--from', timeZone).start;
+    const end = to === undefined ? addDays(start, defaultDays, timeZone) : parseCalendarTime(to, '--to', timeZone).end;
     if (end <= start) {
         throw new UsageError('--to must be after --from.');
     }

@@ -1,7 +1,7 @@
 {
     "name": "@nzyme/gcal-cli",
     "version": "0.22.2",
-    "description": "Agent-facing Google Calendar commands: list events and read busy times of shared calendars, never creating, changing or deleting anything",
+    "description": "Agent-facing Google Calendar commands: list events, read busy times of shared calendars and find times several people could meet, never creating, changing or deleting anything",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
     "repository": {
@@ -32,6 +32,7 @@
         "@googleapis/calendar": "^20.2.0",
         "@nzyme/cli-core": "workspace:*",
         "@nzyme/google-auth": "workspace:*",
+        "@nzyme/ioc": "workspace:*",
         "@nzyme/node-utils": "workspace:*",
         "@nzyme/utils": "workspace:*"
     },

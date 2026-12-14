@@ -19,6 +19,8 @@ export interface Workspace {
     /** The work tree `cwd` is in; messages name files relative to it. */
     workTree: string;
     documentsDir: string;
+    /** The clone's common git directory, shared by all its worktrees. */
+    commonDir: string;
     /** In `<git-common-dir>/linear-docs/`, created here. */
     store: StateStore;
 }
@@ -53,6 +55,7 @@ export async function resolveWorkspace(options: ResolveWorkspaceOptions): Promis
         mainDir,
         workTree,
         documentsDir: join(mainDir, DOCUMENTS_FOLDER),
+        commonDir,
         store: new StateStore(stateDir),
     };
 }

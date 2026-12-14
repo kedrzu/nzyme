@@ -15,7 +15,7 @@ export function defineOpenApiGetCommand(options: OpenApiCommandsOptions): Comman
     const name = `${options.prefix} get`;
 
     return class OpenApiGetCommand extends Command {
-        static override paths = [[options.prefix, 'get']];
+        static override paths = [[...options.prefix.trim().split(/\s+/), 'get']];
         static override usage = Command.Usage({
             category: options.service,
             description: `GET a ${options.service} API path and print the response body as one line of JSON`,

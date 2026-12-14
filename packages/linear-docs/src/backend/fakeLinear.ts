@@ -6,7 +6,6 @@ import type {
     LinearProject,
     LinearProjectComment,
     LinearProjectStatus,
-    LinearProjectStatusType,
     LinearProjectUpdate,
     LinearViewer,
     ListLinearChangesParams,
@@ -17,7 +16,7 @@ export interface FakeLinearOptions {
     /** What Linear does to Markdown it stores; the identity by default. */
     normalizeContent?: (content: string) => string;
     /** The kinds of project status the workspace has; every kind by default. */
-    projectStatusTypes?: LinearProjectStatusType[];
+    projectStatusTypes?: string[];
 }
 
 export interface FakeUser {

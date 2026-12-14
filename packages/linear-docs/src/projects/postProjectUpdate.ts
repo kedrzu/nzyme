@@ -6,7 +6,6 @@ import type {
     LinearProject,
     LinearProjectHealth,
     LinearProjectStatus,
-    LinearProjectStatusType,
 } from '../backend/LinearDocsBackend.js';
 import type { SyncState } from '../state/StateStore.js';
 import { requireText } from './requireText.js';
@@ -19,12 +18,7 @@ export const PERPETUAL_LABEL = 'Perpetual';
 export const PROJECT_HEALTHS = ['onTrack', 'atRisk', 'offTrack'] as const satisfies readonly LinearProjectHealth[];
 
 /** The statuses an update may move a project to. */
-export const PROJECT_UPDATE_STATUSES = [
-    'started',
-    'paused',
-    'completed',
-    'canceled',
-] as const satisfies readonly LinearProjectStatusType[];
+export const PROJECT_UPDATE_STATUSES = ['started', 'paused', 'completed', 'canceled'] as const;
 
 export type ProjectUpdateStatus = (typeof PROJECT_UPDATE_STATUSES)[number];
 

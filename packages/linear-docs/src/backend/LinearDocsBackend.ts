@@ -64,12 +64,13 @@ export interface LinearProject extends LinearProjectMeta {
 /** How a project is going, as a project update sets it. */
 export type LinearProjectHealth = 'onTrack' | 'atRisk' | 'offTrack';
 
-/** The kinds of project status Linear has; a workspace names its own statuses of each kind. */
-export type LinearProjectStatusType = 'backlog' | 'planned' | 'started' | 'paused' | 'completed' | 'canceled';
-
 export interface LinearProjectStatus {
     id: string;
-    type: LinearProjectStatusType;
+    /**
+     * The kind of status (`backlog`, `planned`, `started`, `paused`, `completed`, `canceled` today); a workspace names
+     * its own statuses of each kind. A plain string, so a kind Linear adds later is listed rather than refused.
+     */
+    type: string;
     name: string;
 }
 

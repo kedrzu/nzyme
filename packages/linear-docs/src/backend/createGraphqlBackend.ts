@@ -17,7 +17,6 @@ import type {
     LinearProjectComment,
     LinearProjectMeta,
     LinearProjectStatus,
-    LinearProjectStatusType,
     LinearProjectUpdate,
     LinearViewer,
     ListLinearChangesParams,
@@ -60,14 +59,6 @@ const PROJECT_META = 'id name createdAt updatedAt url';
 const PROJECT_FULL = `${PROJECT_META} content lead { id } labels { nodes { name } }`;
 /** What a document's icon is set to for a moment; the second when the document already has the first. */
 const TOUCH_COLORS = ['#5e6ad2', '#26b5ce'] as const;
-const STATUS_TYPES: readonly LinearProjectStatusType[] = [
-    'backlog',
-    'planned',
-    'started',
-    'paused',
-    'completed',
-    'canceled',
-];
 const PAGE_INFO = 'pageInfo { hasNextPage endCursor }';
 
 /**
@@ -243,7 +234,7 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
 
     async function listProjectStatuses(): Promise<LinearProjectStatus[]> {
         const nodes = await paginate('projectStatuses', null, 'id name type', {}, PAGE_SIZE);
-        return nodes.map(node => ({ id: text(node, 'id'), name: text(node, 'name'), type: statusType(node) }));
+        return nodes.map(node => ({ id: text(node, 'id'), name: text(node, 'name'), type: text(node, 'type') }));
     }
 
     async function createProjectUpdate(params: CreateLinearProjectUpdateParams): Promise<LinearCreatedEntry> {
@@ -450,15 +441,6 @@ function readProject(node: unknown): LinearProject {
 
 function readCreated(node: unknown): LinearCreatedEntry {
     return { id: text(node, 'id'), url: text(node, 'url') };
-}
-
-function statusType(node: unknown): LinearProjectStatusType {
-    const type = text(node, 'type');
-    const known = STATUS_TYPES.find(candidate => candidate === type);
-    if (known == null) {
-        throw new LinearApiError(200, [`Linear's answer has an unknown project status type \`${type}\``]);
-    }
-    return known;
 }
 
 function field(value: unknown, key: string): unknown {

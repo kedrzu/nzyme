@@ -224,7 +224,6 @@ export async function push(options: PushOptions): Promise<PushReport> {
             await store.writeBase(known.id, theirs);
             state.files[known.id] = {
                 ...known,
-                updatedAt: remote.updatedAt,
                 localHash: contentHash(theirs),
                 conflictWith: contentHash(theirs),
             };
@@ -300,7 +299,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
             }
             remote = existing;
         }
-        state.files[id] = { kind: 'document', id, path: file.path, localHash: '', updatedAt: remote.updatedAt };
+        state.files[id] = { kind: 'document', id, path: file.path, localHash: '' };
         await settle(file.path, startHash, remote, doc.extra);
         state.pendingCreates = state.pendingCreates.filter(pending => pending !== id);
         report.created.push(file.path);
@@ -324,7 +323,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
         } else {
             report.skipped.push({ path, reason: 'The file changed while the push ran; sent next time.' });
         }
-        const settled: FileState = { ...known, path, updatedAt: remote.updatedAt, localHash: contentHash(content) };
+        const settled: FileState = { ...known, path, localHash: contentHash(content) };
         delete settled.conflictWith;
         state.files[remote.id] = settled;
         state.documents[remote.id] = metaOf(remote);

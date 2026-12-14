@@ -42,7 +42,7 @@ const LOCK_WAIT_MS = 60 * 1000;
 
 /**
  * Defines the Linear documents sync commands for a product CLI, which spreads them into `execute({ commands })`:
- * `pull` (a full pull), `sync` (a full pull, then the push) and `hook <event>` for Claude Code hooks. The documents
+ * `pull`, `sync` (the pull, then the push) and `hook <event>` for Claude Code hooks. The documents
  * live in the repo's main checkout and the state in its common git directory, so every worktree shares one sync.
  * @__NO_SIDE_EFFECTS__
  */
@@ -142,7 +142,6 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
             await syncOnce({
                 backend: createBackend(container, undefined),
                 workspace,
-                mode: 'full',
                 deadlines,
                 run,
             });

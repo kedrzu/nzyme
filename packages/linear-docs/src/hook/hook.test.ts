@@ -125,6 +125,29 @@ test('stop blocks once for a conflict its push created, never right after a bloc
     expect(fieldOf(blocked, 'reason')).toContain('conflict in `documents/workspace/other.md`');
 });
 
+test('a prompt pulls at most once every 5 minutes, bringing in a text edited in Linear', async () => {
+    const world = await setup();
+    const plan = world.linear.addDocument({
+        title: 'Plan',
+        content: TEXT,
+        container: { kind: 'workspace' },
+        by: world.bob,
+    });
+    await world.hook('session-start');
+    world.linear.editDocument(plan.id, { content: TEXT.replace('First', 'Bob’s first'), by: world.bob });
+    const listings = () => world.linear.requests.filter(method => method === 'listDocuments').length;
+    const before = listings();
+
+    world.clock += 2 * MINUTE;
+    expect(await world.hook('prompt')).toBe('');
+    expect(listings()).toBe(before);
+
+    world.clock += 4 * MINUTE;
+    expect(contextOf(await world.hook('prompt'), 'UserPromptSubmit')).toContain('documents/workspace/plan.md');
+    expect(listings()).toBe(before + 1);
+    expect(await readFile(world.path('workspace/plan.md'), 'utf8')).toContain('Bob’s first');
+});
+
 test('a sign-in that is needed is told once per session, and the session goes on', async () => {
     const world = await setup({
         backend: () => ({
@@ -136,9 +159,9 @@ test('a sign-in that is needed is told once per session, and the session goes on
 
     const first = await world.hook('session-start', { session_id: 's1' });
     expect(contextOf(first, 'SessionStart')).toContain('run `bun linear auth`, then retry');
-    world.clock += 2 * MINUTE;
+    world.clock += 6 * MINUTE;
     expect(await world.hook('prompt', { session_id: 's1' })).toBe('');
-    world.clock += 2 * MINUTE;
+    world.clock += 6 * MINUTE;
     expect(contextOf(await world.hook('prompt', { session_id: 's2' }), 'UserPromptSubmit')).toContain(
         'bun linear auth',
     );

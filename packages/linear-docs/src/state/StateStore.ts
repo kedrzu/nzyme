@@ -24,21 +24,8 @@ export interface FileState {
     path: string;
     /** Hash of the file as the sync last wrote or read it; a different hash means a local edit. */
     localHash: string;
-    /**
-     * Linear's `updatedAt` of the record when the file was last written; empty for the read-only kinds. It moves on a
-     * title or place change but not on a text change, so it only tells an incremental pull what to fetch.
-     */
-    updatedAt: string;
     /** Hash of Linear's version an open conflict was merged against. */
     conflictWith?: string;
-}
-
-/** The newest `updatedAt` seen per listing, where the next incremental pull starts. */
-export interface PullCursors {
-    documents?: string;
-    projects?: string;
-    updates?: string;
-    comments?: string;
 }
 
 export interface SyncState {
@@ -54,10 +41,7 @@ export interface SyncState {
      */
     pendingCreates: string[];
     viewer?: LinearViewer;
-    cursors: PullCursors;
-    /** ISO time the last full pass finished. */
-    lastFullPass: string | null;
-    /** ISO time the hook last pulled (or tried to); the prompt hook pulls at most once a minute. */
+    /** ISO time the hook last pulled (or tried to); the prompt hook pulls at most once every 5 minutes. */
     lastPullAt?: string;
     /** Per message kind, the `session_id`s already told. */
     toldSessions: Record<string, string[]>;
@@ -187,8 +171,6 @@ function emptyState(): SyncState {
         projects: {},
         files: {},
         pendingCreates: [],
-        cursors: {},
-        lastFullPass: null,
         toldSessions: {},
     };
 }

@@ -61,8 +61,8 @@ const RUN_LIMIT_MS = 40 * 1000;
 const POST_TOOL_USE_LIMIT_MS = 20 * 1000;
 const STOP_LOCK_WAIT_MS = 15 * 1000;
 const SESSION_END_LOCK_WAIT_MS = 5 * 1000;
-const PROMPT_INTERVAL_MS = 60 * 1000;
-const FULL_PASS_INTERVAL_MS = 15 * 60 * 1000;
+/** Every pull fetches every body, so a prompt pulls at most this often. */
+const PROMPT_INTERVAL_MS = 5 * 60 * 1000;
 /** Session ids remembered per message kind; older ones are forgotten. */
 const TOLD_KEPT = 50;
 const LOG_LIMIT_BYTES = 1024 * 1024;
@@ -70,9 +70,9 @@ const LOG_LIMIT_BYTES = 1024 * 1024;
 /**
  * Runs one Claude Code hook event and returns what the hook prints. Never throws: a sync must never break the session.
  *
- * - session-start: a full pass (pull, then push), skipped while another session syncs.
- * - prompt: at most once a minute an incremental pull (a full pass every 15 minutes), then the push. Only these two
- *   pull, so a file never changes under the agent in the middle of its turn.
+ * - session-start: the pull, then the push, skipped while another session syncs.
+ * - prompt: at most once every 5 minutes, the pull, then the push. Only these two pull, so a file never changes under
+ *   the agent in the middle of its turn.
  * - post-tool-use: pushes the one file under the documents folder the edit changed, never pulls, and does not wait for
  *   the lock: while another run holds it, the file is left for the stop.
  * - stop: waits up to 15 s for the lock, pushes every changed file, and blocks once for a conflict it created.
@@ -141,10 +141,6 @@ async function runLocked({ options, input, workspace, started, now, only }: RunL
         const state = await store.load();
         conflictsBefore = conflictKeys(state);
         const pulls = event === 'session-start' || event === 'prompt';
-        const fullPass =
-            event === 'session-start' ||
-            state.lastFullPass == null ||
-            started - Date.parse(state.lastFullPass) >= FULL_PASS_INTERVAL_MS;
         const limit = started + (event === 'post-tool-use' ? POST_TOOL_USE_LIMIT_MS : RUN_LIMIT_MS);
         const deadlines: SyncDeadlines = {
             pull: pulls ? started + PULL_BUDGET_MS : undefined,
@@ -158,7 +154,6 @@ async function runLocked({ options, input, workspace, started, now, only }: RunL
         await syncOnce({
             backend: options.createBackend(limit),
             workspace,
-            mode: fullPass ? 'full' : 'incremental',
             deadlines,
             only,
             run,

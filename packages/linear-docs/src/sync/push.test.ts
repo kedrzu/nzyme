@@ -243,7 +243,6 @@ async function setup() {
                 store,
                 state: await store.load(),
                 documentsDir: documents,
-                mode: 'full',
                 deadline: Infinity,
             });
             lastState = report.state;

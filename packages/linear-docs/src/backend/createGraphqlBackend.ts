@@ -11,10 +11,8 @@ import type {
     LinearDocsBackend,
     LinearDocument,
     LinearDocumentMeta,
-    LinearListFilter,
     LinearProject,
     LinearProjectComment,
-    LinearProjectEntriesFilter,
     LinearProjectMeta,
     LinearProjectUpdate,
     LinearViewer,
@@ -90,8 +88,8 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         };
     }
 
-    async function listDocuments(filter: LinearListFilter): Promise<LinearDocumentMeta[]> {
-        const nodes = await paginate('documents', 'DocumentFilter', DOCUMENT_META, updatedFilter(filter), PAGE_SIZE);
+    async function listDocuments(): Promise<LinearDocumentMeta[]> {
+        const nodes = await paginate('documents', 'DocumentFilter', DOCUMENT_META, {}, PAGE_SIZE);
         return nodes.map(readDocumentMeta);
     }
 
@@ -128,8 +126,8 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         return readDocument(field(field(data, 'documentUpdate'), 'document'));
     }
 
-    async function listProjects(filter: LinearListFilter): Promise<LinearProjectMeta[]> {
-        const nodes = await paginate('projects', 'ProjectFilter', PROJECT_META, updatedFilter(filter), PAGE_SIZE);
+    async function listProjects(): Promise<LinearProjectMeta[]> {
+        const nodes = await paginate('projects', 'ProjectFilter', PROJECT_META, {}, PAGE_SIZE);
         return nodes.map(readProjectMeta);
     }
 
@@ -147,12 +145,12 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         return nodes.map(node => ({ ...readProjectMeta(node), content: optionalText(node, 'content') ?? '' }));
     }
 
-    async function listProjectUpdates(filter: LinearProjectEntriesFilter): Promise<LinearProjectUpdate[]> {
+    async function listProjectUpdates(): Promise<LinearProjectUpdate[]> {
         const nodes = await paginate(
             'projectUpdates',
             'ProjectUpdateFilter',
             'id body health createdAt updatedAt url user { name } project { id }',
-            entriesFilter(filter, { project: projectIdsFilter(filter) }),
+            {},
             PAGE_SIZE,
         );
         return nodes.map(node => ({
@@ -167,12 +165,13 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         }));
     }
 
-    async function listProjectComments(filter: LinearProjectEntriesFilter): Promise<LinearProjectComment[]> {
+    async function listProjectComments(): Promise<LinearProjectComment[]> {
         const nodes = await paginate(
             'comments',
             'CommentFilter',
             'id body createdAt updatedAt url projectId parentId user { name } externalUser { name }',
-            entriesFilter(filter, { project: projectIdsFilter(filter) ?? { null: false } }),
+            // Comments on a project, not on an issue or a document.
+            { project: { null: false } },
             PAGE_SIZE,
         );
         return nodes.map(node => ({
@@ -282,24 +281,6 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
 
 function isRateLimited(response: LinearGraphqlResponse): boolean {
     return response.status === 429 || response.errors.some(message => /rate ?limit/i.test(message));
-}
-
-function updatedFilter(filter: LinearListFilter): Record<string, unknown> {
-    return filter.updatedAfter == null ? {} : { updatedAt: { gt: filter.updatedAfter } };
-}
-
-function projectIdsFilter(filter: LinearProjectEntriesFilter): Record<string, unknown> | undefined {
-    return filter.projectIds == null ? undefined : { id: { in: filter.projectIds } };
-}
-
-function entriesFilter(filter: LinearProjectEntriesFilter, scope: Record<string, unknown>): Record<string, unknown> {
-    const result: Record<string, unknown> = { ...updatedFilter(filter) };
-    for (const [key, value] of Object.entries(scope)) {
-        if (value !== undefined) {
-            result[key] = value;
-        }
-    }
-    return result;
 }
 
 function readDocumentMeta(node: unknown): LinearDocumentMeta {

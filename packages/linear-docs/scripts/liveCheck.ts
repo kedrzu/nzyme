@@ -107,8 +107,8 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
                 : `changed: ${JSON.stringify(made?.content)}`,
         );
 
-        // 2. The listing returns the viewer's own private document; a full pull puts it at its derived path.
-        const listed = await real.listDocuments({});
+        // 2. The listing returns the viewer's own private document; a pull puts it at its derived path.
+        const listed = await real.listDocuments();
         expectThat(
             listed.some(document => document.id === id),
             '`documents` lists the viewer’s own private document',
@@ -194,15 +194,12 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
         );
         expectThat(!(await read(path)).includes('<<<<<<<'), 'the merge left no conflict markers');
 
-        // 6. Archived in Linear: the next full pull removes the file.
+        // 6. Archived in Linear: the next pull removes the file.
         if (pageId != null) {
             await archive(pageId);
             clock += 20 * 60 * 1000;
             await hook('prompt');
-            expectThat(
-                (await readIfExists(pagePath)) == null,
-                'a page archived in Linear is removed by the next full pull',
-            );
+            expectThat((await readIfExists(pagePath)) == null, 'a page archived in Linear is removed by the next pull');
         }
     } catch (error) {
         expectThat(
@@ -232,7 +229,7 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
             cwd: repo,
             folder: 'documents',
             commandHint: 'docs',
-            // The hook's clock is moved by hand to force full passes, so its deadline would not match real time.
+            // The hook's clock is moved by hand past the prompt's throttle, so its deadline would not match real time.
             createBackend: () => backend,
             now: () => clock,
         }).then(async output => {

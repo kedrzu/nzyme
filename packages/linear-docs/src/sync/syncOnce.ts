@@ -15,8 +15,6 @@ export interface SyncDeadlines {
 export interface SyncOnceOptions {
     backend: LinearDocsBackend;
     workspace: Workspace;
-    /** `full` makes the pull a full pass. */
-    mode: 'incremental' | 'full';
     deadlines: SyncDeadlines;
     /** Pushes only this file (relative to the documents folder). */
     only?: string;
@@ -55,7 +53,6 @@ export async function syncOnce(options: SyncOnceOptions): Promise<void> {
             store,
             state: await store.load(),
             documentsDir,
-            mode: options.mode,
             deadline: deadlines.pull,
             now: options.now,
         });

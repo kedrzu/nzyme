@@ -5,7 +5,6 @@ import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 
 import type {
     LinearDocsBackend,
-    LinearDocumentMeta,
     LinearProjectComment,
     LinearProjectMeta,
     LinearProjectUpdate,
@@ -20,7 +19,7 @@ import type { LayoutEntry } from '../layout/computeLayout.js';
 import { renderIndex } from '../layout/renderIndex.js';
 import { contentHash } from '../state/contentHash.js';
 import { fileKey } from '../state/StateStore.js';
-import type { FileState, PullCursors, StateStore, SyncState } from '../state/StateStore.js';
+import type { FileState, StateStore, SyncState } from '../state/StateStore.js';
 import { isInside } from '../utils/isInside.js';
 import { pathDepth } from '../utils/pathDepth.js';
 import { pathExists } from '../utils/pathExists.js';
@@ -36,11 +35,6 @@ export interface PullOptions {
     /** The state loaded under the sync lock; left untouched, the new one is `PullReport.state` (already saved). */
     state: SyncState;
     documentsDir: string;
-    /**
-     * `incremental` lists only what changed after the cursors; `full` (also forced until a first full pass finished)
-     * lists everything, and only it removes files of records gone from Linear.
-     */
-    mode: 'incremental' | 'full';
     /** Epoch milliseconds; no file is started after it, except the first. */
     deadline: number;
     now?: () => number;
@@ -62,7 +56,7 @@ export interface PullReport {
     kept: PullNote[];
     /** Files written into `other/`: their container is of a kind the sync does not know. */
     other: string[];
-    /** The deadline came first; the rest waits for the next pull (the cursors did not advance). */
+    /** The deadline came first; the rest waits for the next pull, and no file is removed. */
     stoppedAtDeadline: boolean;
 }
 
@@ -80,8 +74,9 @@ export interface PullNote {
  * Brings Linear into the documents folder; the caller holds the sync lock. Every file's path is computed from where
  * its record lives in Linear: a file renamed, moved or deleted locally goes back, one whose record moved or was
  * renamed in Linear follows it. A file with unsent edits is never overwritten, moved or removed: the push merges
- * Linear's changes into it. Only a full pass, whose listing is complete, removes files of records gone from Linear.
- * `INDEX.md` is regenerated every time.
+ * Linear's changes into it. Every pull lists everything and fetches every body, as Linear's `updatedAt` does not
+ * move when only a text changes; a record missing from the complete listing has its file removed. `INDEX.md` is
+ * regenerated every time.
  */
 export async function pull(options: PullOptions): Promise<PullReport> {
     const { backend, store, documentsDir } = options;
@@ -97,25 +92,13 @@ export async function pull(options: PullOptions): Promise<PullReport> {
         other: [],
         stoppedAtDeadline: false,
     };
-    const full = options.mode === 'full' || state.lastFullPass == null;
-    const cursors: PullCursors = full ? {} : state.cursors;
 
     try {
-        if (full || state.viewer == null) {
-            state.viewer = await backend.viewer();
-        }
-        const viewer = state.viewer;
-        const listedDocuments = await backend.listDocuments({ updatedAfter: cursors.documents });
-        const listedProjects = await backend.listProjects({ updatedAfter: cursors.projects });
-        const entries = await listProjectEntries(listedProjects);
-
-        const documents = byId(listedDocuments, full ? {} : state.documents);
-        const projects = byId(listedProjects, full ? {} : state.projects);
-        const layout = computeLayout({
-            viewer,
-            documents: Object.values(documents),
-            projects: Object.values(projects),
-        });
+        const viewer = await backend.viewer();
+        const documents = await backend.listDocuments();
+        const projects = await backend.listProjects();
+        const rendered = await renderProjectEntries(projects);
+        const layout = computeLayout({ viewer, documents, projects });
         const local = await scanFolder(documentsDir);
         const holders = new Map<string, LocalFile[]>();
         for (const file of local) {
@@ -124,9 +107,10 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             }
         }
 
-        const bodies = await fetchBodies(layout.entries.values(), documents, projects, holders);
-        state.documents = documents;
-        state.projects = projects;
+        const bodies = await fetchBodies(layout.entries.values());
+        state.viewer = viewer;
+        state.documents = Object.fromEntries(documents.map(document => [document.id, document]));
+        state.projects = Object.fromEntries(projects.map(project => [project.id, project]));
 
         const ordered = [...layout.entries.values()].toSorted(
             (a, b) => pathDepth(a.path) - pathDepth(b.path) || a.path.localeCompare(b.path),
@@ -144,22 +128,13 @@ export async function pull(options: PullOptions): Promise<PullReport> {
                     break;
                 case 'updates':
                 case 'comments':
-                    await placeReadOnly(entry, entries.rendered.get(entry.key));
+                    await placeReadOnly(entry, rendered.get(entry.key));
                     break;
             }
         }
 
         if (!report.stoppedAtDeadline) {
-            if (full) {
-                await dropVanished(new Set(layout.entries.keys()), holders);
-                state.lastFullPass = new Date(now()).toISOString();
-            }
-            state.cursors = {
-                documents: newest(cursors.documents, listedDocuments),
-                projects: newest(cursors.projects, listedProjects),
-                updates: newest(cursors.updates, entries.changedUpdates),
-                comments: newest(cursors.comments, entries.changedComments),
-            };
+            await dropVanished(new Set(layout.entries.keys()), holders);
         }
         await writeIndex(layout.entries.values());
     } finally {
@@ -169,85 +144,47 @@ export async function pull(options: PullOptions): Promise<PullReport> {
     }
     return report;
 
-    /**
-     * The updates and comments to regenerate files from: every project's on a full pass; otherwise those of the
-     * projects with a changed update, comment or name, listed whole, as a file holds all of a project's entries.
-     */
-    async function listProjectEntries(listedProjects: LinearProjectMeta[]) {
-        const changedUpdates = await backend.listProjectUpdates({ updatedAfter: cursors.updates });
-        const changedComments = await backend.listProjectComments({ updatedAfter: cursors.comments });
-        let updates = changedUpdates;
-        let comments = changedComments;
-        let projectIds: string[];
-        if (full) {
-            projectIds = listedProjects.map(project => project.id);
-        } else {
-            projectIds = [
-                ...new Set([
-                    ...changedUpdates.map(update => update.projectId),
-                    ...changedComments.map(comment => comment.projectId),
-                    ...listedProjects.map(project => project.id),
-                ]),
-            ];
-            if (projectIds.length > 0) {
-                updates = await backend.listProjectUpdates({ projectIds });
-                comments = await backend.listProjectComments({ projectIds });
-            }
-        }
+    /** Every project's `updates.md` and `comments.md`, by file key; a file holds all of a project's entries. */
+    async function renderProjectEntries(projects: LinearProjectMeta[]) {
+        const updates = await backend.listProjectUpdates();
+        const comments = await backend.listProjectComments();
         const rendered = new Map<string, string>();
-        for (const id of projectIds) {
-            const name = listedProjects.find(project => project.id === id)?.name ?? state.projects[id]?.name;
-            if (name == null) {
-                continue;
-            }
-            rendered.set(fileKey('updates', id), renderProjectUpdates(name, ofProject(updates, id)));
-            rendered.set(fileKey('comments', id), renderProjectComments(name, ofProject(comments, id)));
+        for (const project of projects) {
+            rendered.set(
+                fileKey('updates', project.id),
+                renderProjectUpdates(project.name, ofProject(updates, project.id)),
+            );
+            rendered.set(
+                fileKey('comments', project.id),
+                renderProjectComments(project.name, ofProject(comments, project.id)),
+            );
         }
-        return { rendered, changedUpdates, changedComments };
+        return rendered;
     }
 
-    /** The bodies of the records whose file is missing locally or that changed in Linear since the file was written. */
-    async function fetchBodies(
-        layoutEntries: Iterable<LayoutEntry>,
-        documents: Record<string, LinearDocumentMeta>,
-        projects: Record<string, LinearProjectMeta>,
-        holders: Map<string, LocalFile[]>,
-    ) {
+    /** The body of every document and project overview the layout places. */
+    async function fetchBodies(layoutEntries: Iterable<LayoutEntry>) {
         const documentIds: string[] = [];
         const projectIds: string[] = [];
         for (const entry of layoutEntries) {
-            const known = state.files[entry.key];
-            const updatedAt =
-                entry.kind === 'document' ? documents[entry.id]?.updatedAt : projects[entry.id]?.updatedAt;
-            // A full pass fetches every body: Linear's `updatedAt` does not move when only the text changes.
-            const stale = full || known == null || known.updatedAt !== updatedAt || !holders.has(entry.id);
-            if (entry.kind === 'document' && stale) {
+            if (entry.kind === 'document') {
                 documentIds.push(entry.id);
-            } else if (entry.kind === 'overview' && stale) {
+            } else if (entry.kind === 'overview') {
                 projectIds.push(entry.id);
             }
         }
-        const bodies = new Map<string, MirroredRecord & { updatedAt: string }>();
+        const bodies = new Map<string, MirroredRecord>();
         for (const document of await backend.getDocuments(documentIds)) {
             bodies.set(document.id, document);
         }
         for (const project of await backend.getProjects(projectIds)) {
-            bodies.set(project.id, {
-                id: project.id,
-                title: project.name,
-                content: project.content,
-                updatedAt: project.updatedAt,
-            });
+            bodies.set(project.id, { id: project.id, title: project.name, content: project.content });
         }
         return bodies;
     }
 
     /** A document or an overview: put where the layout says, with Linear's content unless it holds unsent edits. */
-    async function placeEditable(
-        entry: LayoutEntry,
-        remote: (MirroredRecord & { updatedAt: string }) | undefined,
-        holding: LocalFile[],
-    ) {
+    async function placeEditable(entry: LayoutEntry, remote: MirroredRecord | undefined, holding: LocalFile[]) {
         const known = state.files[entry.key];
         const current = holding.find(file => file.path === known?.path) ?? holding[0];
 
@@ -266,7 +203,6 @@ export async function pull(options: PullOptions): Promise<PullReport> {
                 id: entry.id,
                 path,
                 localHash: contentHash(content),
-                updatedAt: remote?.updatedAt ?? known?.updatedAt ?? '',
             };
             (known == null ? report.written : report.restored).push(path);
             noteOther(path);
@@ -290,7 +226,6 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             id: entry.id,
             path,
             localHash: current.hash,
-            updatedAt: '',
         };
         state.files[entry.key] = { ...tracked, path };
         if (remote == null) {
@@ -298,7 +233,6 @@ export async function pull(options: PullOptions): Promise<PullReport> {
         }
         const base = known == null ? null : await store.readBase(entry.key);
         if (base != null && holdsRecordText(base, remote)) {
-            state.files[entry.key] = { ...tracked, path, updatedAt: remote.updatedAt };
             return;
         }
 
@@ -308,12 +242,7 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             if (known == null) {
                 // A file holding the id with no state at all: what it last agreed with Linear is unknown.
                 await store.writeBase(entry.key, theirs);
-                state.files[entry.key] = {
-                    ...tracked,
-                    path,
-                    updatedAt: remote.updatedAt,
-                    localHash: contentHash(theirs),
-                };
+                state.files[entry.key] = { ...tracked, path, localHash: contentHash(theirs) };
             }
             if (!report.kept.some(note => note.path === path)) {
                 report.kept.push({ path, reason: 'Changed in Linear and here; merged when it is sent.' });
@@ -329,15 +258,14 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             noteOther(path);
         }
         await store.writeBase(entry.key, theirs);
-        const resolved: FileState = { ...tracked, path, updatedAt: remote.updatedAt, localHash: contentHash(theirs) };
+        const resolved: FileState = { ...tracked, path, localHash: contentHash(theirs) };
         delete resolved.conflictWith;
         state.files[entry.key] = resolved;
     }
 
     /** `updates.md` or `comments.md`: always Linear's, so a local edit is overwritten. */
-    async function placeReadOnly(entry: LayoutEntry, rendered: string | undefined) {
+    async function placeReadOnly(entry: LayoutEntry, content: string | undefined) {
         const known = state.files[entry.key];
-        const content = rendered ?? (await store.readBase(entry.key));
         if (content == null) {
             return;
         }
@@ -352,19 +280,10 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             const editedHere = current == null || contentHash(current) !== known?.localHash;
             (known?.path === path && editedHere ? report.restored : report.written).push(path);
         }
-        if (rendered != null) {
-            await store.writeBase(entry.key, content);
-        }
-        state.files[entry.key] = {
-            kind: entry.kind,
-            id: entry.id,
-            path,
-            localHash: contentHash(content),
-            updatedAt: '',
-        };
+        state.files[entry.key] = { kind: entry.kind, id: entry.id, path, localHash: contentHash(content) };
     }
 
-    /** Full pass only: files whose record the complete listing no longer has. One with unsent edits stays. */
+    /** Files whose record the complete listing no longer has. One with unsent edits stays. */
     async function dropVanished(present: Set<string>, holders: Map<string, LocalFile[]>) {
         for (const [key, known] of Object.entries(state.files)) {
             if (present.has(key)) {
@@ -444,25 +363,6 @@ export async function pull(options: PullOptions): Promise<PullReport> {
     }
 }
 
-function byId<T extends { id: string }>(listed: T[], known: Record<string, T>): Record<string, T> {
-    const result = { ...known };
-    for (const item of listed) {
-        result[item.id] = item;
-    }
-    return result;
-}
-
 function ofProject<T extends LinearProjectUpdate | LinearProjectComment>(entries: T[], projectId: string): T[] {
     return entries.filter(entry => entry.projectId === projectId);
-}
-
-/** The newest `updatedAt` among `listed`, or the old cursor when none is newer. */
-function newest(cursor: string | undefined, listed: { updatedAt: string }[]): string | undefined {
-    let result = cursor;
-    for (const item of listed) {
-        if (result == null || item.updatedAt > result) {
-            result = item.updatedAt;
-        }
-    }
-    return result;
 }

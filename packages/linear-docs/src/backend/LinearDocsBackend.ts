@@ -101,30 +101,19 @@ export interface UpdateLinearDocumentParams {
     content: string;
 }
 
-/** A listing narrowed to what changed after a cursor, or to some projects. */
-export interface LinearListFilter {
-    /** ISO time; only records changed strictly after it. */
-    updatedAfter?: string;
-}
-
-export interface LinearProjectEntriesFilter extends LinearListFilter {
-    /** Only these projects' entries. */
-    projectIds?: string[];
-}
-
 /**
  * All the sync asks of Linear. Every listing is complete or throws: the sync removes a file for a record missing from
  * a listing, so a partial one must never come back. Archived records are never returned.
  */
 export interface LinearDocsBackend {
     viewer(): Promise<LinearViewer>;
-    listDocuments(filter: LinearListFilter): Promise<LinearDocumentMeta[]>;
+    listDocuments(): Promise<LinearDocumentMeta[]>;
     /** The documents of these ids the viewer can see; archived and unknown ones are left out. */
     getDocuments(ids: string[]): Promise<LinearDocument[]>;
     createDocument(params: CreateLinearDocumentParams): Promise<LinearDocument>;
     updateDocument(params: UpdateLinearDocumentParams): Promise<LinearDocument>;
-    listProjects(filter: LinearListFilter): Promise<LinearProjectMeta[]>;
+    listProjects(): Promise<LinearProjectMeta[]>;
     getProjects(ids: string[]): Promise<LinearProject[]>;
-    listProjectUpdates(filter: LinearProjectEntriesFilter): Promise<LinearProjectUpdate[]>;
-    listProjectComments(filter: LinearProjectEntriesFilter): Promise<LinearProjectComment[]>;
+    listProjectUpdates(): Promise<LinearProjectUpdate[]>;
+    listProjectComments(): Promise<LinearProjectComment[]>;
 }

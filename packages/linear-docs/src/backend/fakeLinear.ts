@@ -5,7 +5,6 @@ import type {
     LinearDocument,
     LinearProject,
     LinearProjectComment,
-    LinearProjectEntriesFilter,
     LinearProjectUpdate,
     LinearViewer,
 } from './LinearDocsBackend.js';
@@ -201,11 +200,11 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
                 const viewer: LinearViewer = { ...user, organizationId: ORGANIZATION_ID };
                 return viewer;
             },
-            async listDocuments(filter) {
+            async listDocuments() {
                 await call('listDocuments');
-                return visible()
-                    .filter(document => filter.updatedAfter == null || document.updatedAt > filter.updatedAfter)
-                    .map(({ content: _content, updatedBy: _updatedBy, sharedWith: _sharedWith, ...meta }) => meta);
+                return visible().map(
+                    ({ content: _content, updatedBy: _updatedBy, sharedWith: _sharedWith, ...meta }) => meta,
+                );
             },
             async getDocuments(ids) {
                 await call('getDocuments');
@@ -266,11 +265,9 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
                 const { sharedWith: _sharedWith, ...result } = updated;
                 return structuredClone(result);
             },
-            async listProjects(filter) {
+            async listProjects() {
                 await call('listProjects');
-                return [...projects.values()]
-                    .filter(project => filter.updatedAfter == null || project.updatedAt > filter.updatedAfter)
-                    .map(({ content: _content, ...meta }) => meta);
+                return [...projects.values()].map(({ content: _content, ...meta }) => meta);
             },
             async getProjects(ids) {
                 await call('getProjects');
@@ -278,13 +275,13 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
                     .filter(project => ids.includes(project.id))
                     .map(project => ({ ...project }));
             },
-            async listProjectUpdates(filter) {
+            async listProjectUpdates() {
                 await call('listProjectUpdates');
-                return updates.filter(entry => matches(entry, filter));
+                return [...updates];
             },
-            async listProjectComments(filter) {
+            async listProjectComments() {
                 await call('listProjectComments');
-                return comments.filter(entry => matches(entry, filter));
+                return [...comments];
             },
         };
 
@@ -328,13 +325,6 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
             throw new Error('A document needs a container or a parent');
         }
         return container;
-    }
-
-    function matches(entry: { projectId: string; updatedAt: string }, filter: LinearProjectEntriesFilter) {
-        return (
-            (filter.updatedAfter == null || entry.updatedAt > filter.updatedAfter) &&
-            (filter.projectIds == null || filter.projectIds.includes(entry.projectId))
-        );
     }
 
     /** As in Linear: a new title or place moves `updatedAt`, a new text alone does not. */

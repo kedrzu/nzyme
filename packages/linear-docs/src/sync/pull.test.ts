@@ -56,7 +56,7 @@ test('a pull puts every document where its container and parent say, and lists e
     linear.addProjectUpdate(website.id, 'Going well.', bob);
     linear.addProjectComment(website.id, 'Found the contract.', bob);
 
-    const report = await world.pull('full');
+    const report = await world.pull();
 
     expect(report.written.toSorted()).toEqual(
         [
@@ -107,12 +107,12 @@ test('a document renamed or moved in Linear moves locally, its pages with it, un
     const notes = linear.addDocument({ title: 'Notes', content: 'N.', container: { kind: 'workspace' }, by: bob });
     linear.addDocument({ title: 'Child', content: 'C.', parentId: notes.id, by: bob });
     const memo = linear.addDocument({ title: 'Memo', content: 'M.', container: { kind: 'workspace' }, by: bob });
-    await world.pull('full');
+    await world.pull();
     await world.write('workspace/memo.md', `---\nlinear: ${memo.id}\n---\n# Memo\n\nM, edited here.`);
 
     linear.editDocument(notes.id, { title: 'Meeting notes', by: bob });
     linear.editDocument(memo.id, { title: 'Memo renamed', by: bob });
-    const report = await world.pull('incremental');
+    const report = await world.pull();
 
     expect(report.moved).toEqual([
         { from: 'workspace/notes.md', to: 'workspace/meeting-notes.md' },
@@ -128,7 +128,7 @@ test('a document renamed or moved in Linear moves locally, its pages with it, un
     expect(await world.read('workspace/memo.md')).toContain('M, edited here.');
 
     linear.editDocument(notes.id, { container: personal(ana), by: ana });
-    const moved = await world.pull('incremental');
+    const moved = await world.pull();
     expect(moved.moved.map(move => move.to)).toEqual(['private/meeting-notes.md', 'private/meeting-notes/child.md']);
 });
 
@@ -139,7 +139,7 @@ test('a file deleted or moved locally comes back where Linear has it, and an edi
     linear.addDocument({ title: 'Handbook', content: 'Rules.', container: { kind: 'workspace' }, by: bob });
     linear.addDocument({ title: 'Brief', content: 'Brief.', container: project(website), by: bob });
     linear.addProjectComment(website.id, 'Found it.', bob);
-    await world.pull('full');
+    await world.pull();
     const handbook = await world.read('workspace/handbook.md');
     const comments = await world.read('projects/website/comments.md');
     const requests = linear.requests.length;
@@ -148,7 +148,7 @@ test('a file deleted or moved locally comes back where Linear has it, and an edi
     await mkdir(join(world.documents, 'private'), { recursive: true });
     await rename(join(world.documents, 'projects/website/brief.md'), join(world.documents, 'private/brief.md'));
     await world.write('projects/website/comments.md', 'my own log');
-    const report = await world.pull('incremental');
+    const report = await world.pull();
 
     expect(report.restored.toSorted()).toEqual(['projects/website/comments.md', 'workspace/handbook.md']);
     expect(report.moved).toEqual([{ from: 'private/brief.md', to: 'projects/website/brief.md' }]);
@@ -160,24 +160,21 @@ test('a file deleted or moved locally comes back where Linear has it, and an edi
     ).toEqual([]);
 });
 
-test('a record gone from Linear removes its file only after a complete full listing, never one with unsent edits', async () => {
+test('a record gone from Linear removes its file only after a complete listing, never one with unsent edits', async () => {
     const world = await setup();
     const { linear, bob } = world;
     const old = linear.addDocument({ title: 'Old', content: 'Old.', container: { kind: 'workspace' }, by: bob });
     const edited = linear.addDocument({ title: 'Edited', content: 'E.', container: { kind: 'workspace' }, by: bob });
-    await world.pull('full');
+    await world.pull();
     await world.write('workspace/edited.md', `---\nlinear: ${edited.id}\n---\n# Edited\n\nUnsent.`);
     linear.archiveDocument(old.id);
     linear.archiveDocument(edited.id);
 
-    await world.pull('incremental');
-    expect(await world.exists('workspace/old.md')).toBe(true);
-
     linear.failNext('listProjects', new Error('listing broke'));
-    await expect(world.pull('full')).rejects.toThrow('listing broke');
+    await expect(world.pull()).rejects.toThrow('listing broke');
     expect(await world.exists('workspace/old.md')).toBe(true);
 
-    const report = await world.pull('full');
+    const report = await world.pull();
     expect(report.removed).toEqual(['workspace/old.md']);
     expect(await world.exists('workspace/old.md')).toBe(false);
     expect(report.kept.map(note => note.path)).toEqual(['workspace/edited.md']);
@@ -185,7 +182,7 @@ test('a record gone from Linear removes its file only after a complete full list
     expect(await world.read('INDEX.md')).not.toContain('old.md');
 });
 
-test('a text-only edit in Linear, which leaves updatedAt alone, reaches the file on the next full pass', async () => {
+test('a text-only edit in Linear, which leaves updatedAt alone, reaches the file on the next pull', async () => {
     const world = await setup();
     const { linear, bob } = world;
     const handbook = linear.addDocument({
@@ -194,10 +191,10 @@ test('a text-only edit in Linear, which leaves updatedAt alone, reaches the file
         container: { kind: 'workspace' },
         by: bob,
     });
-    await world.pull('full');
+    await world.pull();
 
     linear.editDocument(handbook.id, { content: 'New rules.', by: bob });
-    const report = await world.pull('full');
+    const report = await world.pull();
 
     expect(report.written).toEqual(['workspace/handbook.md']);
     expect(await world.read('workspace/handbook.md')).toBe(
@@ -214,7 +211,7 @@ test('a push followed by a pull leaves the file as it is, with Linear normalisin
         container: { kind: 'workspace' },
         by: bob,
     });
-    await world.pull('full');
+    await world.pull();
 
     await world.write('workspace/handbook.md', `---\nlinear: ${handbook.id}\n---\n# Handbook\n\n* one\n* two\n`);
     const pushed = await world.push();
@@ -222,7 +219,7 @@ test('a push followed by a pull leaves the file as it is, with Linear normalisin
     const settled = await world.read('workspace/handbook.md');
     expect(settled).toBe(`---\nlinear: ${handbook.id}\n---\n# Handbook\n\n- one\n- two`);
 
-    const report = await world.pull('full');
+    const report = await world.pull();
     expect(report.written).toEqual([]);
     expect(report.moved).toEqual([]);
     expect(await world.read('workspace/handbook.md')).toBe(settled);
@@ -242,13 +239,12 @@ async function setup(options: { normalizeContent?: (content: string) => string }
         bob,
         documents,
         mine: personal(ana),
-        async pull(mode: 'incremental' | 'full'): Promise<PullReport> {
+        async pull(): Promise<PullReport> {
             return pull({
                 backend,
                 store,
                 state: await store.load(),
                 documentsDir: documents,
-                mode,
                 deadline: Infinity,
             });
         },

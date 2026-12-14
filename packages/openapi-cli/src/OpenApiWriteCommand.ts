@@ -19,7 +19,7 @@ export function defineOpenApiWriteCommand(options: OpenApiCommandsOptions): Comm
     const name = `${options.prefix} write`;
 
     return class OpenApiWriteCommand extends Command {
-        static override paths = [[options.prefix, 'write']];
+        static override paths = [[...options.prefix.trim().split(/\s+/), 'write']];
         static override usage = Command.Usage({
             category: options.service,
             description: `POST, PUT, PATCH or DELETE a ${options.service} API path with an optional JSON body`,

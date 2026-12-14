@@ -69,13 +69,6 @@ from every `package.json`.
 - **Used in**: `@nzyme/validation`
 - **Decision**: pending — warning signs only.
 
-### remark-behead
-
-- **Signal**: last release 2022-06, last push 2023-01, with an unanswered 2023 report about `require()` of an ES module (mrzmmr/remark-behead#19). Not archived, no unmaintained notice.
-- **Successor**: none
-- **Used in**: `@nzyme/typography`
-- **Decision**: pending — watch only.
-
 ### Not findings, recorded so a later review does not re-raise them
 
 - **The big families** — `@aws-sdk/*`, `@pulumi/*`, `@slack/*`, `@vitest/*`, `@rollup/*`, the unified/remark/mdast set, the Vue and Nuxt cores — are all on their current generation and actively released.

@@ -10,6 +10,7 @@ import TurndownService from 'turndown';
 import { assert } from '@nzyme/utils/assert.js';
 
 import type { MessageAttachment } from './attachments.js';
+import { collapseBlankLines } from './utils/collapseBlankLines.js';
 import { decodeBase64Url } from './utils/decodeBase64Url.js';
 import { getHeader } from './utils/getHeader.js';
 
@@ -128,14 +129,11 @@ export function processEmailContent(params: ProcessEmailContentParams): Processe
         return { body: html || text || '', attachments };
     }
 
-    let processedBody = '';
-    if (html) {
-        // Convert HTML to markdown first, then process for forwards/replies.
-        processedBody = processTextContent(convertHtmlToMarkdown(html), subject);
-    } else if (text) {
-        processedBody = processTextContent(text, subject);
-    }
-    return { body: processedBody, attachments };
+    // HTML goes to Markdown first, then through the same forward and reply handling as text.
+    const content = html ? convertHtmlToMarkdown(html) : text;
+    // Each quote stripped from between two answers leaves its own blank lines.
+    const body = content ? collapseBlankLines(processTextContent(content, subject)) : '';
+    return { body, attachments };
 }
 
 /**
@@ -145,10 +143,7 @@ export function processEmailContent(params: ProcessEmailContentParams): Processe
 export function draftBodyToMarkdown(payload: gmail_v1.Schema$MessagePart): string {
     const { html, text } = extractRawBody(payload);
     if (html) {
-        return createDraftTurndownService()
-            .turndown(html)
-            .replace(/\n{3,}/g, '\n\n')
-            .trim();
+        return collapseBlankLines(createDraftTurndownService().turndown(html)).trim();
     }
     return (text || '').trim();
 }
@@ -171,10 +166,25 @@ function createTurndownService(): TurndownService {
 
     service.remove(['style', 'script', 'head', 'meta', 'link']);
 
-    // Gmail quote containers
+    // A Gmail reply quotes in blockquotes under an attribution line. Someone answering between the
+    // lines splits the blockquote and writes between the parts, still inside the gmail_quote div, so
+    // only the quoted parts go: the answers stay. A forward has no blockquote and stays whole.
     service.addRule('gmail-quote', {
-        filter: node => node.nodeName === 'DIV' && (node.getAttribute('class') ?? '').includes('gmail_quote'),
+        filter: node =>
+            isGmailReplyQuote(node.parentElement) &&
+            (node.nodeName === 'BLOCKQUOTE' || node.classList.contains('gmail_attr')),
         replacement: () => '',
+    });
+
+    // A forward's header ("---------- Forwarded message ---------", From:, Date:, ...) stays plain text,
+    // one field a line, for the forward parser: Markdown would escape the dashes and turn the addresses
+    // into links it cannot read.
+    service.addRule('gmail-forward-header', {
+        filter: node => node.classList.contains('gmail_attr') && !isGmailReplyQuote(node.parentElement),
+        replacement: (_content, node) =>
+            `\n\n${plainText(node)
+                .replace(/[ \t\u00a0]+$/gm, '')
+                .trim()}\n\n`,
     });
 
     // Outlook-style quoted content (blue border)
@@ -235,10 +245,7 @@ function convertHtmlToMarkdown(html: string): string {
     }
 
     try {
-        return createTurndownService()
-            .turndown(html)
-            .replace(/\n{3,}/g, '\n\n') // Max 2 consecutive newlines
-            .replace(/^\s+|\s+$/g, ''); // Trim
+        return collapseBlankLines(createTurndownService().turndown(html)).replace(/^\s+|\s+$/g, ''); // Trim
     } catch (error) {
         // Fallback: strip HTML tags
         console.error('HTML to markdown conversion failed:', error);
@@ -310,4 +317,22 @@ function processTextContent(text: string, subject: string): string {
         console.error('Text processing failed:', error);
         return text; // Return original on error
     }
+}
+
+/** Whether the node is the `div.gmail_quote` of a reply: it holds the quoted message in blockquotes. */
+function isGmailReplyQuote(node: HTMLElement | null): boolean {
+    return (
+        node?.nodeName === 'DIV' &&
+        node.classList.contains('gmail_quote') &&
+        Array.from(node.children).some(child => child.nodeName === 'BLOCKQUOTE')
+    );
+}
+
+/** The text of a node, with its `<br>`s as line breaks. */
+function plainText(node: Node): string {
+    if (node.nodeName === 'BR') {
+        return '\n';
+    }
+
+    return node.childNodes.length > 0 ? Array.from(node.childNodes, plainText).join('') : (node.textContent ?? '');
 }

@@ -15,4 +15,3 @@ export * from './plugins/watchFilesPlugin.js';
 export * from './rollupCompile.js';
 export * from './shouldWatch.js';
 export * from './types.js';
-export * from './vueLibConfig.js';

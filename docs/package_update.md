@@ -32,8 +32,7 @@ The packages build with `@typescript/native-preview` (bin **`tsgo`**), NOT the o
 the classic `typescript@6` JS compiler — and (b) drops the classic JS compiler API (its main entry is
 `./lib/version.cjs`; it only exposes experimental `./unstable/*`). Tools here still need that classic
 API and have no TS7-compatible release: `@typescript-eslint/parser` in `packages/eslint` (through
-`typescript-estree`), `vite-plugin-checker` in
-`packages/rollup-utils`, and `packages/cli`'s code index (`import ts from 'typescript'`). So classic
+`typescript-estree`) and `packages/cli`'s code index (`import ts from 'typescript'`). So classic
 `typescript@6` stays the resolvable `typescript` module, and native-preview's distinct `tsgo` name is
 what lets the native compiler coexist with it.
 
@@ -293,18 +292,6 @@ superseded on schedule by this path.
   return `R` instead of `void` (General Rules → vitest). vitest 5 peers `vite: ^6.4 || ^7 || ^8`, so
   vite 7 does not block it.
 
-### vite-plugin-checker 1.x (not attempted; 1.1.0 latest on 2026-12-14)
-
-- **Problem**: `packages/rollup-utils` declares `vite-plugin-checker: ^0.14.5`. Raising a published
-  range to a new major is a breaking change of this repository, and nothing here needs 1.0.
-- **Status**: skip — needs its own change, with the `feat!` / `BREAKING CHANGE:` treatment a range
-  major requires.
-- **Notes**: `vite-plugin-checker` is one of the tools that keeps classic `typescript@6` resolvable
-  here (General Rules → `typescript / @typescript/native-preview`), so a 1.0 bump is also the moment
-  to re-read what TypeScript API it consumes: if 1.0 drops the classic API requirement, that entry's
-  list of blockers gets shorter. Check with `npm view vite-plugin-checker@1.0.0 peerDependencies` and
-  its changelog before raising the range.
-
 ### Published-range majors (not attempted; last listed 2026-12-14)
 
 - **Problem**: each is a **published range** of a package here, and each new version is outside it
@@ -320,8 +307,7 @@ superseded on schedule by this path.
 - **Notes**: each needs its own change with the `feat!` / `BREAKING CHANGE:` treatment, and a read of
   what the major actually changed — `oxc-parser` is the parser both `affected` and `trace` build their
   graphs on, so its AST shape is the thing to check, not its version. Grouped in one entry because the
-  reason is identical; split it when one of them gets attempted. `vite-plugin-checker` (1.1.0 now) has
-  its own entry above.
+  reason is identical; split it when one of them gets attempted.
 
 ### @linear/sdk and graphql — exact pins a consumer shares
 

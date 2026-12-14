@@ -2,9 +2,8 @@
 
 Last full review: 2026-11-30
 
-Weekly registry-flag check: 2026-12-07, from a consumer — every direct dependency queried, the root's
-toolchain included, no `deprecated` flag set. The full review due from 2026-11-26 was done in the same run and produced one
-new finding here, `rollup-plugin-sourcemaps`.
+Weekly registry-flag check: 2026-12-14, from a consumer — every direct dependency queried, the root's
+toolchain included, no `deprecated` flag set.
 
 Direct dependencies of nzyme's packages that were deprecated, renamed or abandoned, found by the
 registry `deprecated` check or the monthly full review of `/dev:update-packages`. The update run never
@@ -27,26 +26,12 @@ from every `package.json`.
 - **Used in**: the root plus every workspace — this is `tsgo`, the whole typecheck.
 - **Decision**: **keep**, with a dated re-check — it is being superseded on schedule, not abandoned under us. Checked upstream on 2026-10-26: TypeScript 7.0 ships **no programmatic API at all, deliberately**, and Microsoft names running 7.0 side-by-side with 6.0 as the intended arrangement "for utilities that still need some programmatic access to the compiler (such as typescript-eslint)". That is precisely our setup. The real target is **7.1**, which carries the new API and content mappers, and is published as `typescript@7.1.0-beta` with daily nightlies. Both tools that block us are building against it in the open: typescript-eslint in [PR #12803](https://github.com/typescript-eslint/typescript-eslint/pull/12803) (open, non-draft, 125 files) and Volar in [PR #6170](https://github.com/vuejs/language-tools/pull/6170) (draft, actively pushed). A frozen dev dependency that still compiles costs nothing, and `tsgo` is green across the whole protocol. The three re-check conditions live in `docs/package_update.md` → `typescript 7.x`. Revisit when all three clear; do not open a migration task before then.
 
-### typescript-vue-plugin
-
-- **Signal**: last published 2023-12-26, no README. The same repo (`vuejs/language-tools`, actively pushed) now publishes `@vue/typescript-plugin`, at 3.3.13.
-- **Successor**: `@vue/typescript-plugin`
-- **Used in**: `@nzyme/tsconfig` (the manifest and the plugin entry in `vue.json`)
-- **Decision**: pending
-
 ### rollup-plugin-sourcemaps
 
 - **Signal**: no archive or deprecation notice, but an open issue asks for new maintainers — "Hand over ownership to new maintainers?" (https://github.com/maxdavidson/rollup-plugin-sourcemaps/issues/130), stating "This project doesn't seem to be actively maintained", with no owner reply. Last release 0.6.3 (2020-10-07), last repo push 2024-08-10; "Support watching for source changes with Rollup 4" (2024-08) and PR #125 are unanswered. It still depends on `@rollup/pluginutils` ^3.
 - **Successor**: none official. The maintainer issue names the fork `rollup-plugin-sourcemaps2`, which was not assessed.
 - **Used in**: `@nzyme/pulumi`, `@nzyme/rollup-utils`
 - **Decision**: **migrate** — tracked by a consumer's issue, which owns the work because the capability that matters is a consumer's Lambda bundle resolving a stack trace to its original TypeScript. The package is not merely unmaintained: it does not always chain maps correctly, which is why `packages/pulumi`'s bundler already excludes `@sentry`. Replace it with something reliable rather than dropping the chaining.
-
-### vite-plugin-dts
-
-- **Signal**: the npm README opens "(Do not recommend anymore, please use `unplugin-dts` instead)". Development moved to `qmhc/unplugin-dts`, pushed 2026-10-03.
-- **Successor**: `unplugin-dts`
-- **Used in**: `@nzyme/rollup-utils`
-- **Decision**: pending
 
 ### source-map-support
 
@@ -60,14 +45,14 @@ from every `package.json`.
 - **Signal**: last commit 2020-10, last publish 2022-06; contributor PRs from 2023–2025 are uncommented. Its postal-code data is hand-maintained, so it goes stale rather than merely standing still.
 - **Successor**: none identified
 - **Used in**: `@nzyme/validation`
-- **Decision**: pending — warning signs only.
+- **Decision**: **keep** (2026-12-14) — the one consumer validates US ZIP codes, whose format does not go stale, and the module loads lazily. Revisit if validation for other countries starts to matter.
 
 ### remark-behead
 
 - **Signal**: last release 2022-06, last push 2023-01, with an unanswered 2023 report about `require()` of an ES module (mrzmmr/remark-behead#19). Not archived, no unmaintained notice.
 - **Successor**: none
-- **Used in**: `@nzyme/typography`
-- **Decision**: pending — watch only.
+- **Used in**: `@nzyme/typography` (declared only — nothing imports it)
+- **Decision**: **migrate** (2026-12-14) — a small heading-depth plugin of our own in `@nzyme/typography`; tracked by a consumer's issue.
 
 ### Not findings, recorded so a later review does not re-raise them
 

@@ -5,8 +5,9 @@ import * as path from 'node:path';
 
 import { detectMimeType } from 'nodemailer/lib/mime-funcs/mime-types';
 
+import { formatFileSize } from '@nzyme/utils/formatFileSize.js';
+
 import type { RawAttachment } from './compose.js';
-import { formatFileSize } from './utils/formatFileSize.js';
 
 /** Gmail refuses to send anything bigger; checking up front beats a half-made draft. */
 export const MAX_ATTACHMENTS_BYTES = 25 * 1024 * 1024;

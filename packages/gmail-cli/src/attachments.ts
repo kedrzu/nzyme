@@ -4,7 +4,7 @@
 // out when reading a message never matches a later fetch of the same message. The MIME
 // partId ("1", "2.1") is stable, so that is the id the commands expose.
 
-import { safeFileName } from '@nzyme/node-utils/safeFileName.js';
+import { uniqueSafeFileName } from '@nzyme/node-utils/uniqueSafeFileName.js';
 
 /** An attachment of a fetched message. */
 export interface MessageAttachment {
@@ -31,12 +31,10 @@ export function findAttachment(all: MessageAttachment[], ref: string): MessageAt
  * @__NO_SIDE_EFFECTS__
  */
 export function savedFileName(target: MessageAttachment, all: MessageAttachment[]): string {
-    const name = safeFileName(target.filename, 'attachment');
-    const clash = all.some(a => a.partId !== target.partId && safeFileName(a.filename, 'attachment') === name);
-    if (!clash) {
-        return name;
-    }
-    const dot = name.lastIndexOf('.');
-    const suffix = `-part${target.partId}`;
-    return dot > 0 ? name.slice(0, dot) + suffix + name.slice(dot) : name + suffix;
+    return uniqueSafeFileName({
+        name: target.filename,
+        fallback: 'attachment',
+        others: all.filter(a => a.partId !== target.partId).map(a => ({ name: a.filename, fallback: 'attachment' })),
+        suffix: `part${target.partId}`,
+    });
 }

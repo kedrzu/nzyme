@@ -3,10 +3,11 @@ import path from 'node:path';
 
 import { afterEach, expect, test } from 'bun:test';
 
+import type { CommandRunResult } from '@nzyme/cli-core/__fixtures__/runCommands.js';
 import { createMemoryStore } from '@nzyme/secrets/__fixtures__/createMemoryStore.js';
 import type { SecretStoreEntry } from '@nzyme/secrets/SecretStore.js';
 
-import type { GoogleCommandResult, RunGoogleCommandOptions } from './__fixtures__/googleTestCli.js';
+import type { RunGoogleCommandOptions } from './__fixtures__/googleTestCli.js';
 import {
     CLIENT_ID,
     CLIENT_KEYS,
@@ -202,7 +203,7 @@ function stored(writes: SecretStoreEntry[][]) {
     return Object.fromEntries(parseGoogleTokens(value, KEY));
 }
 
-function expectNoCredential(result: GoogleCommandResult) {
+function expectNoCredential(result: CommandRunResult) {
     const output = [result.stdout, result.stderr, result.errors].join('\n');
     for (const credential of CREDENTIALS) {
         expect(output).not.toContain(credential);

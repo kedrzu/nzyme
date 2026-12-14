@@ -1,6 +1,6 @@
 import type { QuotedMessage } from './compose.js';
 import { buildReferences, replySubject } from './compose.js';
-import type { GmailClient } from './createGmailClient.js';
+import type { GmailClient } from './defineGmailClient.js';
 import { extractRawBody } from './gmailContent.js';
 import { getHeader } from './utils/getHeader.js';
 

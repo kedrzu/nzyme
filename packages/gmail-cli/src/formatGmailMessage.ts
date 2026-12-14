@@ -2,9 +2,9 @@ import type { gmail_v1 } from '@googleapis/gmail';
 
 import { formatHeaderBlock } from '@nzyme/cli-core/utils/formatHeaderBlock.js';
 import { assert } from '@nzyme/utils/assert.js';
+import { formatFileSize } from '@nzyme/utils/formatFileSize.js';
 
 import { processEmailContent } from './gmailContent.js';
-import { formatFileSize } from './utils/formatFileSize.js';
 import { getHeader } from './utils/getHeader.js';
 
 /** Options of {@link formatGmailMessage}. */

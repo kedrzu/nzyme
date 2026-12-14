@@ -126,8 +126,8 @@ test('requests through one client start at least 200 ms apart', async () => {
     expect(fake.requests).toHaveLength(4);
     expect(startedAt).toHaveLength(4);
     const gaps = startedAt.slice(1).map((start, index) => start - startedAt[index]!);
-    // The spy reads the clock a moment after the limiter does, hence the 1 ms.
-    expect(gaps.every(gap => gap >= 199)).toBe(true);
+    // The limiter reads the clock after `fetch` is invoked, so after the spy: no tolerance is needed.
+    expect(gaps.every(gap => gap >= 200)).toBe(true);
 });
 
 function startFake(responses: Record<string, FakeLastfmResponse>) {

@@ -3,7 +3,6 @@ import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
-import { createGmailClient } from './createGmailClient.js';
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
 import { assertFiltersScope, formatFilter } from './gmailFilters.js';
 import { readLabelNames } from './readLabelNames.js';
@@ -30,12 +29,7 @@ export function defineGmailFiltersListCommand(params: GmailCommandParams): Comma
         account = Option.String('--account', { description: 'The account to act as; needed when several are usable' });
 
         override async run() {
-            const client = await createGmailClient({
-                auth: this.container.resolve(params.auth),
-                params,
-                binaryName: this.cli.binaryName,
-                account: this.account,
-            });
+            const client = await this.container.resolve(params.client).authorize(this.account);
             assertFiltersScope(client);
 
             const [filters, labelNames] = await Promise.all([

@@ -1,23 +1,22 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PassThrough, Readable } from 'node:stream';
 
-import { afterEach, expect, spyOn, test } from 'bun:test';
-import { Builtins, Cli } from 'clipanion';
+import { afterEach, expect, test } from 'bun:test';
 
-import type { CommandContext } from '@nzyme/cli-core/Command.js';
+import type { CommandRunResult } from '@nzyme/cli-core/__fixtures__/runCommands.js';
+import { runCommands } from '@nzyme/cli-core/__fixtures__/runCommands.js';
 import { RuntimeConfig } from '@nzyme/config/RuntimeConfig.js';
 import { createContainer } from '@nzyme/ioc/Container.js';
 import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
 import { defineSecret } from '@nzyme/secrets/defineSecret.js';
+import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
 import type { FakeFireflies, FakeFirefliesHandler } from './__fixtures__/fakeFireflies.js';
 import { startFakeFireflies } from './__fixtures__/fakeFireflies.js';
 import type { FirefliesMeetingsJson } from './defineFirefliesMeetingsCommand.js';
 import { defineFirefliesCommands } from './defineFirefliesCommands.js';
 import type { FirefliesTranscript } from './FirefliesTypes.js';
-import { formatLocalDateTime } from './utils/formatLocalDateTime.js';
 
 const FIREFLIES_API_KEY = defineSecret('FIREFLIES_API_KEY');
 const KEY_VALUE = 'fireflies-key-sentinel-9c1e';
@@ -280,73 +279,15 @@ interface RunOptions {
     key?: boolean;
 }
 
-/** What a command run left behind. */
-interface CommandResult {
-    exitCode: number;
-    stdout: string;
-    stderr: string;
-    /** What was reported through `console.error`: logs and the failure report. */
-    errors: string;
-}
-
-/** Thrown in place of a real `process.exit`. */
-class ProcessExited extends Error {}
-
 /** Runs the Fireflies commands in-process through clipanion, under the binary name `nzyme`. */
-async function run(options: RunOptions): Promise<CommandResult> {
-    // Plain help whatever the environment says: CI sets FORCE_COLOR.
-    const cli = new Cli<CommandContext>({ binaryName: 'nzyme', enableColors: false });
-    for (const command of defineFirefliesCommands({ apiKey: FIREFLIES_API_KEY, endpoint: options.endpoint })) {
-        cli.register(command);
-    }
-
-    cli.register(Builtins.HelpCommand);
-
+function run(options: RunOptions): Promise<CommandRunResult> {
     const container = createContainer();
     container.set(EnvVariables, {});
     container.set(RuntimeConfig, options.key === false ? {} : { FIREFLIES_API_KEY: KEY_VALUE });
 
-    let errors = '';
-    const exitCodes: (number | string | null | undefined)[] = [];
-    const spies = [
-        // Recorded, not performed: the base `Command.catch` exits 1 after reporting an error.
-        spyOn(process, 'exit').mockImplementation(code => {
-            exitCodes.push(code);
-            throw new ProcessExited();
-        }),
-        spyOn(console, 'error').mockImplementation((...values: unknown[]) => {
-            errors += values.map(value => (typeof value === 'string' ? value : JSON.stringify(value))).join(' ') + '\n';
-        }),
-    ];
-
-    const stdout = collect();
-    const stderr = collect();
-    try {
-        const code = await cli.run(options.args, {
-            container,
-            stdin: Readable.from(['']),
-            stdout: stdout.stream,
-            stderr: stderr.stream,
-        });
-
-        const exited = exitCodes[0];
-        return {
-            exitCode: typeof exited === 'number' ? exited : code,
-            stdout: stdout.text(),
-            stderr: stderr.text(),
-            errors,
-        };
-    } finally {
-        for (const spy of spies) {
-            spy.mockRestore();
-        }
-    }
-}
-
-function collect() {
-    const stream = new PassThrough();
-    const chunks: string[] = [];
-    stream.on('data', (chunk: Buffer) => chunks.push(chunk.toString('utf8')));
-
-    return { stream, text: () => chunks.join('') };
+    return runCommands({
+        commands: defineFirefliesCommands({ apiKey: FIREFLIES_API_KEY, endpoint: options.endpoint }),
+        args: options.args,
+        container,
+    });
 }

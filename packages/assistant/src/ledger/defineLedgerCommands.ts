@@ -5,6 +5,7 @@ import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
 import { sumOver } from '@nzyme/utils/array/sumOver.js';
+import { assert } from '@nzyme/utils/assert.js';
 import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 
 import { LedgerClock } from './LedgerClock.js';
@@ -12,7 +13,7 @@ import type { LedgerItemState } from './LedgerItems.js';
 import { LedgerItems } from './LedgerItems.js';
 import type { LedgerItem, LedgerOutcome } from './ledgerSchema.js';
 import { LEDGER_OUTCOMES } from './ledgerSchema.js';
-import type { LedgerSource } from './LedgerSource.js';
+import type { LedgerSource, LedgerSourceShape, LedgerSyncReport } from './LedgerSource.js';
 import { firstLine } from './utils/firstLine.js';
 
 /** Options of {@link defineLedgerCommands}. */
@@ -65,6 +66,8 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
     /** What `--source` filters take: the sources, and what the agent recorded itself. */
     const filterSources = [...sourceNames, AGENT_SOURCE];
     const countedWhole = sources.filter(source => source.countedWhole).map(source => source.name);
+    const refilterSources = sources.filter(source => source.refilters);
+    const refilterNames = refilterSources.map(source => source.name);
     const syncExamples: [string, string][] = [['Sync every source', `${PREFIX} sync`]];
     if (sourceNames[0]) {
         syncExamples.push(['Sync one source', `${PREFIX} sync ${sourceNames[0]}`]);
@@ -106,6 +109,34 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             this.context.stderr.write(`${label}: one of ${values.join(', ')}\n`);
             return false;
         }
+
+        /**
+         * Runs the sources one after another and prints each one's report, a failure as its one `FAILED` line while
+         * the others still run. Returns the exit code: non-zero when every source failed.
+         */
+        protected async runSources(
+            selected: readonly LedgerSource[],
+            run: (source: LedgerSourceShape) => Promise<LedgerSyncReport>,
+        ) {
+            let failed = 0;
+            for (const source of selected) {
+                try {
+                    // Resolved here, inside the source's own failure line: a sign-in or key it cannot resolve fails it alone.
+                    const report = await run(this.container.resolve(source));
+                    for (const line of report.lines) {
+                        this.context.stdout.write(`${source.name}: ${line}\n`);
+                    }
+                    for (const gap of report.gaps ?? []) {
+                        this.context.stdout.write(`${source.name}: NOT SYNCED: ${gap}\n`);
+                    }
+                } catch (error) {
+                    failed++;
+                    const message = error instanceof Error ? error.message : String(error);
+                    this.context.stdout.write(`${source.name}: FAILED: ${firstLine(message)}\n`);
+                }
+            }
+            return failed === selected.length ? 1 : 0;
+        }
     }
 
     class LedgerSyncCommand extends LedgerCommand {
@@ -132,24 +163,46 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 }
                 selected = sources.filter(source => source.name === name);
             }
-            let failed = 0;
-            for (const source of selected) {
-                try {
-                    // Resolved here, inside the source's own failure line: a sign-in or key it cannot resolve fails it alone.
-                    const report = await this.container.resolve(source).sync(this.now());
-                    for (const line of report.lines) {
-                        this.context.stdout.write(`${source.name}: ${line}\n`);
-                    }
-                    for (const gap of report.gaps ?? []) {
-                        this.context.stdout.write(`${source.name}: NOT SYNCED: ${gap}\n`);
-                    }
-                } catch (error) {
-                    failed++;
-                    const message = error instanceof Error ? error.message : String(error);
-                    this.context.stdout.write(`${source.name}: FAILED: ${firstLine(message)}\n`);
+            return await this.runSources(selected, source => source.sync(this.now()));
+        }
+    }
+
+    class LedgerRefilterCommand extends LedgerCommand {
+        static override paths = [[PREFIX, 'refilter']];
+        static override usage = Command.Usage({
+            category: 'Ledger',
+            description:
+                "Judge the new items anew by what their source filters out, as after changing a source's filter",
+            details:
+                "Reads again what each source's filter judges by (for mail: sender, recipients, subject, labels; never " +
+                'the content) for its items still new, and marks those it filters now processed and told, `filtered`. ' +
+                'Items already processed keep their outcome. Without a source, runs every source that filters: ' +
+                `${refilterNames.join(', ') || 'none here'}.`,
+            examples: refilterNames[0]
+                ? [['After changing the Gmail filter', `${PREFIX} refilter ${refilterNames[0]}`]]
+                : [],
+        });
+
+        source = Option.String({ required: false });
+
+        protected async run() {
+            let selected = refilterSources;
+            if (this.source) {
+                const name = this.source;
+                if (!this.checkOneOf(refilterNames, name, `Cannot refilter "${name}"`)) {
+                    return 1;
                 }
+                selected = refilterSources.filter(source => source.name === name);
             }
-            return failed === selected.length ? 1 : 0;
+            if (selected.length === 0) {
+                this.context.stderr.write('No source of this ledger filters what it brings in.\n');
+                return 1;
+            }
+            return await this.runSources(selected, source => {
+                const report = source.refilter?.(this.now());
+                assert(report, 'a source defined with refilters: true has refilter');
+                return report;
+            });
         }
     }
 
@@ -548,6 +601,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
 
     return [
         LedgerSyncCommand,
+        LedgerRefilterCommand,
         LedgerStatusCommand,
         LedgerListCommand,
         LedgerShowCommand,

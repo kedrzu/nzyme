@@ -165,6 +165,8 @@ export interface LedgerItemsShape {
      * ids not stored are passed over. Returns how many were marked.
      */
     markNewSourceItemsProcessed(source: string, sourceIds: string[], result: LedgerProcessingResult): number;
+    /** The source ids of the source's items still new, oldest first. */
+    findNewSourceIds(source: string): string[];
     /** Marks items brought up with the person. */
     markTold(ids: number[], at: Date): void;
     /** Links items to a matter; a link that exists already stays as it is. */
@@ -197,6 +199,7 @@ export const LedgerItems = defineService({
             isInStretch,
             markStretchProcessed,
             markNewSourceItemsProcessed,
+            findNewSourceIds,
             markTold,
             link,
             unlink,
@@ -420,6 +423,16 @@ export const LedgerItems = defineService({
                 }
                 return marked;
             });
+        }
+
+        function findNewSourceIds(source: string) {
+            return db
+                .select({ sourceId: ledgerItems.sourceId })
+                .from(ledgerItems)
+                .where(and(eq(ledgerItems.source, source), stateCondition('new')))
+                .orderBy(asc(ledgerItems.happenedAt), asc(ledgerItems.id))
+                .all()
+                .map(row => row.sourceId);
         }
 
         function markTold(ids: number[], at: Date) {

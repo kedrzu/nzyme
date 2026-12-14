@@ -42,7 +42,7 @@ export function renderReport(params: RenderReportParams): string {
     }
 
     const conflicts = unique([
-        ...Object.values(state.files).flatMap(file => (file.conflictUpdatedAt == null ? [] : [file.path])),
+        ...Object.values(state.files).flatMap(file => (file.conflictWith == null ? [] : [file.path])),
         ...(run.push?.conflicts ?? []),
     ]).toSorted();
     const conflicted = new Set(conflicts);

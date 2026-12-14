@@ -22,10 +22,13 @@ export interface FileState {
     path: string;
     /** Hash of the file as the sync last wrote or read it; a different hash means a local edit. */
     localHash: string;
-    /** Linear's `updatedAt` of the record the file and its merge base reflect; empty for the read-only kinds. */
+    /**
+     * Linear's `updatedAt` of the record when the file was last written; empty for the read-only kinds. It moves on a
+     * title or place change but not on a text change, so it only tells an incremental pull what to fetch.
+     */
     updatedAt: string;
-    /** Linear's `updatedAt` an open conflict was merged against. */
-    conflictUpdatedAt?: string;
+    /** Hash of Linear's version an open conflict was merged against. */
+    conflictWith?: string;
 }
 
 /** The newest `updatedAt` seen per listing, where the next incremental pull starts. */

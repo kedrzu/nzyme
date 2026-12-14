@@ -185,6 +185,26 @@ test('a record gone from Linear removes its file only after a complete full list
     expect(await world.read('INDEX.md')).not.toContain('old.md');
 });
 
+test('a text-only edit in Linear, which leaves updatedAt alone, reaches the file on the next full pass', async () => {
+    const world = await setup();
+    const { linear, bob } = world;
+    const handbook = linear.addDocument({
+        title: 'Handbook',
+        content: 'Rules.',
+        container: { kind: 'workspace' },
+        by: bob,
+    });
+    await world.pull('full');
+
+    linear.editDocument(handbook.id, { content: 'New rules.', by: bob });
+    const report = await world.pull('full');
+
+    expect(report.written).toEqual(['workspace/handbook.md']);
+    expect(await world.read('workspace/handbook.md')).toBe(
+        `---\nlinear: ${handbook.id}\n---\n# Handbook\n\nNew rules.`,
+    );
+});
+
 test('a push followed by a pull leaves the file as it is, with Linear normalising the Markdown', async () => {
     const world = await setup({ normalizeContent: content => content.replaceAll('* ', '- ').trimEnd() });
     const { linear, bob } = world;

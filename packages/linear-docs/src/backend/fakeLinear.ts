@@ -47,7 +47,8 @@ const ORGANIZATION_ID = 'org-fake';
 /**
  * An in-memory Linear behind the `LinearDocsBackend` interface, for the sync's tests: users, documents in every
  * container kind with per-person visibility of private ones, projects with their updates and comments, archive,
- * a clock that moves one second per change, Markdown normalisation and injected failures.
+ * a clock that moves one second per change, Markdown normalisation and injected failures. As in Linear, a document's
+ * `updatedAt` moves with its title or place, never with its text alone.
  * @__NO_SIDE_EFFECTS__
  */
 export function fakeLinear(options: FakeLinearOptions = {}) {
@@ -111,15 +112,15 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
             throw new Error(`No document ${id}`);
         }
         const parentId = params.parentId === undefined ? document.parentId : params.parentId;
-        documents.set(id, {
+        const edited: FakeDocument = {
             ...document,
             title: params.title ?? document.title,
             content: params.content == null ? document.content : normalize(params.content),
             parentId,
             container: params.container ?? (parentId == null ? document.container : containerFor(parentId)),
-            updatedAt: tick(),
             updatedBy: params.by.name,
-        });
+        };
+        documents.set(id, { ...edited, updatedAt: movesUpdatedAt(document, edited) ? tick() : document.updatedAt });
     }
 
     function archiveDocument(id: string): void {
@@ -250,13 +251,16 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
                 if (document == null || !isVisible(params.id)) {
                     throw new LinearApiError(400, ['Entity not found']);
                 }
-                const updated: FakeDocument = {
+                const changed: FakeDocument = {
                     ...document,
                     title: params.title,
                     // Linear ignores an empty body.
                     content: params.content === '' ? document.content : normalize(params.content),
-                    updatedAt: tick(),
                     updatedBy: user.name,
+                };
+                const updated = {
+                    ...changed,
+                    updatedAt: movesUpdatedAt(document, changed) ? tick() : document.updatedAt,
                 };
                 documents.set(params.id, updated);
                 const { sharedWith: _sharedWith, ...result } = updated;
@@ -330,6 +334,15 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
         return (
             (filter.updatedAfter == null || entry.updatedAt > filter.updatedAfter) &&
             (filter.projectIds == null || filter.projectIds.includes(entry.projectId))
+        );
+    }
+
+    /** As in Linear: a new title or place moves `updatedAt`, a new text alone does not. */
+    function movesUpdatedAt(before: FakeDocument, after: FakeDocument) {
+        return (
+            before.title !== after.title ||
+            before.parentId !== after.parentId ||
+            JSON.stringify(before.container) !== JSON.stringify(after.container)
         );
     }
 

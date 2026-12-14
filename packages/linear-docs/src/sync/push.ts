@@ -6,7 +6,7 @@ import { LinearApiError } from '../backend/errors.js';
 import type { LinearDocsBackend, LinearDocument, LinearDocumentPlacement } from '../backend/LinearDocsBackend.js';
 import { parseDocFile, serializeDocFile } from '../doc/codec.js';
 import type { DocFile } from '../doc/codec.js';
-import { recordFile } from '../doc/recordFile.js';
+import { holdsRecordText, recordFile } from '../doc/recordFile.js';
 import { OTHER_FOLDER, computeLayout } from '../layout/computeLayout.js';
 import { contentHash } from '../state/contentHash.js';
 import type { FileState, StateStore, SyncState } from '../state/StateStore.js';
@@ -161,10 +161,10 @@ export async function push(options: PushOptions): Promise<PushReport> {
             return;
         }
         if (file.hash === known.localHash) {
-            if (known.conflictUpdatedAt != null && !hasConflictMarkers(file.content)) {
+            if (known.conflictWith != null && !hasConflictMarkers(file.content)) {
                 // A conflict resolved by keeping Linear's version leaves the file as the sync wrote it.
                 const resolved = { ...known };
-                delete resolved.conflictUpdatedAt;
+                delete resolved.conflictWith;
                 state.files[file.id] = resolved;
             }
             return;
@@ -206,7 +206,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
         }
         const base = await store.readBase(known.id);
         const theirs = recordFile(remote, doc.extra);
-        if (remote.updatedAt === known.updatedAt || base === theirs) {
+        if (base != null && holdsRecordText(base, remote)) {
             await send(file, known.id, doc);
             return;
         }
@@ -226,7 +226,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
                 ...known,
                 updatedAt: remote.updatedAt,
                 localHash: contentHash(theirs),
-                conflictUpdatedAt: remote.updatedAt,
+                conflictWith: contentHash(theirs),
             };
             state.documents[remote.id] = metaOf(remote);
             report.conflicts.push(file.path);
@@ -316,7 +316,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
             report.skipped.push({ path, reason: 'The file changed while the push ran; sent next time.' });
         }
         const settled: FileState = { ...known, path, updatedAt: remote.updatedAt, localHash: contentHash(content) };
-        delete settled.conflictUpdatedAt;
+        delete settled.conflictWith;
         state.files[remote.id] = settled;
         state.documents[remote.id] = metaOf(remote);
     }

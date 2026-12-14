@@ -11,7 +11,7 @@ import type {
 import { parseDocFile } from '../doc/codec.js';
 import { pickFreeName } from '../doc/naming.js';
 import { renderProjectComments, renderProjectUpdates } from '../doc/projectEntries.js';
-import { recordFile } from '../doc/recordFile.js';
+import { holdsRecordText, recordFile } from '../doc/recordFile.js';
 import type { MirroredRecord } from '../doc/recordFile.js';
 import { INDEX_FILE, OTHER_FOLDER, computeLayout } from '../layout/computeLayout.js';
 import type { LayoutEntry } from '../layout/computeLayout.js';
@@ -218,7 +218,8 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             const known = state.files[entry.key];
             const updatedAt =
                 entry.kind === 'document' ? documents[entry.id]?.updatedAt : projects[entry.id]?.updatedAt;
-            const stale = known == null || known.updatedAt !== updatedAt || !holders.has(entry.id);
+            // A full pass fetches every body: Linear's `updatedAt` does not move when only the text changes.
+            const stale = full || known == null || known.updatedAt !== updatedAt || !holders.has(entry.id);
             if (entry.kind === 'document' && stale) {
                 documentIds.push(entry.id);
             } else if (entry.kind === 'overview' && stale) {
@@ -291,7 +292,12 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             updatedAt: '',
         };
         state.files[entry.key] = { ...tracked, path };
-        if (remote == null || remote.updatedAt === tracked.updatedAt) {
+        if (remote == null) {
+            return;
+        }
+        const base = known == null ? null : await store.readBase(entry.key);
+        if (base != null && holdsRecordText(base, remote)) {
+            state.files[entry.key] = { ...tracked, path, updatedAt: remote.updatedAt };
             return;
         }
 
@@ -323,7 +329,7 @@ export async function pull(options: PullOptions): Promise<PullReport> {
         }
         await store.writeBase(entry.key, theirs);
         const resolved: FileState = { ...tracked, path, updatedAt: remote.updatedAt, localHash: contentHash(theirs) };
-        delete resolved.conflictUpdatedAt;
+        delete resolved.conflictWith;
         state.files[entry.key] = resolved;
     }
 

@@ -1,4 +1,4 @@
-import { serializeDocFile } from './codec.js';
+import { parseDocFile, serializeDocFile } from './codec.js';
 
 /** A Linear record whose text a file mirrors: a document, or a project as its overview. */
 export interface MirroredRecord {
@@ -14,4 +14,14 @@ export interface MirroredRecord {
  */
 export function recordFile(record: MirroredRecord, extra: Record<string, unknown>): string {
     return serializeDocFile({ id: record.id, title: record.title, text: record.content, extra });
+}
+
+/**
+ * Whether a file (a stored merge base) holds the record's title and text. Linear's `updatedAt` does not move when only
+ * a document's text changes, so a change in Linear is told by comparing the text itself.
+ * @__NO_SIDE_EFFECTS__
+ */
+export function holdsRecordText(file: string, record: MirroredRecord): boolean {
+    const { doc } = parseDocFile(file, 'file.md');
+    return doc.title === record.title && doc.text === record.content;
 }

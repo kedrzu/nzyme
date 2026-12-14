@@ -223,7 +223,7 @@ async function stopBlock(
     }
     const state = await workspace.store.load();
     const created = Object.values(state.files).filter(
-        file => file.conflictUpdatedAt != null && !before.has(conflictKey(file.id, file.conflictUpdatedAt)),
+        file => file.conflictWith != null && !before.has(conflictKey(file.id, file.conflictWith)),
     );
     if (created.length === 0) {
         return '';
@@ -347,14 +347,14 @@ function classify(error: unknown): FailureKind {
 function conflictKeys(state: SyncState): Set<string> {
     return new Set(
         Object.values(state.files).flatMap(file =>
-            file.conflictUpdatedAt == null ? [] : [conflictKey(file.id, file.conflictUpdatedAt)],
+            file.conflictWith == null ? [] : [conflictKey(file.id, file.conflictWith)],
         ),
     );
 }
 
 /** A conflict is new when its file had none, or one against another version in Linear. */
-function conflictKey(id: string, updatedAt: string): string {
-    return `${id}@${updatedAt}`;
+function conflictKey(id: string, theirsHash: string): string {
+    return `${id}@${theirsHash}`;
 }
 
 /** The documents folder as the agent's session sees it: relative in the main checkout, absolute from a worktree. */

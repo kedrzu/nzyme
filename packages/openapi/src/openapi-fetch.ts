@@ -106,10 +106,6 @@ export function createOpenApiFetch<Paths>(config: OpenApiFetchConfig = {}) {
         if (body !== undefined) {
             const finalContentType = contentType || 'application/json';
 
-            if (!headers.has('content-type')) {
-                headers.set('content-type', finalContentType);
-            }
-
             // Serialize body based on content type
             if (finalContentType.includes('application/json')) {
                 if (body === null || Array.isArray(body) || isPlainObject(body)) {
@@ -166,6 +162,15 @@ export function createOpenApiFetch<Paths>(config: OpenApiFetchConfig = {}) {
                 }
 
                 body = formData as unknown as BodyInit;
+            }
+
+            // A multipart body's content type carries the boundary that separates its parts, and only
+            // fetch knows it once it serializes the FormData — a content type set here would lack it and
+            // the server could not split the parts.
+            if (body instanceof FormData) {
+                headers.delete('content-type');
+            } else if (!headers.has('content-type')) {
+                headers.set('content-type', finalContentType);
             }
         }
 

@@ -42,6 +42,13 @@ export interface OpenApiCommandsOptions {
      * it does accept, so an agent knows the call will be refused before making it.
      */
     securityScheme?: string;
+    /**
+     * Paths `get` and `write` refuse, relative to `baseUrl`: each one and everything under it, e.g.
+     * `/templates` refuses `/templates/url`. Matched after the path is normalised (`..`, percent-encoding,
+     * repeated slashes, letter case), so another spelling of a refused path is refused too. A refused
+     * path is a usage error, exit 2, before the credential is resolved.
+     */
+    refusedPaths?: readonly string[];
 }
 
 /**

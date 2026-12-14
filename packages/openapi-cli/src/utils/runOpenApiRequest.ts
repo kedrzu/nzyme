@@ -46,6 +46,11 @@ export async function runOpenApiRequest(
         return 2;
     }
 
+    if (options.refusedPaths && isRefused(options.baseUrl, path, options.refusedPaths)) {
+        context.stderr.write(`${path} is refused by this CLI; refused paths: ${options.refusedPaths.join(', ')}\n`);
+        return 2;
+    }
+
     const query = parseQuery(params.query);
     if (!query) {
         context.stderr.write('--query must be key=value\n');
@@ -106,6 +111,30 @@ export async function runOpenApiRequest(
         context.stdout.write(redact(`${compact(text)}\n`));
     }
     return 0;
+}
+
+/**
+ * Whether the request path is one of `refusedPaths` or under one, both read as the server would read
+ * them: resolved against the base URL, percent-decoded, with `..`, repeated slashes and letter case
+ * normalised, so another spelling of a refused path is refused too.
+ */
+function isRefused(baseUrl: string, path: string, refusedPaths: readonly string[]): boolean {
+    const target = normalisePathname(`${baseUrl}${path}`);
+    return refusedPaths.some(refused => {
+        const prefix = normalisePathname(`${baseUrl}${refused}`).replace(/\/$/, '');
+        return target === prefix || target.startsWith(`${prefix}/`);
+    });
+}
+
+function normalisePathname(url: string): string {
+    const { pathname } = new URL(url);
+    let decoded = pathname;
+    try {
+        decoded = decodeURIComponent(pathname);
+    } catch {
+        // A malformed escape is sent as it is, so it is matched as it is.
+    }
+    return new URL(decoded.replaceAll(/[\\/]+/g, '/'), 'http://localhost').pathname.toLowerCase();
 }
 
 function buildUrl(baseUrl: string, path: string, query: URLSearchParams): string {

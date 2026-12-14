@@ -202,7 +202,12 @@ test('skips the files the bucket already has and updates the ones changed in siz
 
     await sync(s3.client, { sourcePath: source, destinationPath: `s3://${BUCKET}/p` });
 
-    expect(s3.puts().map(call => call.input['Key'])).toEqual(['p/resized.txt', 'p/touched.txt']);
+    expect(
+        s3
+            .puts()
+            .map(call => call.input['Key'])
+            .toSorted(),
+    ).toEqual(['p/resized.txt', 'p/touched.txt']);
 });
 
 test('a file modified in the same second as its object is not newer', async () => {
@@ -305,7 +310,12 @@ test('include alone filters: only the files it matches are synced', async () => 
 
     await sync(s3.client, { sourcePath: source, destinationPath: `s3://${BUCKET}/p`, include: /\.js$/ });
 
-    expect(s3.puts().map(call => call.input['Key'])).toEqual(['p/a.js', 'p/nested/c.js']);
+    expect(
+        s3
+            .puts()
+            .map(call => call.input['Key'])
+            .toSorted(),
+    ).toEqual(['p/a.js', 'p/nested/c.js']);
 });
 
 test('a file must pass include and not match exclude, which wins over include', async () => {

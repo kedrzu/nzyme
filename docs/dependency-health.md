@@ -27,13 +27,6 @@ from every `package.json`.
 - **Used in**: the root plus every workspace — this is `tsgo`, the whole typecheck.
 - **Decision**: **keep**, with a dated re-check — it is being superseded on schedule, not abandoned under us. Checked upstream on 2026-10-26: TypeScript 7.0 ships **no programmatic API at all, deliberately**, and Microsoft names running 7.0 side-by-side with 6.0 as the intended arrangement "for utilities that still need some programmatic access to the compiler (such as typescript-eslint)". That is precisely our setup. The real target is **7.1**, which carries the new API and content mappers, and is published as `typescript@7.1.0-beta` with daily nightlies. Both tools that block us are building against it in the open: typescript-eslint in [PR #12803](https://github.com/typescript-eslint/typescript-eslint/pull/12803) (open, non-draft, 125 files) and Volar in [PR #6170](https://github.com/vuejs/language-tools/pull/6170) (draft, actively pushed). A frozen dev dependency that still compiles costs nothing, and `tsgo` is green across the whole protocol. The three re-check conditions live in `docs/package_update.md` → `typescript 7.x`. Revisit when all three clear; do not open a migration task before then.
 
-### s3-sync-client
-
-- **Signal**: repo `jeanbmar/s3-sync-client` is archived; its README reads "This repository is now archived. Consider using [Mountpoint for Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mountpoint.html) instead." Last release 4.3.1, 2023-07-03.
-- **Successor**: none as a library. Mountpoint is a filesystem mount, not an npm package; a replacement would be a small in-house sync over `@aws-sdk/client-s3`.
-- **Used in**: `@nzyme/aws`
-- **Decision**: pending
-
 ### typescript-vue-plugin
 
 - **Signal**: last published 2023-12-26, no README. The same repo (`vuejs/language-tools`, actively pushed) now publishes `@vue/typescript-plugin`, at 3.3.13.

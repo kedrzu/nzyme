@@ -197,6 +197,19 @@ test('a marked item leaves the new list and waits untold until it is told', asyn
     expect((await ledger('show', '1')).stdout).toContain('outcome link: https://linear.app/x/OPS-1\n');
 });
 
+test('filtered, the source verdict, is not an outcome mark or note give, but list finds it', async () => {
+    const marked = await ledger('mark', '1', '--outcome', 'filtered', '--told');
+    const noted = await ledger('note', 'Filtered by hand', '--outcome', 'filtered');
+
+    expect(marked.exitCode).toBe(1);
+    expect(marked.stderr).toBe(
+        'Invalid --outcome "filtered": one of task, comment, archived, nothing, triage, handled\n',
+    );
+    expect(noted.exitCode).toBe(1);
+    expect(ids((await ledger('list', '--new')).stdout)).toEqual([1, 2, 3]);
+    expect((await ledger('list', '--outcome', 'filtered')).stdout).toBe('No items.\n');
+});
+
 test('marking with an id that names no item changes nothing', async () => {
     const result = await ledger('mark', '1', '99', '--outcome', 'nothing');
 

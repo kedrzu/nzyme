@@ -2,10 +2,12 @@ import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'driz
 
 /**
  * What processing an item led to: a `task`, a `comment` on one, an `archived` mail, `nothing` to do, `triage`, a
- * mail awaiting the person's decision, or `handled`: mail taken in as processed by a Gmail source's first sync,
- * because it carried the source's `handledLabel` (work done before the ledger existed).
+ * mail awaiting the person's decision, `handled`: mail taken in as processed by a Gmail source's first sync,
+ * because it carried the source's `handledLabel` (work done before the ledger existed), or `filtered`: mail a
+ * Gmail source marked processed and told because it carried the source's `skipLabel`, which the person's own
+ * Gmail filters put on mail the agent need not read. Only the source gives `filtered`.
  */
-export const LEDGER_OUTCOMES = ['task', 'comment', 'archived', 'nothing', 'triage', 'handled'] as const;
+export const LEDGER_OUTCOMES = ['task', 'comment', 'archived', 'nothing', 'triage', 'handled', 'filtered'] as const;
 export type LedgerOutcome = (typeof LEDGER_OUTCOMES)[number];
 
 /**

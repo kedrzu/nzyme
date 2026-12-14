@@ -10,7 +10,7 @@ import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
 import { LedgerClock } from './LedgerClock.js';
 import type { LedgerItemState } from './LedgerItems.js';
 import { LedgerItems } from './LedgerItems.js';
-import type { LedgerItem } from './ledgerSchema.js';
+import type { LedgerItem, LedgerOutcome } from './ledgerSchema.js';
 import { LEDGER_OUTCOMES } from './ledgerSchema.js';
 import type { LedgerSource } from './LedgerSource.js';
 import { firstLine } from './utils/firstLine.js';
@@ -29,6 +29,18 @@ export interface LedgerCommandsOptions {
 /** The source of what the agent did itself (`note`), never a synced one. */
 const AGENT_SOURCE = 'agent';
 const DEFAULT_LIMIT = 50;
+/**
+ * The outcomes `mark` and `note` give: all but `filtered`, which is a source's verdict on mail the person's filters
+ * labelled, never the agent's. `list --outcome` still takes every outcome.
+ */
+const AGENT_OUTCOMES = [
+    'task',
+    'comment',
+    'archived',
+    'nothing',
+    'triage',
+    'handled',
+] as const satisfies readonly Exclude<LedgerOutcome, 'filtered'>[];
 
 /**
  * Defines `ledger …`: the person's ledger of everything that reached them and what it led to. `sync` brings in what
@@ -345,7 +357,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
         });
 
         ids = Option.Rest();
-        outcome = Option.String('--outcome', { required: true, description: LEDGER_OUTCOMES.join(' | ') });
+        outcome = Option.String('--outcome', { required: true, description: AGENT_OUTCOMES.join(' | ') });
         link = Option.String('--link', { description: 'The issue, task or comment it led to' });
         told = Option.Boolean('--told', false, { description: 'Also mark them told' });
         place = Option.String('--place', {
@@ -363,7 +375,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
 
         protected run() {
             const outcome = this.outcome;
-            if (!this.checkOneOf(LEDGER_OUTCOMES, outcome, `Unknown --outcome "${outcome}"`)) {
+            if (!this.checkOneOf(AGENT_OUTCOMES, outcome, `Invalid --outcome "${outcome}"`)) {
                 return 1;
             }
             const result = { outcome, outcomeLink: this.link ?? null, told: this.told, at: this.now() };
@@ -505,11 +517,11 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
 
         title = Option.String();
         link = Option.String('--link', { description: 'Where it can be seen' });
-        outcome = Option.String('--outcome', { description: LEDGER_OUTCOMES.join(' | ') });
+        outcome = Option.String('--outcome', { description: AGENT_OUTCOMES.join(' | ') });
 
         protected run() {
             const outcome = this.outcome;
-            if (outcome !== undefined && !this.checkOneOf(LEDGER_OUTCOMES, outcome, `Unknown --outcome "${outcome}"`)) {
+            if (outcome !== undefined && !this.checkOneOf(AGENT_OUTCOMES, outcome, `Invalid --outcome "${outcome}"`)) {
                 return 1;
             }
 

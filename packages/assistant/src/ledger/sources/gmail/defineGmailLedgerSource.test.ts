@@ -21,8 +21,10 @@ import { GoogleEndpoints } from '@nzyme/google-auth/GoogleEndpoints.js';
 import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
 import { createTestContainer } from '@nzyme/ioc-testing/createTestContainer.js';
 import { createMemoryStore } from '@nzyme/secrets/__fixtures__/createMemoryStore.js';
+import { assert } from '@nzyme/utils/assert.js';
 
 import { LedgerDatabasePath } from '../../LedgerDatabase.js';
+import type { LedgerItemFilter, LedgerProcessingResult } from '../../LedgerItems.js';
 import { LedgerItems } from '../../LedgerItems.js';
 import type { GmailLedgerSourceOptions } from './defineGmailLedgerSource.js';
 import { defineGmailLedgerSource } from './defineGmailLedgerSource.js';
@@ -30,6 +32,7 @@ import { defineGmailLedgerSource } from './defineGmailLedgerSource.js';
 const EMAIL = 'me@example.com';
 const NOW = new Date(Date.UTC(2026, 11, 11, 8));
 const DONE_LABEL_ID = 'Label_7';
+const SKIP_LABEL_ID = 'Label_9';
 
 /** One message as the fake mailbox holds it. */
 interface MailboxMessage {
@@ -200,6 +203,76 @@ test("an item's link is the one the source makes from its thread", async () => {
     expect(ledger.items()[0]?.link).toBe('https://mail.google.com/mail/u/1/#all/t1');
 });
 
+test('mail carrying the skip label goes in filtered and told at every sync, other mail new', async () => {
+    mailbox.push(message('m9', 't8', ['INBOX', SKIP_LABEL_ID], 'Weekly digest'));
+    const ledger = createLedger();
+
+    const first = await ledger.sync({ skipLabel: 'ai/skip' });
+    mailbox.push(
+        message('m10', 't9', ['INBOX', SKIP_LABEL_ID], 'Build passed'),
+        message('m11', 't10', ['INBOX'], 'Hi'),
+    );
+    const next = await ledger.sync({ skipLabel: 'ai/skip' });
+
+    expect(first.lines).toEqual([
+        '5 new items of 5 messages read (the whole mailbox listed)',
+        '1 items filtered by "ai/skip"',
+    ]);
+    expect(next.lines).toEqual(['2 new items of 2 messages read', '1 items filtered by "ai/skip"']);
+    const states = ledger
+        .items()
+        .map(item => [item.sourceId, item.outcome, item.processedAt != null, item.toldAt != null]);
+    expect(states).toEqual([
+        ['m1', null, false, false],
+        ['m3', null, false, false],
+        ['m4', null, false, false],
+        ['m8', null, false, false],
+        ['m9', 'filtered', true, true],
+        ['m10', 'filtered', true, true],
+        ['m11', null, false, false],
+    ]);
+    expect(ledger.list({ state: 'new' }).map(item => item.sourceId)).toEqual(['m1', 'm3', 'm4', 'm8', 'm11']);
+    expect(ledger.list({ state: 'untold' })).toEqual([]);
+    expect(ledger.list({ outcome: 'filtered' }).map(item => item.sourceId)).toEqual(['m9', 'm10']);
+});
+
+test('a skip label put on later filters the items still new, and leaves processed ones their outcome', async () => {
+    const ledger = createLedger();
+    await ledger.sync({});
+    const [m1, m3] = ledger.items();
+    assert(m1 && m3);
+    ledger.markProcessed([m3.id], { outcome: 'task', outcomeLink: null, told: false, at: NOW });
+    for (const labelled of mailbox.filter(m => m.id === 'm1' || m.id === 'm3')) {
+        labelled.labelIds.push(SKIP_LABEL_ID);
+    }
+    reads = [];
+
+    const report = await ledger.sync({ skipLabel: 'AI/Skip' });
+
+    expect(report.lines).toEqual(['0 new items of 0 messages read', '1 items filtered by "AI/Skip"']);
+    // Only ids are listed: no message is read for it.
+    expect(reads).toEqual([]);
+    expect(ledger.items().map(item => [item.sourceId, item.outcome, item.toldAt != null])).toEqual([
+        ['m1', 'filtered', true],
+        ['m3', 'task', false],
+        ['m4', null, false],
+        ['m8', null, false],
+    ]);
+});
+
+test('a skip label the mailbox does not have filters nothing, and says so', async () => {
+    mailbox.push(message('m9', 't8', ['INBOX', SKIP_LABEL_ID], 'Weekly digest'));
+    const ledger = createLedger();
+
+    const report = await ledger.sync({ skipLabel: 'AI/Nope' });
+
+    expect(report.lines).toEqual([
+        '5 new items of 5 messages read (the whole mailbox listed)',
+        'No label "AI/Nope" in the mailbox: nothing filtered',
+    ]);
+    expect(ledger.items().every(item => item.processedAt == null)).toBe(true);
+});
+
 /**
  * The ledger in this test's file and a Gmail source on the fake mailbox, signed in as {@link EMAIL}: the real sign-in
  * and client, pointed at the fake through `GoogleEndpoints`. One per command run, as the CLI makes them.
@@ -224,6 +297,10 @@ function createLedger() {
             return onFakeTime(scope.resolve(defineGmailLedgerSource({ ...options, gmail: Gmail })).sync(NOW));
         },
         items: () => container.resolve(LedgerItems).list({ source: 'gmail', limit: 1000 }).items,
+        list: (filter: Omit<LedgerItemFilter, 'limit'>) =>
+            container.resolve(LedgerItems).list({ ...filter, limit: 1000 }).items,
+        markProcessed: (ids: number[], result: LedgerProcessingResult) =>
+            container.resolve(LedgerItems).markProcessed(ids, result),
         total: () => container.resolve(LedgerItems).list({ limit: 1 }).total,
     };
 }
@@ -257,14 +334,13 @@ function answerGmail(request: Request): Response {
                 labels: [
                     { id: 'INBOX', name: 'INBOX' },
                     { id: DONE_LABEL_ID, name: 'AI/Done' },
+                    { id: SKIP_LABEL_ID, name: 'AI/Skip' },
                 ],
             });
         case 'history':
             return answerHistory(Number(query.get('startHistoryId')), Number(query.get('pageToken') ?? 0));
         case 'messages':
-            return path[1]
-                ? answerMessage(path[1])
-                : answerSearch(query.get('q') ?? '', Number(query.get('pageToken') ?? 0));
+            return path[1] ? answerMessage(path[1]) : answerSearch(query, Number(query.get('pageToken') ?? 0));
         default:
             return Response.json({ error: { code: 404, message: 'Not found' } }, { status: 404 });
     }
@@ -283,8 +359,13 @@ function answerHistory(start: number, from: number) {
     });
 }
 
-/** The two searches the sync makes, spam and trash left out as Gmail leaves them, newest first, three a page. */
-function answerSearch(q: string, start: number) {
+/**
+ * The two searches the sync makes, and the listing of a label's messages, spam and trash left out as Gmail leaves them,
+ * newest first, three a page.
+ */
+function answerSearch(query: URLSearchParams, start: number) {
+    const q = query.get('q');
+    const labelIds = query.getAll('labelIds');
     const labels = (m: MailboxMessage) => new Set(m.labelIds);
     const listed = mailbox.filter(m => !labels(m).has('SPAM') && !labels(m).has('TRASH'));
     const found =
@@ -292,7 +373,9 @@ function answerSearch(q: string, start: number) {
             ? listed.filter(m => !labels(m).has('DRAFT'))
             : q === 'in:sent -in:inbox'
               ? listed.filter(m => labels(m).has('SENT') && !labels(m).has('INBOX'))
-              : undefined;
+              : q == null && labelIds.length > 0
+                ? listed.filter(m => labelIds.every(id => labels(m).has(id)))
+                : undefined;
     if (!found) {
         return Response.json({ error: { code: 400, message: `unexpected query ${q}` } }, { status: 400 });
     }

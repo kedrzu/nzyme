@@ -81,18 +81,23 @@ migrations ship in the package (`migrations/ledger/`).
 |`status`|Counts new, untold and triage items per source and place.|
 |`list`|Lists items, oldest first, one tab-separated line each; filters by state, source, place, author, time, matter, outcome and words.|
 |`show <id>`|One item: where it is, its state, its matters.|
-|`mark <ids…>` / `mark --place/--author --through <id>`|Marks items processed with an outcome (`task`, `comment`, `archived`, `nothing`, `triage`, `handled`) and the link it led to.|
+|`mark <ids…>` / `mark --place/--author --through <id>`|Marks items processed with an outcome (`task`, `comment`, `archived`, `nothing`, `triage`, `handled`) and the link it led to. `filtered` is the Gmail source's alone: `mark` refuses it, `list --outcome filtered` finds it.|
 |`told <ids…>`|Marks items brought up with the person.|
 |`link` / `unlink <ids…> --matter <url>`|Ties items to a matter, or undoes a wrong tie.|
 |`note <title> --link <url>`|Records something the agent did, for the person to be told.|
 
 ## Built-in sources
 
-- **Gmail** — `defineGmailLedgerSource({ gmail, account?, handledLabel?, link? })`, the source `gmail`: every message
+- **Gmail** — `defineGmailLedgerSource({ gmail, account?, handledLabel?, skipLabel?, link? })`, the source `gmail`: every message
   that reached the person, its thread the place, goes on from Gmail's `historyId`. `gmail` is the client
   from `defineGmailClient` (`@nzyme/gmail-cli`), so the source signs in as the project's `gmail` commands do
   and its errors name their sign-in command. `handledLabel` takes mail with that label in as `handled` at
-  the first sync (work done before the ledger).
+  the first sync (work done before the ledger). `skipLabel` names the label the person's own Gmail filters put
+  on mail the agent need not read (accepted newsletters, tool notifications): at every sync such mail goes in
+  processed and told as `filtered`, so it stays in the ledger but never lists as new or untold, and the items
+  still new of every message carrying the label now (listed by id, cheaply) are marked so too, which covers
+  the backlog and a label put on later. Items already processed keep their outcome. A mailbox without the
+  label filters nothing; the sync says so.
 - **WhatsApp** — `defineWhatsAppLedgerSource({ chats })`, the source `whatsapp`, read in-process from the macOS
   desktop app's database through `@nzyme/whatsapp-cli`, opened by `OpenWhatsAppDatabaseCommand` (a test sets a
   fake database in its place): `chats: 'all'` reads every chat, or a function returns the only chats read

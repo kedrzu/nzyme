@@ -70,7 +70,7 @@ With the default prefix:
 |Command|Does|
 |-|-|
 |`todoist schema [name] [--search] [--tag]`|Browses the committed OpenAPI spec offline (from `@nzyme/openapi-cli`).|
-|`todoist get <path> [--query k=v…]`|A GET of any `/api/v1/…` path, the response as one line of JSON (from `@nzyme/openapi-cli`).|
+|`todoist get <path> [--query k=v…]`|A GET of any `/api/v1/…` path but the templates and backups, the response as one line of JSON (from `@nzyme/openapi-cli`).|
 |`todoist tasks [--filter <query>] [--project] [--section] [--label]`|Active tasks: by a filter query (`today \| overdue`), or all of them narrowed by project, section or label. The filter cannot be combined with the others.|
 |`todoist task show <id>`|One task in full (status, due and recurrence, labels, parent, description) and its comments.|
 |`todoist completed --since <date> [--until] [--project]`|Tasks completed in a window of at most 3 months (the API's limit). `--until` defaults to now.|
@@ -118,6 +118,10 @@ Values:
 - Every write command reaches only its own fixed endpoint: `POST /api/v1/tasks`,
   `/tasks/{id}`, `/tasks/{id}/move`, `/tasks/{id}/close`, `/tasks/{id}/reopen` and
   `/comments`. `get` sends only GET.
+- `get` refuses everything under `/api/v1/templates/` and `/api/v1/backups/`, however the path is
+  spelled, with a usage error before any request and without reading the token: a GET of
+  `/templates/url` publishes a project as a public file that never expires, and a backup is the whole
+  account.
 - Ids that go into a path must be letters, digits, `-` and `_`: an id such as
   `x/../../labels/shared/remove` would otherwise normalise into another endpoint.
 - Nothing creates a project, section or label, sets an assignee, a reminder or a deadline.

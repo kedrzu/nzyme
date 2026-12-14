@@ -23,6 +23,13 @@ import { defineTodoistTaskShowCommand } from './defineTodoistTaskShowCommand.js'
 import { defineTodoistTasksCommand } from './defineTodoistTasksCommand.js';
 import { defineTodoistTaskUpdateCommand } from './defineTodoistTaskUpdateCommand.js';
 
+/**
+ * What `get` refuses, each path with everything under it. A GET there is not just a read:
+ * `/api/v1/templates/url` publishes a project as a public file that never expires, and the backups are
+ * whole-account archives.
+ */
+const TODOIST_REFUSED_GET_PATHS = ['/api/v1/templates', '/api/v1/backups'] as const;
+
 /** Options of {@link defineTodoistCommands}: the client's options plus the prefix and the comment footer. */
 export interface TodoistCommandsOptions extends TodoistClientOptions {
     /** The command path prefix, space-separated. Default `todoist`. */
@@ -42,9 +49,9 @@ export interface TodoistCommandParams {
 }
 
 /**
- * Defines the Todoist commands: `schema` and `get` to browse the official spec and read any path, and
- * named commands to list, show, add, update, reschedule, move, close and reopen tasks and to comment on
- * them. Nothing can delete or archive: there is no generic write, and every write command reaches only
+ * Defines the Todoist commands: `schema` and `get` to browse the official spec and read any path but the
+ * templates and backups, and named commands to list, show, add, update, reschedule, move, close and
+ * reopen tasks and to comment on them. Nothing can delete or archive: there is no generic write, and every write command reaches only
  * its own fixed endpoint. Spread them into a product CLI's `execute({ commands })`.
  * @__NO_SIDE_EFFECTS__
  */
@@ -59,6 +66,7 @@ export function defineTodoistCommands(options: TodoistCommandsOptions): CommandC
         authScheme: 'Bearer',
         credential: ({ container }) => container.resolve(clientOptions.apiToken),
         headers: { 'User-Agent': clientOptions.userAgent ?? TODOIST_USER_AGENT },
+        refusedPaths: TODOIST_REFUSED_GET_PATHS,
     };
 
     return [

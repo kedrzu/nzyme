@@ -126,6 +126,41 @@ test.each([
 });
 
 test.each([
+    { args: ['/api/v1/templates/url', '--query', 'project_id=p1'] },
+    { args: ['/api/v1/templates/file?project_id=p1'] },
+    { args: ['/api/v1/backups'] },
+    { args: ['/api/v1/backups/download', '--query', 'file=x'] },
+    { args: ['/api/v1/tasks/../templates/url'] },
+    { args: ['/api/v1/%74emplates/url'] },
+])('get refuses $args before any request, without resolving the token', async ({ args }) => {
+    const fake = startFake(allRoutes());
+
+    const result = await run(fake, ['get', ...args]);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain('refused paths: /api/v1/templates, /api/v1/backups');
+    expect(fake.requests).toEqual([]);
+    expect(result.tokenResolutions).toBe(0);
+});
+
+test('under a multi-word prefix, schema, get and the typed commands all run', async () => {
+    const fake = startFake(allRoutes());
+    const options = { prefix: 'umbra todoist' };
+
+    const results = [
+        await run(fake, ['schema', '--search', 'tasks'], options),
+        await run(fake, ['get', '/api/v1/projects'], options),
+        await run(fake, ['tasks'], options),
+    ];
+
+    expect(results.map(result => result.exitCode)).toEqual([0, 0, 0]);
+    expect(fake.requests.map(request => `${request.method} ${request.path}`)).toEqual([
+        'GET /api/v1/projects',
+        'GET /api/v1/tasks',
+    ]);
+});
+
+test.each([
     ['tasks', ['tasks']],
     ['task add', ['task', 'add', 'x']],
     ['get', ['get', '/api/v1/tasks']],
@@ -510,7 +545,7 @@ async function run(
     const stdout = collect();
     const stderr = collect();
     try {
-        const code = await cli.run(['todoist', ...args], {
+        const code = await cli.run([...(options.prefix ?? 'todoist').split(' '), ...args], {
             container: createContainer(),
             stdin: Readable.from(['']),
             stdout: stdout.stream,

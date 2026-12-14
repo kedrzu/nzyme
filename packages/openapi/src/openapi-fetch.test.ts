@@ -318,7 +318,9 @@ describe('openApiFetch', () => {
             method: 'POST',
             path: '/pet/{petId}/uploadImage',
             pathParams: { petId: 123 },
-            // The fixture spec declares no multipart operation; the body type is not what is under test.
+            // Whatever content type the operation declares, a FormData body is sent as multipart. The
+            // fixture spec declares no multipart operation; the body type is not what is under test.
+            contentType: 'application/octet-stream',
             body: form as never,
         });
 

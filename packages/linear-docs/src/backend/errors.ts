@@ -17,10 +17,10 @@ export class LinearNetworkError extends Error {
     }
 }
 
-/** Linear kept refusing requests for their rate, past the run's time budget. */
+/** Linear refused a request for the rate of requests; the next run tries again. */
 export class LinearRateLimitError extends Error {
     constructor() {
-        super('Linear is rate-limiting the requests; the rest waits for the next run');
+        super('Linear is rate-limiting the requests; the next run tries again');
         this.name = 'LinearRateLimitError';
     }
 }

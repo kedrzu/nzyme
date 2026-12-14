@@ -78,7 +78,7 @@ Cadence:
 - Session start: the pull, then the push. Prompt: the same, at most once every 5 minutes. Post-tool-use: the one edited file, never a pull, and skipped while another run holds the lock (the stop sends it). Stop and session end: the push.
 - Every pull lists every document, project, update and comment and fetches every body: Linear's `updatedAt` moves with a document's title or place but not with its text, so only the text itself tells a change. A push compares the text too, so it never overwrites an edit made in Linear.
 - A pull removes the files of records missing from its complete listing; a failed listing removes nothing.
-- A missing sign-in, an unreachable Linear and other failures are told to the agent once per session; a rate-limited request is retried with backoff within the hook's budget. `hook` always exits 0.
+- A missing sign-in, an unreachable Linear and other failures are told to the agent once per session. A rate-limited request is not retried: it is told like an unreachable Linear, and the next hook tries again. Each request has a timeout. `hook` always exits 0.
 
 ## Backend
 

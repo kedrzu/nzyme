@@ -35,7 +35,7 @@ export interface RunHookOptions {
     commandHint: string;
     /** The language the agent speaks to the user, e.g. `Spanish`. */
     userLanguage?: string;
-    /** The backend for one run; no request or rate-limit wait may run past `deadline` (epoch milliseconds). */
+    /** The backend for one run; no request may run past `deadline` (epoch milliseconds). */
     createBackend: (deadline: number) => LinearDocsBackend;
     /** The clock of the throttle and the deadlines. */
     now?: () => number;
@@ -54,7 +54,7 @@ type FailureKind = 'signIn' | 'offline' | 'failure';
 
 /** The push starts no new file after this offset from the hook's start, keeping a run under 40 s of the 60 s timeout. */
 const PUSH_BUDGET_MS = 32 * 1000;
-/** No request or rate-limit wait runs past this offset from the hook's start. */
+/** No request runs past this offset from the hook's start. */
 const RUN_LIMIT_MS = 40 * 1000;
 /** The push after one edit runs while the agent waits, so it gets less. */
 const POST_TOOL_USE_LIMIT_MS = 20 * 1000;

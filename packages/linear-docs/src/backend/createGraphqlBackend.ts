@@ -2,7 +2,6 @@ import { requestLinearGraphql } from '@nzyme/linear/utils/requestLinearGraphql.j
 import type { LinearGraphqlResponse, RequestLinearGraphqlParams } from '@nzyme/linear/utils/requestLinearGraphql.js';
 import { assertNever } from '@nzyme/utils/assertNever.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
-import { waitFor } from '@nzyme/utils/waitFor.js';
 
 import { LinearApiError, LinearNetworkError, LinearRateLimitError } from './errors.js';
 import type {
@@ -22,20 +21,15 @@ import type {
 export interface CreateGraphqlBackendOptions {
     /** The `Authorization` header value, asked for before each request so a refreshed token is picked up. */
     authorization: () => Promise<string>;
-    /** Epoch milliseconds no request or rate-limit wait runs past; unset, a command waiting as long as it takes. */
+    /** Epoch milliseconds no request runs past; unset, only the per-request timeout applies. */
     deadline?: number;
     /** Sends one request; `requestLinearGraphql` by default. For tests. */
     request?: (params: RequestLinearGraphqlParams) => Promise<LinearGraphqlResponse>;
     now?: () => number;
-    wait?: (ms: number) => Promise<void>;
 }
 
 /** Longest a single request may take, so one hung request cannot eat a hook's whole budget. */
 const REQUEST_TIMEOUT_MS = 20 * 1000;
-/** Rate-limit waits double from this. */
-const FIRST_BACKOFF_MS = 1000;
-/** Without a deadline, a rate-limited request is tried this many times in all. */
-const ATTEMPTS_WITHOUT_DEADLINE = 7;
 const PAGE_SIZE = 100;
 /** Bodies are fetched in smaller pages: a page of long documents is heavy. */
 const BODY_PAGE_SIZE = 25;
@@ -56,15 +50,14 @@ const PROJECT_META = 'id name createdAt updatedAt url';
 const PAGE_INFO = 'pageInfo { hasNextPage endCursor }';
 
 /**
- * The sync's backend over Linear's GraphQL API. A rate-limited request is retried with doubling waits while the
- * deadline allows, then throws `LinearRateLimitError`; an unreachable Linear throws `LinearNetworkError`; any other
- * HTTP or GraphQL error throws `LinearApiError`. Listings follow every page, so they are complete or throw.
+ * The sync's backend over Linear's GraphQL API. A rate-limited request throws `LinearRateLimitError` at once, never
+ * retried: the next hook run tries again. An unreachable Linear or a request out of time throws `LinearNetworkError`;
+ * any other HTTP or GraphQL error throws `LinearApiError`. Listings follow every page, so they are complete or throw.
  * @__NO_SIDE_EFFECTS__
  */
 export function createGraphqlBackend(options: CreateGraphqlBackendOptions): LinearDocsBackend {
     const request = options.request ?? requestLinearGraphql;
     const now = options.now ?? Date.now;
-    const wait = options.wait ?? waitFor;
 
     return {
         viewer,
@@ -239,43 +232,27 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         }
     }
 
-    /** Sends one document; retries it while Linear rate-limits and the deadline allows. */
+    /** Sends one request, within the per-request timeout and the deadline. */
     async function send(query: string, variables: Record<string, unknown>): Promise<unknown> {
-        for (let attempt = 0; ; attempt++) {
-            const timeout = Math.min(REQUEST_TIMEOUT_MS, (options.deadline ?? Number.POSITIVE_INFINITY) - now());
-            if (timeout <= 0) {
-                throw new LinearNetworkError(new Error('the run is out of time'));
-            }
-            // Outside the try: a sign-in that is needed is not a network failure.
-            const authorization = await options.authorization();
-            let response: LinearGraphqlResponse;
-            try {
-                response = await request({
-                    authorization,
-                    query,
-                    variables,
-                    signal: AbortSignal.timeout(timeout),
-                });
-            } catch (error) {
-                throw new LinearNetworkError(error);
-            }
-            if (isRateLimited(response)) {
-                const backoff = FIRST_BACKOFF_MS * 2 ** attempt;
-                const outOfTime =
-                    options.deadline == null
-                        ? attempt + 1 >= ATTEMPTS_WITHOUT_DEADLINE
-                        : now() + backoff >= options.deadline;
-                if (outOfTime) {
-                    throw new LinearRateLimitError();
-                }
-                await wait(backoff);
-                continue;
-            }
-            if (!response.ok || response.errors.length > 0 || response.data == null) {
-                throw new LinearApiError(response.status, response.errors);
-            }
-            return response.data;
+        const timeout = Math.min(REQUEST_TIMEOUT_MS, (options.deadline ?? Number.POSITIVE_INFINITY) - now());
+        if (timeout <= 0) {
+            throw new LinearNetworkError(new Error('the run is out of time'));
         }
+        // Outside the try: a sign-in that is needed is not a network failure.
+        const authorization = await options.authorization();
+        let response: LinearGraphqlResponse;
+        try {
+            response = await request({ authorization, query, variables, signal: AbortSignal.timeout(timeout) });
+        } catch (error) {
+            throw new LinearNetworkError(error);
+        }
+        if (isRateLimited(response)) {
+            throw new LinearRateLimitError();
+        }
+        if (!response.ok || response.errors.length > 0 || response.data == null) {
+            throw new LinearApiError(response.status, response.errors);
+        }
+        return response.data;
     }
 }
 

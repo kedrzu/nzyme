@@ -224,19 +224,21 @@ function toFilter(filter: Filter | RegExp | undefined): Filter | undefined {
     return filter;
 }
 
-/** Lists the files under `directory`, recursively, following symlinks. */
-async function listLocalFiles(directory: string, relativeDirectory = ''): Promise<LocalFile[]> {
+/** Lists the files under `directory`, recursively, following symlinks. Paths are relative and POSIX. */
+async function listLocalFiles(directory: string): Promise<LocalFile[]> {
     const files: LocalFile[] = [];
 
-    for (const name of await readdir(path.join(directory, relativeDirectory))) {
-        const relativePath = relativeDirectory ? `${relativeDirectory}/${name}` : name;
-        const filePath = path.join(directory, relativePath);
+    for (const entry of await readdir(directory, { recursive: true })) {
+        const filePath = path.join(directory, entry);
         const stats = await stat(filePath);
 
-        if (stats.isDirectory()) {
-            files.push(...(await listLocalFiles(directory, relativePath)));
-        } else if (stats.isFile()) {
-            files.push({ filePath, relativePath, size: stats.size, mtimeMs: stats.mtimeMs });
+        if (stats.isFile()) {
+            files.push({
+                filePath,
+                relativePath: entry.split(path.sep).join('/'),
+                size: stats.size,
+                mtimeMs: stats.mtimeMs,
+            });
         }
     }
 

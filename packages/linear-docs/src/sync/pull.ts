@@ -12,7 +12,7 @@ import type {
 import { parseDocFile } from '../doc/codec.js';
 import { pickFreeName } from '../doc/naming.js';
 import { renderProjectComments, renderProjectUpdates } from '../doc/projectEntries.js';
-import { holdsRecordText, recordFile } from '../doc/recordFile.js';
+import { holdsRecordText, overviewRecord, recordFile } from '../doc/recordFile.js';
 import type { MirroredRecord } from '../doc/recordFile.js';
 import { INDEX_FILE, OTHER_FOLDER, computeLayout } from '../layout/computeLayout.js';
 import type { LayoutEntry } from '../layout/computeLayout.js';
@@ -237,7 +237,7 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             bodies.set(document.id, document);
         }
         for (const project of await backend.getProjects(projectIds)) {
-            bodies.set(project.id, { id: project.id, title: project.name, content: project.content });
+            bodies.set(project.id, overviewRecord(project));
         }
         return bodies;
     }

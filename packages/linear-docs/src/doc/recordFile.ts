@@ -1,3 +1,5 @@
+import type { LinearProject } from '../backend/LinearDocsBackend.js';
+
 import { parseDocFile, serializeDocFile } from './codec.js';
 
 /** A Linear record whose text a file mirrors: a document, or a project as its overview. */
@@ -5,6 +7,14 @@ export interface MirroredRecord {
     id: string;
     title: string;
     content: string;
+}
+
+/**
+ * A project as the record its `overview.md` mirrors: its name is the heading, its content the text.
+ * @__NO_SIDE_EFFECTS__
+ */
+export function overviewRecord(project: LinearProject): MirroredRecord {
+    return { id: project.id, title: project.name, content: project.content };
 }
 
 /**

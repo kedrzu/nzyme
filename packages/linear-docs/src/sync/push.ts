@@ -11,7 +11,7 @@ import type {
 } from '../backend/LinearDocsBackend.js';
 import { parseDocFile, serializeDocFile } from '../doc/codec.js';
 import type { DocFile } from '../doc/codec.js';
-import { holdsRecordText, recordFile } from '../doc/recordFile.js';
+import { holdsRecordText, overviewRecord, recordFile } from '../doc/recordFile.js';
 import type { MirroredRecord } from '../doc/recordFile.js';
 import { OTHER_FOLDER, computeLayout } from '../layout/computeLayout.js';
 import { contentHash } from '../state/contentHash.js';
@@ -455,7 +455,5 @@ function metaOf(remote: LinearDocument) {
 }
 
 function textOf(remote: Remote): MirroredRecord {
-    return remote.kind === 'overview'
-        ? { id: remote.project.id, title: remote.project.name, content: remote.project.content }
-        : remote.document;
+    return remote.kind === 'overview' ? overviewRecord(remote.project) : remote.document;
 }

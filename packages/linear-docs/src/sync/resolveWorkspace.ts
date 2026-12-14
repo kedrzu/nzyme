@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { StateStore } from '../state/StateStore.js';
 import { readTextIfExists } from '../utils/readTextIfExists.js';
 
+/** The documents folder, relative to the repo's main checkout. */
+export const DOCUMENTS_FOLDER = 'documents';
+
 export interface ResolveWorkspaceOptions {
     /** Any directory inside the repo: the main checkout or one of its worktrees. */
     cwd: string;
-    /** The documents folder, relative to the main checkout. */
-    folder: string;
 }
 
 /** Where one clone keeps its synced documents and its sync state. */
@@ -47,11 +48,11 @@ export async function resolveWorkspace(options: ResolveWorkspaceOptions): Promis
     const mainDir = first.slice('worktree '.length);
     const stateDir = join(commonDir, 'linear-docs');
     await mkdir(stateDir, { recursive: true });
-    await excludeFromGit(commonDir, options.folder);
+    await excludeFromGit(commonDir);
     return {
         mainDir,
         workTree,
-        documentsDir: join(mainDir, options.folder),
+        documentsDir: join(mainDir, DOCUMENTS_FOLDER),
         store: new StateStore(stateDir),
     };
 }
@@ -65,11 +66,11 @@ async function git(cwd: string, args: string[]): Promise<string | null> {
     return exitCode === 0 ? output.trim() : null;
 }
 
-/** Appends the folder, anchored to the repo root, to `<commonDir>/info/exclude` unless a line for it is there. */
-async function excludeFromGit(commonDir: string, folder: string): Promise<void> {
+/** Appends the documents folder, anchored to the repo root, to `<commonDir>/info/exclude` unless a line for it is there. */
+async function excludeFromGit(commonDir: string): Promise<void> {
     const excludePath = join(commonDir, 'info', 'exclude');
     const current = (await readTextIfExists(excludePath)) ?? '';
-    const line = `/${folder.replace(/^\.?\/+/, '').replace(/\/+$/, '')}`;
+    const line = `/${DOCUMENTS_FOLDER}`;
     if (current.split('\n').some(existing => existing.trim() === line)) {
         return;
     }

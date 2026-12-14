@@ -190,7 +190,6 @@ async function setup(options: SetupOptions = {}) {
                 event,
                 input: JSON.stringify({ cwd: repo, ...input }),
                 cwd: repo,
-                folder: 'documents',
                 commandHint: 'bun docs',
                 createBackend: () => options.backend?.() ?? linear.backendAs(ana),
                 now: () => world.clock,

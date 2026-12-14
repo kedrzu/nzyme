@@ -10,7 +10,7 @@ import { INDEX_FILE } from '../layout/computeLayout.js';
 import type { LockHandle } from '../state/lock.js';
 import type { StateStore } from '../state/StateStore.js';
 import { isInside } from '../utils/isInside.js';
-import { resolveWorkspace } from '../sync/resolveWorkspace.js';
+import { DOCUMENTS_FOLDER, resolveWorkspace } from '../sync/resolveWorkspace.js';
 import type { Workspace } from '../sync/resolveWorkspace.js';
 import { syncOnce } from '../sync/syncOnce.js';
 import type { SyncRun } from '../sync/syncOnce.js';
@@ -29,12 +29,8 @@ export interface RunHookOptions {
     projectDir?: string;
     /** Used when neither the project dir nor the input's `cwd` is known. */
     cwd: string;
-    /** The documents folder, relative to the main checkout. */
-    folder: string;
     /** How the agent runs the commands, e.g. `bun docs`. */
     commandHint: string;
-    /** The language the agent speaks to the user, e.g. `Spanish`. */
-    userLanguage?: string;
     /** The backend for one run; no request may run past `deadline` (epoch milliseconds). */
     createBackend: (deadline: number) => LinearDocsBackend;
     /** The clock of the throttle and the deadlines. */
@@ -95,7 +91,6 @@ async function handleHook(options: RunHookOptions): Promise<string> {
     const started = now();
     const workspace = await resolveWorkspace({
         cwd: options.projectDir ?? input.cwd ?? options.cwd,
-        folder: options.folder,
     });
     if (workspace == null) {
         return '';
@@ -163,19 +158,18 @@ async function runLocked({ options, input, workspace, started, now, only }: RunL
 
     switch (event) {
         case 'stop':
-            return stopBlock(workspace, input, options, run);
+            return stopBlock(workspace, input, run);
         case 'session-end':
             return '';
         case 'session-start':
         case 'prompt':
         case 'post-tool-use': {
-            const told = kind == null ? '' : await tellOnce({ options, input, store, kind, failure });
+            const told = kind == null ? '' : await tellOnce({ input, store, kind, failure });
             const report = renderReport({
                 run,
-                documents: prefix(workspace, options.folder),
+                documents: prefix(workspace),
                 listSent: event !== 'post-tool-use',
                 commandHint: options.commandHint,
-                userLanguage: options.userLanguage,
             });
             return contextOutput(event, [told, report].filter(paragraph => paragraph !== '').join('\n\n'));
         }
@@ -197,7 +191,7 @@ function contextOutput(event: 'session-start' | 'prompt' | 'post-tool-use', cont
 }
 
 /** Blocks the Stop for conflicts this run's merge wrote; never right after a block (`stop_hook_active`). */
-function stopBlock(workspace: Workspace, input: HookInput, options: RunHookOptions, run: SyncRun): string {
+function stopBlock(workspace: Workspace, input: HookInput, run: SyncRun): string {
     if (input.stopHookActive) {
         return '';
     }
@@ -206,12 +200,11 @@ function stopBlock(workspace: Workspace, input: HookInput, options: RunHookOptio
     if (merged.length === 0) {
         return '';
     }
-    const reason = renderStopBlock(merged, prefix(workspace, options.folder), options.userLanguage);
+    const reason = renderStopBlock(merged, prefix(workspace));
     return JSON.stringify({ decision: 'block', reason });
 }
 
 interface TellOnceParams {
-    options: RunHookOptions;
     input: HookInput;
     store: StateStore;
     kind: FailureKind;
@@ -219,7 +212,7 @@ interface TellOnceParams {
 }
 
 /** The failure's message, unless this session was told of this kind already; recorded in the state. */
-async function tellOnce({ options, input, store, kind, failure }: TellOnceParams): Promise<string> {
+async function tellOnce({ input, store, kind, failure }: TellOnceParams): Promise<string> {
     try {
         const state = await store.load();
         if (input.sessionId != null) {
@@ -235,10 +228,7 @@ async function tellOnce({ options, input, store, kind, failure }: TellOnceParams
     }
     switch (kind) {
         case 'signIn':
-            return renderSignInNeeded(
-                failure instanceof Error ? failure.message : 'sign in to Linear',
-                options.userLanguage,
-            );
+            return renderSignInNeeded(failure instanceof Error ? failure.message : 'sign in to Linear');
         case 'offline':
             return renderOffline();
         case 'failure':
@@ -322,8 +312,8 @@ function classify(error: unknown): FailureKind {
 }
 
 /** The documents folder as the agent's session sees it: relative in the main checkout, absolute from a worktree. */
-function prefix(workspace: Workspace, folder: string): string {
-    return workspace.workTree === workspace.mainDir ? `${folder}/` : `${workspace.documentsDir}/`;
+function prefix(workspace: Workspace): string {
+    return workspace.workTree === workspace.mainDir ? `${DOCUMENTS_FOLDER}/` : `${workspace.documentsDir}/`;
 }
 
 function logPath(store: StateStore): string {

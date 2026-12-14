@@ -2,6 +2,8 @@ import type { SyncRun } from '../sync/syncOnce.js';
 
 /** How many paths a list names before "and N more". */
 const LISTED = 10;
+/** The phrase telling the agent how to word what it says to the user. */
+const PLAIN = "in plain words, in the user's language";
 
 export interface RenderReportParams {
     run: SyncRun;
@@ -11,8 +13,6 @@ export interface RenderReportParams {
     listSent: boolean;
     /** How the agent runs the commands, e.g. `bun docs`. */
     commandHint: string;
-    /** The language the agent speaks to the user, e.g. `Spanish`; unset, the user's own language. */
-    userLanguage?: string;
 }
 
 /**
@@ -22,7 +22,6 @@ export interface RenderReportParams {
  */
 export function renderReport(params: RenderReportParams): string {
     const { run, documents } = params;
-    const plain = plainIn(params.userLanguage);
     const docs = (paths: string[]) => listed(paths.map(path => `${documents}${path}`));
     const notes = (title: string, items: { path: string; reason: string }[]) =>
         [
@@ -35,7 +34,7 @@ export function renderReport(params: RenderReportParams): string {
     if (run.folderMissing) {
         paragraphs.push(
             `Linear sync: the documents folder ${documents} is missing, so nothing synced. If it was not removed on ` +
-                `purpose, run \`${params.commandHint} pull\` to download it again; otherwise tell the user ${plain}.`,
+                `purpose, run \`${params.commandHint} pull\` to download it again; otherwise tell the user ${PLAIN}.`,
         );
     }
 
@@ -50,7 +49,7 @@ export function renderReport(params: RenderReportParams): string {
         if (cameIn.length > 0) {
             paragraphs.push(
                 `Linear sync: these files changed from Linear (other people's edits, renames or moves): ${docs(cameIn)}. ` +
-                    `Re-read a file before editing it. Tell the user ${plain} only what matters to their work.`,
+                    `Re-read a file before editing it. Tell the user ${PLAIN} only what matters to their work.`,
             );
         }
         if (pull.restored.length > 0) {
@@ -96,24 +95,24 @@ export function renderReport(params: RenderReportParams): string {
     }
 
     if (conflicts.length > 0) {
-        paragraphs.push(conflictInstructions(docs(conflicts), plain));
+        paragraphs.push(conflictInstructions(docs(conflicts)));
     }
     return paragraphs.join('\n\n');
 }
 
 /** The Stop hook's `reason`: conflicts the push just merged, which the agent resolves before ending its turn. */
-export function renderStopBlock(conflicts: string[], documents: string, userLanguage?: string): string {
+export function renderStopBlock(conflicts: string[], documents: string): string {
     return [
-        conflictInstructions(listed(conflicts.map(path => `${documents}${path}`)), plainIn(userLanguage)),
+        conflictInstructions(listed(conflicts.map(path => `${documents}${path}`))),
         'Do it now, then end your turn the way you were about to: if your last message asked the user something, ask it again briefly.',
     ].join('\n\n');
 }
 
 /** The user has no usable Linear sign-in; `message` names the sign-in command. */
-export function renderSignInNeeded(message: string, userLanguage?: string): string {
+export function renderSignInNeeded(message: string): string {
     return (
         `Linear sync: documents are not syncing: ${message}. Run that command yourself now: it opens the user's ` +
-        `browser, where they only approve the access. Tell them ${plainIn(userLanguage)} what the browser window is for.`
+        `browser, where they only approve the access. Tell them ${PLAIN} what the browser window is for.`
     );
 }
 
@@ -130,18 +129,13 @@ export function renderFailure(logPath: string): string {
     return `Linear sync failed; details in ${logPath}. If it keeps failing, tell the user documents are not syncing with Linear.`;
 }
 
-function conflictInstructions(files: string, plain: string): string {
+function conflictInstructions(files: string): string {
     return (
         `Linear sync: conflict in ${files}: the same paragraph was changed here and in Linear. ` +
         'The file holds both versions between `<<<<<<< local` and `>>>>>>> Linear (name)` markers, and is not sent until they are gone. ' +
-        `Resolve it: when both changes can stand together, keep both intents; when they contradict, show the user both versions ${plain} and ask which to keep. ` +
+        `Resolve it: when both changes can stand together, keep both intents; when they contradict, show the user both versions ${PLAIN} and ask which to keep. ` +
         'Then remove every marker line.'
     );
-}
-
-/** The phrase telling the agent how to word what it says to the user. */
-function plainIn(userLanguage: string | undefined): string {
-    return userLanguage ? `in plain ${userLanguage}` : "in plain words, in the user's language";
 }
 
 function listed(paths: string[]): string {

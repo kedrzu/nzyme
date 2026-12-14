@@ -227,7 +227,6 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
             event,
             input: JSON.stringify({ cwd: repo, session_id: 'live-check', ...input }),
             cwd: repo,
-            folder: 'documents',
             commandHint: 'docs',
             // The hook's clock is moved by hand past the prompt's throttle, so its deadline would not match real time.
             createBackend: () => backend,

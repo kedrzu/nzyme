@@ -16,7 +16,7 @@ import type { LinearDocsBackend } from '../backend/LinearDocsBackend.js';
 import { HOOK_EVENTS, runHook } from '../hook/hook.js';
 import type { HookEvent } from '../hook/hook.js';
 import { renderReport } from '../hook/messages.js';
-import { resolveWorkspace } from '../sync/resolveWorkspace.js';
+import { DOCUMENTS_FOLDER, resolveWorkspace } from '../sync/resolveWorkspace.js';
 import type { Workspace } from '../sync/resolveWorkspace.js';
 import { syncOnce } from '../sync/syncOnce.js';
 import type { SyncRun, SyncSteps } from '../sync/syncOnce.js';
@@ -25,18 +25,14 @@ import type { SyncRun, SyncSteps } from '../sync/syncOnce.js';
 export interface LinearDocsCommandsOptions {
     /** The product's Linear sign-in (`defineLinearAuth`); it needs the `write` scope. */
     auth: Injectable<LinearAuthShape>;
-    /** Command prefix; `docs` (the default) gives `docs pull`. */
-    prefix?: string;
-    /** The documents folder, relative to the repo's main checkout; `documents` by default. */
-    folder?: string;
-    /** How the agent runs these commands, e.g. `bun docs`; the prefix by default. */
+    /** How the agent runs these commands, e.g. `bun docs`; `docs` by default. */
     commandHint?: string;
-    /** The language the agent speaks to the user, e.g. `Spanish`; unset, the user's own language. */
-    userLanguage?: string;
     /** The backend; the GraphQL one over `auth` by default. For tests. */
     createBackend?: (container: Container, deadline: number | undefined) => LinearDocsBackend;
 }
 
+/** The commands' group: `docs pull`, `docs sync`, `docs hook`. */
+const GROUP = 'docs';
 /** How long the commands wait for a hook of another session to finish its run. */
 const LOCK_WAIT_MS = 60 * 1000;
 
@@ -47,9 +43,7 @@ const LOCK_WAIT_MS = 60 * 1000;
  * @__NO_SIDE_EFFECTS__
  */
 export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): CommandClass[] {
-    const prefix = options.prefix ?? 'docs';
-    const folder = options.folder ?? 'documents';
-    const commandHint = options.commandHint ?? prefix;
+    const commandHint = options.commandHint ?? GROUP;
     const createBackend =
         options.createBackend ??
         ((container: Container, deadline: number | undefined) => {
@@ -58,7 +52,7 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
         });
 
     class LinearDocsPullCommand extends Command {
-        static override paths = [[prefix, 'pull']];
+        static override paths = [[GROUP, 'pull']];
         static override usage = Command.Usage({
             category: 'Linear documents',
             description: 'Download every Linear document and project the user can see into the documents folder',
@@ -71,7 +65,7 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
     }
 
     class LinearDocsSyncCommand extends Command {
-        static override paths = [[prefix, 'sync']];
+        static override paths = [[GROUP, 'sync']];
         static override usage = Command.Usage({
             category: 'Linear documents',
             description: 'Pull from Linear, then send local edits',
@@ -84,7 +78,7 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
     }
 
     class LinearDocsHookCommand extends Command {
-        static override paths = [[prefix, 'hook']];
+        static override paths = [[GROUP, 'hook']];
         static override usage = Command.Usage({
             category: 'Linear documents',
             description: 'Run the sync for a Claude Code hook event',
@@ -92,7 +86,7 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
                 Reads the hook's JSON from stdin and prints the hook's output. Always exits 0: a sync
                 problem never breaks the session.
             `,
-            examples: [['At session start', `${prefix} hook session-start`]],
+            examples: [['At session start', `${GROUP} hook session-start`]],
         });
 
         event = Option.String({ required: true });
@@ -108,9 +102,7 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
                     input: await readStdin(this.context.stdin),
                     projectDir: container.resolve(CLAUDE_PROJECT_DIR) || undefined,
                     cwd: process.cwd(),
-                    folder,
                     commandHint,
-                    userLanguage: options.userLanguage,
                     createBackend: deadline => createBackend(container, deadline),
                 });
                 if (output !== '') {
@@ -152,16 +144,15 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
         }
         const report = renderReport({
             run,
-            documents: `${folder}/`,
+            documents: `${DOCUMENTS_FOLDER}/`,
             listSent: true,
             commandHint,
-            userLanguage: options.userLanguage,
         });
         return report || 'Linear sync: everything is up to date.';
     }
 
     async function openWorkspace(): Promise<Workspace> {
-        const workspace = await resolveWorkspace({ cwd: process.cwd(), folder });
+        const workspace = await resolveWorkspace({ cwd: process.cwd() });
         if (workspace == null) {
             throw new UsageError('Run this inside the git repository the documents belong to.');
         }

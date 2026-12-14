@@ -5,13 +5,11 @@ import { join } from 'node:path';
 
 import { resolveWorkspace } from './resolveWorkspace.js';
 
-const OPTIONS = { folder: 'documents' };
-
 test('excludes the documents folder from git, once', async () => {
     const repo = await tempRepo();
     try {
-        await resolveWorkspace({ cwd: repo, ...OPTIONS });
-        await resolveWorkspace({ cwd: repo, ...OPTIONS });
+        await resolveWorkspace({ cwd: repo });
+        await resolveWorkspace({ cwd: repo });
 
         const exclude = await readFile(join(repo, '.git', 'info', 'exclude'), 'utf8');
         expect(exclude.split('\n').filter(line => line === '/documents')).toHaveLength(1);
@@ -28,11 +26,11 @@ test('keeps existing exclude entries and creates info/ when missing', async () =
     const repo = await tempRepo();
     try {
         await rm(join(repo, '.git', 'info'), { recursive: true, force: true });
-        await resolveWorkspace({ cwd: repo, ...OPTIONS });
+        await resolveWorkspace({ cwd: repo });
         expect(await readFile(join(repo, '.git', 'info', 'exclude'), 'utf8')).toBe('/documents\n');
 
         await Bun.write(join(repo, '.git', 'info', 'exclude'), '*.log');
-        await resolveWorkspace({ cwd: repo, ...OPTIONS });
+        await resolveWorkspace({ cwd: repo });
         expect(await readFile(join(repo, '.git', 'info', 'exclude'), 'utf8')).toBe('*.log\n/documents\n');
     } finally {
         await rm(repo, { recursive: true, force: true });

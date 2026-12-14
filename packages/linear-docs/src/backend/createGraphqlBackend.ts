@@ -148,17 +148,29 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
 
     async function touchDocument(params: TouchLinearDocumentParams): Promise<string> {
         // Two updates in one request: GraphQL runs a request's mutations one after the other.
-        const data = await send(
-            `mutation ($id: String!, $other: String!, $color: String) {
-                other: documentUpdate(id: $id, input: { color: $other }) { success }
-                back: documentUpdate(id: $id, input: { color: $color }) { document { updatedAt } }
-            }`,
-            {
-                id: params.id,
-                other: params.color === TOUCH_COLORS[0] ? TOUCH_COLORS[1] : TOUCH_COLORS[0],
-                color: params.color,
-            },
-        );
+        let data: unknown;
+        try {
+            data = await send(
+                `mutation ($id: String!, $other: String!, $color: String) {
+                    other: documentUpdate(id: $id, input: { color: $other }) { success }
+                    back: documentUpdate(id: $id, input: { color: $color }) { document { updatedAt } }
+                }`,
+                {
+                    id: params.id,
+                    other: params.color === TOUCH_COLORS[0] ? TOUCH_COLORS[1] : TOUCH_COLORS[0],
+                    color: params.color,
+                },
+            );
+        } catch (error) {
+            // The first update may have landed without the second: setting the colour again is harmless either way.
+            await send(
+                `mutation ($id: String!, $color: String) {
+                    documentUpdate(id: $id, input: { color: $color }) { success }
+                }`,
+                { id: params.id, color: params.color },
+            ).catch(() => undefined);
+            throw error;
+        }
         return text(field(field(data, 'back'), 'document'), 'updatedAt');
     }
 

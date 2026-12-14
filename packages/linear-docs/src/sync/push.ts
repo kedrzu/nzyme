@@ -275,8 +275,9 @@ export async function push(options: PushOptions): Promise<PushReport> {
 
     /**
      * Moves the document's `updatedAt`, which a text sent through the API leaves alone, and returns the new one. A
-     * failure only delays other people's pulls of this text until their next session starts: the text is in Linear, so
-     * the push still counts and the agent is told nothing.
+     * failure delays other people's pulls of this text until their next session starts, and when the colour could not
+     * be put back either, leaves the document the touch's colour; the text is in Linear, so the push still counts and
+     * the agent is told nothing.
      */
     async function touch(document: LinearDocument): Promise<string> {
         try {

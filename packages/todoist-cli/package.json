@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/todoist-cli",
-    "version": "0.20.0",
+    "version": "0.22.1",
     "description": "Todoist for agents over the official API v1: list, add, edit, reschedule, move, close and comment on tasks; never deletes anything",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

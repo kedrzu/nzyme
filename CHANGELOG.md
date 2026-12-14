@@ -1,3 +1,13 @@
+## 0.22.1 (2026-12-14)
+
+### 🚀 Features
+
+- **openapi-cli,todoist-cli:** add Todoist for agents over API v1, without deletes ([#391](https://github.com/kedrzu/nzyme/pull/391))
+
+### ❤️ Thank You
+
+- Michał Kędrzyński
+
 ## 0.22.0 (2026-12-14)
 
 ### 🚀 Features

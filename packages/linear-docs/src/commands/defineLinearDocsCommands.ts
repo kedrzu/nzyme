@@ -19,7 +19,7 @@ import { renderReport } from '../hook/messages.js';
 import { resolveWorkspace } from '../sync/resolveWorkspace.js';
 import type { Workspace } from '../sync/resolveWorkspace.js';
 import { syncOnce } from '../sync/syncOnce.js';
-import type { SyncDeadlines, SyncRun } from '../sync/syncOnce.js';
+import type { SyncRun, SyncSteps } from '../sync/syncOnce.js';
 
 /** Options of {@link defineLinearDocsCommands}. */
 export interface LinearDocsCommandsOptions {
@@ -65,7 +65,7 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
         });
 
         override async run() {
-            const run = await syncNow(this.container, { pull: Number.POSITIVE_INFINITY });
+            const run = await syncNow(this.container, { pull: true });
             this.context.stdout.write(`${run}\n`);
         }
     }
@@ -78,10 +78,7 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
         });
 
         override async run() {
-            const run = await syncNow(this.container, {
-                pull: Number.POSITIVE_INFINITY,
-                push: Number.POSITIVE_INFINITY,
-            });
+            const run = await syncNow(this.container, { pull: true, pushDeadline: Number.POSITIVE_INFINITY });
             this.context.stdout.write(`${run}\n`);
         }
     }
@@ -129,7 +126,7 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
     return [LinearDocsPullCommand, LinearDocsSyncCommand, LinearDocsHookCommand];
 
     /** Runs the steps under the lock, waiting for another session's hook, and returns the report for the user. */
-    async function syncNow(container: Container, deadlines: SyncDeadlines): Promise<string> {
+    async function syncNow(container: Container, steps: SyncSteps): Promise<string> {
         const workspace = await openWorkspace();
         // Asked for explicitly, so a missing folder is downloaded anew.
         await mkdir(workspace.documentsDir, { recursive: true });
@@ -142,7 +139,7 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
             await syncOnce({
                 backend: createBackend(container, undefined),
                 workspace,
-                deadlines,
+                steps,
                 run,
             });
         } catch (error) {

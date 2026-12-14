@@ -6,16 +6,17 @@ import { push } from './push.js';
 import type { PushReport } from './push.js';
 import type { Workspace } from './resolveWorkspace.js';
 
-/** Epoch milliseconds after which each step starts no new file; leave a step out to skip it. */
-export interface SyncDeadlines {
-    pull?: number;
-    push?: number;
+/** The steps to run: the pull or not, and the push with the epoch milliseconds after which it starts no new file. */
+export interface SyncSteps {
+    pull: boolean;
+    /** Leave it out to skip the push. */
+    pushDeadline?: number;
 }
 
 export interface SyncOnceOptions {
     backend: LinearDocsBackend;
     workspace: Workspace;
-    deadlines: SyncDeadlines;
+    steps: SyncSteps;
     /** Pushes only this file (relative to the documents folder). */
     only?: string;
     /** Filled step by step, so a run that throws midway still tells what it did. */
@@ -37,7 +38,7 @@ export interface SyncRun {
  * have removed it on purpose, so the agent is told instead.
  */
 export async function syncOnce(options: SyncOnceOptions): Promise<void> {
-    const { backend, workspace, deadlines, run } = options;
+    const { backend, workspace, steps, run } = options;
     const { store, documentsDir } = workspace;
 
     if (!(await pathExists(documentsDir))) {
@@ -47,23 +48,16 @@ export async function syncOnce(options: SyncOnceOptions): Promise<void> {
             return;
         }
     }
-    if (deadlines.pull != null) {
-        run.pull = await pull({
-            backend,
-            store,
-            state: await store.load(),
-            documentsDir,
-            deadline: deadlines.pull,
-            now: options.now,
-        });
+    if (steps.pull) {
+        run.pull = await pull({ backend, store, state: await store.load(), documentsDir });
     }
-    if (deadlines.push != null) {
+    if (steps.pushDeadline != null) {
         run.push = await push({
             backend,
             store,
             state: await store.load(),
             documentsDir,
-            deadline: deadlines.push,
+            deadline: steps.pushDeadline,
             only: options.only,
             now: options.now,
         });

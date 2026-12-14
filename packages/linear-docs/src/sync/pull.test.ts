@@ -245,7 +245,6 @@ async function setup(options: { normalizeContent?: (content: string) => string }
                 store,
                 state: await store.load(),
                 documentsDir: documents,
-                deadline: Infinity,
             });
         },
         async push() {

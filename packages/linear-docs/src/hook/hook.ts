@@ -13,7 +13,7 @@ import { isInside } from '../utils/isInside.js';
 import { resolveWorkspace } from '../sync/resolveWorkspace.js';
 import type { Workspace } from '../sync/resolveWorkspace.js';
 import { syncOnce } from '../sync/syncOnce.js';
-import type { SyncDeadlines, SyncRun } from '../sync/syncOnce.js';
+import type { SyncRun } from '../sync/syncOnce.js';
 import { renderFailure, renderOffline, renderReport, renderSignInNeeded, renderStopBlock } from './messages.js';
 
 /** The Claude Code hook events the sync runs on, as `docs hook <event>` names them. */
@@ -52,8 +52,7 @@ interface HookInput {
 
 type FailureKind = 'signIn' | 'offline' | 'failure';
 
-/** Steps start no new file after these offsets from the hook's start, keeping a run under 40 s of the 60 s timeout. */
-const PULL_BUDGET_MS = 20 * 1000;
+/** The push starts no new file after this offset from the hook's start, keeping a run under 40 s of the 60 s timeout. */
 const PUSH_BUDGET_MS = 32 * 1000;
 /** No request or rate-limit wait runs past this offset from the hook's start. */
 const RUN_LIMIT_MS = 40 * 1000;
@@ -142,10 +141,6 @@ async function runLocked({ options, input, workspace, started, now, only }: RunL
         conflictsBefore = conflictKeys(state);
         const pulls = event === 'session-start' || event === 'prompt';
         const limit = started + (event === 'post-tool-use' ? POST_TOOL_USE_LIMIT_MS : RUN_LIMIT_MS);
-        const deadlines: SyncDeadlines = {
-            pull: pulls ? started + PULL_BUDGET_MS : undefined,
-            push: event === 'post-tool-use' ? limit : started + PUSH_BUDGET_MS,
-        };
         if (pulls) {
             // Recorded before the run, so a prompt right after a failed pull does not retry at once.
             state.lastPullAt = new Date(started).toISOString();
@@ -154,7 +149,7 @@ async function runLocked({ options, input, workspace, started, now, only }: RunL
         await syncOnce({
             backend: options.createBackend(limit),
             workspace,
-            deadlines,
+            steps: { pull: pulls, pushDeadline: event === 'post-tool-use' ? limit : started + PUSH_BUDGET_MS },
             only,
             run,
             now,

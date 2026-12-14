@@ -35,9 +35,6 @@ export interface PullOptions {
     /** The state loaded under the sync lock; left untouched, the new one is `PullReport.state` (already saved). */
     state: SyncState;
     documentsDir: string;
-    /** Epoch milliseconds; no file is started after it, except the first. */
-    deadline: number;
-    now?: () => number;
 }
 
 /** Every path is relative to the documents folder. */
@@ -56,8 +53,6 @@ export interface PullReport {
     kept: PullNote[];
     /** Files written into `other/`: their container is of a kind the sync does not know. */
     other: string[];
-    /** The deadline came first; the rest waits for the next pull, and no file is removed. */
-    stoppedAtDeadline: boolean;
 }
 
 export interface PullMove {
@@ -80,7 +75,6 @@ export interface PullNote {
  */
 export async function pull(options: PullOptions): Promise<PullReport> {
     const { backend, store, documentsDir } = options;
-    const now = options.now ?? Date.now;
     const state = structuredClone(options.state);
     const report: PullReport = {
         state,
@@ -90,7 +84,6 @@ export async function pull(options: PullOptions): Promise<PullReport> {
         removed: [],
         kept: [],
         other: [],
-        stoppedAtDeadline: false,
     };
 
     try {
@@ -115,12 +108,7 @@ export async function pull(options: PullOptions): Promise<PullReport> {
         const ordered = [...layout.entries.values()].toSorted(
             (a, b) => pathDepth(a.path) - pathDepth(b.path) || a.path.localeCompare(b.path),
         );
-        let started = 0;
         for (const entry of ordered) {
-            if (started++ > 0 && now() >= options.deadline) {
-                report.stoppedAtDeadline = true;
-                break;
-            }
             switch (entry.kind) {
                 case 'document':
                 case 'overview':
@@ -133,9 +121,7 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             }
         }
 
-        if (!report.stoppedAtDeadline) {
-            await dropVanished(new Set(layout.entries.keys()), holders);
-        }
+        await dropVanished(new Set(layout.entries.keys()), holders);
         await writeIndex(layout.entries.values());
     } finally {
         if (JSON.stringify(state) !== JSON.stringify(options.state)) {

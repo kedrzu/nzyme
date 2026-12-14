@@ -86,6 +86,15 @@ Cadence:
 - Only the full pull removes the files of records missing from its complete listing; a failed listing removes nothing.
 - A missing sign-in, an unreachable Linear and other failures are told to the agent once per session. A rate-limited request is not retried: it is told like an unreachable Linear, and the next hook tries again. Each request has a timeout. `hook` always exits 0.
 
+## From a program
+
+A program that adds documents (an import) and must know they reached Linear calls the library instead of leaving the file for the hooks:
+
+- `addDocument({ backend, workspace, folder, title, text, extra, lockTimeoutMs })` (`sync/addDocument.js`) writes a new file into `folder` (a container's or a page folder, e.g. `workspace/meetings`) with a generated `linear:` id recorded before the write, then sends it. `extra` frontmatter keys stay local. A folder that names no place throws `UnknownFolderError` before anything is written.
+- `pushDocument({ backend, workspace, path, lockTimeoutMs })` (`sync/pushDocument.js`) sends one file, waiting for the sync lock; a file whose create failed is retried under its id.
+
+Both return `inLinear` with the document's listing once Linear has it, and a `reason` when the text was not sent; both throw `LinearDocsBusyError` when another run keeps the lock.
+
 ## Backend
 
 The engine talks to Linear through `LinearDocsBackend`. `createGraphqlBackend` implements it over Linear's GraphQL API; `fakeLinear()` is an in-memory Linear for tests, with per-person visibility, archive, Markdown normalisation and injected failures. `scripts/liveCheck.ts` runs the sync against the real API with a product's sign-in: it creates a private document and a page, edits, merges a concurrent edit, archives, and deletes everything it created. Given a project, it also edits the overview and puts it back, comments and deletes the comment, and checks that `docs update` is refused there before any write; it never posts a project update, as one notifies.

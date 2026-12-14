@@ -39,6 +39,14 @@ export interface ToItemParams {
     now: Date;
 }
 
+/** What the all-chats read runs over. */
+interface SyncAllChatsParams {
+    db: WhatsAppDatabase;
+    /** The chats left out, or `null` with no `exclude`. */
+    matchers: WhatsAppChatMatcher[] | null;
+    now: Date;
+}
+
 /** What a listed chat is read from. */
 interface SyncListedChatsParams {
     db: WhatsAppDatabase;
@@ -80,17 +88,15 @@ export function defineWhatsAppLedgerSource(options: WhatsAppLedgerSourceOptions)
                 const matchers = exclude ? await exclude() : null;
                 const db = await open();
                 try {
-                    return listedChats ? syncListedChats({ db, listedChats, now }) : syncAllChats(db, now, matchers);
+                    return listedChats
+                        ? syncListedChats({ db, listedChats, now })
+                        : syncAllChats({ db, matchers, now });
                 } finally {
                     db.close();
                 }
             }
 
-            function syncAllChats(
-                db: WhatsAppDatabase,
-                now: Date,
-                matchers: WhatsAppChatMatcher[] | null,
-            ): LedgerSyncReport {
+            function syncAllChats({ db, matchers, now }: SyncAllChatsParams): LedgerSyncReport {
                 const since = items.findNewestSourceTime(source) ?? undefined;
                 // Removed chats too: their messages are still read when no chat is named.
                 const excluded = matchers

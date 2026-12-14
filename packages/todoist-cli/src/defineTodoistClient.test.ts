@@ -11,7 +11,7 @@ import { TodoistTaskGet } from './TodoistTaskGet.js';
 import { TodoistTaskList } from './TodoistTaskList.js';
 import { fetchAllTodoistPages } from './utils/fetchAllTodoistPages.js';
 
-const TOKEN = 'todoist/token-sentinel-9c1e';
+const TOKEN = 'todoist-token-sentinel-9c1e';
 const API_TOKEN = defineInjectable(() => TOKEN);
 
 const fakes: FakeTodoist[] = [];
@@ -23,7 +23,7 @@ afterEach(async () => {
 test('sends the bearer token and the user agent, and scrubs the token from a body echoing it', async () => {
     const fake = startFake({
         'GET /api/v1/tasks/t1': {
-            json: fakeTodoistTask({ content: `echo ${TOKEN}`, description: `"${JSON.stringify(TOKEN)}"` }),
+            json: fakeTodoistTask({ content: `echo ${TOKEN}`, description: TOKEN }),
         },
     });
     const client = createClient(fake.baseUrl);

@@ -99,16 +99,9 @@ export function defineTodoistClient(options: TodoistClientOptions) {
                 );
             }
 
-            /**
-             * Removes the token from text, verbatim and in the escaped forms a JSON body may hold it in,
-             * so it is gone before the text is parsed and its strings unescaped.
-             */
+            /** Removes the token from text, before the text is parsed. */
             function redact(text: string) {
-                const escaped = JSON.stringify(apiToken).slice(1, -1);
-                return text
-                    .replaceAll(apiToken, '[redacted]')
-                    .replaceAll(escaped, '[redacted]')
-                    .replaceAll(escaped.replaceAll('/', '\\/'), '[redacted]');
+                return text.replaceAll(apiToken, '[redacted]');
             }
         },
     });

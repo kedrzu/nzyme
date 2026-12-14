@@ -113,8 +113,7 @@ export class StateStore {
         if (parsed?.version !== 1) {
             throw new StateCorruptError(this.statePath, 'unexpected version');
         }
-        // A state saved before a field existed gets the field's empty value.
-        return { ...emptyState(), ...parsed };
+        return parsed;
     }
 
     /** Takes the sync lock unless another live process holds it; `null` while it does. */

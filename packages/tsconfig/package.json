@@ -17,8 +17,7 @@
         "access": "public"
     },
     "dependencies": {
-        "typescript-plugin-css-modules": "^5.2.0",
-        "typescript-vue-plugin": "^1.8.27"
+        "typescript-plugin-css-modules": "^5.2.0"
     },
     "devDependencies": {
         "typescript": "6.0.3",

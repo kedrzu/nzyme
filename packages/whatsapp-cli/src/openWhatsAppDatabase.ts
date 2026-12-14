@@ -177,7 +177,7 @@ export async function openWhatsAppDatabase(options: OpenWhatsAppDatabaseOptions 
     }
 
     function findChat(query: string): WhatsAppChatLookup {
-        const matching = readChats(false).filter(chat => matchesChat(chat, query));
+        const matching = readChats().filter(chat => matchesChat(chat, query));
         const exact = matching.filter(chat => foldText(chat.name ?? '') === foldText(query));
         const found = exact.length === 1 ? exact[0] : matching.length === 1 ? matching[0] : undefined;
         if (found) {

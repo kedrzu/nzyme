@@ -18,6 +18,7 @@ import { postProjectComment } from '../projects/postProjectComment.js';
 import { PROJECT_HEALTHS, PROJECT_UPDATE_STATUSES, postProjectUpdate } from '../projects/postProjectUpdate.js';
 import type { HookEvent } from '../hook/hook.js';
 import { renderReport } from '../hook/messages.js';
+import { LinearDocsBusyError, takeSyncLock } from '../sync/pushDocument.js';
 import { DOCUMENTS_FOLDER, resolveWorkspace } from '../sync/resolveWorkspace.js';
 import type { Workspace } from '../sync/resolveWorkspace.js';
 import { syncOnce } from '../sync/syncOnce.js';
@@ -208,10 +209,9 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
         const workspace = await openWorkspace();
         // Asked for explicitly, so a missing folder is downloaded anew.
         await mkdir(workspace.documentsDir, { recursive: true });
-        const lock = await workspace.store.lock({ timeoutMs: LOCK_WAIT_MS });
-        if (lock == null) {
-            throw new UsageError('Another Linear documents sync is still running; try again in a minute.');
-        }
+        const lock = await takeSyncLock(workspace, LOCK_WAIT_MS).catch((error: unknown) => {
+            throw error instanceof LinearDocsBusyError ? new UsageError(error.message) : error;
+        });
         const run: SyncRun = {};
         try {
             await signedIn(() =>

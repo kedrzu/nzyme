@@ -1,11 +1,13 @@
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
+
 import type { LinearDocsBackend } from '../backend/LinearDocsBackend.js';
 import { serializeDocFile } from '../doc/codec.js';
 import { pickFreeName, slugify } from '../doc/naming.js';
 import { computeLayout } from '../layout/computeLayout.js';
-import { LinearDocsBusyError, pushDocumentLocked } from './pushDocument.js';
+import { pushDocumentLocked, takeSyncLock } from './pushDocument.js';
 import type { PushDocumentResult } from './pushDocument.js';
 import type { Workspace } from './resolveWorkspace.js';
 
@@ -52,10 +54,7 @@ export class UnknownFolderError extends Error {
 export async function addDocument(options: AddDocumentOptions): Promise<AddDocumentResult> {
     const { workspace, folder } = options;
     const { store } = workspace;
-    const lock = await store.lock({ timeoutMs: options.lockTimeoutMs });
-    if (lock == null) {
-        throw new LinearDocsBusyError();
-    }
+    const lock = await takeSyncLock(workspace, options.lockTimeoutMs);
     try {
         const state = await store.load();
         const folders =
@@ -84,7 +83,7 @@ export async function addDocument(options: AddDocumentOptions): Promise<AddDocum
                 // `wx`: a file written since the folder was read is never overwritten.
                 await writeFile(join(dir, name), content, { flag: 'wx' });
             } catch (error) {
-                if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+                if (isErrorCode(error, 'EEXIST')) {
                     taken.add(name);
                     continue;
                 }

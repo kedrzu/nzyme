@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import type { LinearDocsBackend, LinearDocumentMeta } from '../backend/LinearDocsBackend.js';
 import { parseDocFile } from '../doc/codec.js';
+import type { LockHandle } from '../state/lock.js';
 import { readTextIfExists } from '../utils/readTextIfExists.js';
 import type { Workspace } from './resolveWorkspace.js';
 import { syncOnce } from './syncOnce.js';
@@ -32,16 +33,22 @@ export class LinearDocsBusyError extends Error {
     }
 }
 
+/** Takes the sync lock, waiting up to `timeoutMs` for another run; throws `LinearDocsBusyError` when it stays held. */
+export async function takeSyncLock(workspace: Workspace, timeoutMs: number): Promise<LockHandle> {
+    const lock = await workspace.store.lock({ timeoutMs });
+    if (lock == null) {
+        throw new LinearDocsBusyError();
+    }
+    return lock;
+}
+
 /**
  * Sends one file, as the `post-tool-use` hook does, but waits for the sync lock: for a program that writes a document
  * and must know it reached Linear (an import that deletes its source only then). A new file is created, an edited one
  * updated. Throws `LinearDocsBusyError` when the lock stays held, and what the backend throws for a missing sign-in.
  */
 export async function pushDocument(options: PushDocumentOptions): Promise<PushDocumentResult> {
-    const lock = await options.workspace.store.lock({ timeoutMs: options.lockTimeoutMs });
-    if (lock == null) {
-        throw new LinearDocsBusyError();
-    }
+    const lock = await takeSyncLock(options.workspace, options.lockTimeoutMs);
     try {
         return await pushDocumentLocked(options);
     } finally {

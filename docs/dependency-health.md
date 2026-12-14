@@ -2,9 +2,8 @@
 
 Last full review: 2026-11-30
 
-Weekly registry-flag check: 2026-12-07, from a consumer — every direct dependency queried, the root's
-toolchain included, no `deprecated` flag set. The full review due from 2026-11-26 was done in the same run and produced one
-new finding here, `rollup-plugin-sourcemaps`.
+Weekly registry-flag check: 2026-12-14, from a consumer — every direct dependency queried, the root's
+toolchain included, no `deprecated` flag set.
 
 Direct dependencies of nzyme's packages that were deprecated, renamed or abandoned, found by the
 registry `deprecated` check or the monthly full review of `/dev:update-packages`. The update run never
@@ -29,17 +28,10 @@ from every `package.json`.
 
 ### s3-sync-client
 
-- **Signal**: repo `jeanbmar/s3-sync-client` is archived; its README reads "This repository is now archived. Consider using [Mountpoint for Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mountpoint.html) instead." Last release 4.3.1, 2023-07-03.
+- **Signal**: README: "This repository is now archived. Consider using [Mountpoint for Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mountpoint.html) instead." Nothing was released between 4.3.1 (2023-07-03) and 2026-12-13, when the author un-archived the repo for a day and published 4.3.2 plus backports to 1.x–3.x. Those releases carry only a path-traversal fix for bucket-to-local downloads (same publisher, no install scripts, dependencies unchanged); this package only uploads. The README still reads archived.
 - **Successor**: none as a library. Mountpoint is a filesystem mount, not an npm package; a replacement would be a small in-house sync over `@aws-sdk/client-s3`.
 - **Used in**: `@nzyme/aws`
-- **Decision**: pending
-
-### typescript-vue-plugin
-
-- **Signal**: last published 2023-12-26, no README. The same repo (`vuejs/language-tools`, actively pushed) now publishes `@vue/typescript-plugin`, at 3.3.13.
-- **Successor**: `@vue/typescript-plugin`
-- **Used in**: `@nzyme/tsconfig` (the manifest and the plugin entry in `vue.json`)
-- **Decision**: pending
+- **Decision**: **migrate** (2026-12-14) — replace it with an in-house sync over `@aws-sdk/client-s3` behind the unchanged `uploadFilesToS3Bucket` signature; tracked by a consumer's issue.
 
 ### rollup-plugin-sourcemaps
 
@@ -47,13 +39,6 @@ from every `package.json`.
 - **Successor**: none official. The maintainer issue names the fork `rollup-plugin-sourcemaps2`, which was not assessed.
 - **Used in**: `@nzyme/pulumi`, `@nzyme/rollup-utils`
 - **Decision**: **migrate** — tracked by a consumer's issue, which owns the work because the capability that matters is a consumer's Lambda bundle resolving a stack trace to its original TypeScript. The package is not merely unmaintained: it does not always chain maps correctly, which is why `packages/pulumi`'s bundler already excludes `@sentry`. Replace it with something reliable rather than dropping the chaining.
-
-### vite-plugin-dts
-
-- **Signal**: the npm README opens "(Do not recommend anymore, please use `unplugin-dts` instead)". Development moved to `qmhc/unplugin-dts`, pushed 2026-10-03.
-- **Successor**: `unplugin-dts`
-- **Used in**: `@nzyme/rollup-utils`
-- **Decision**: pending
 
 ### source-map-support
 
@@ -67,7 +52,7 @@ from every `package.json`.
 - **Signal**: last commit 2020-10, last publish 2022-06; contributor PRs from 2023–2025 are uncommented. Its postal-code data is hand-maintained, so it goes stale rather than merely standing still.
 - **Successor**: none identified
 - **Used in**: `@nzyme/validation`
-- **Decision**: pending — warning signs only.
+- **Decision**: **keep** (2026-12-14) — the one consumer validates US ZIP codes, whose format does not go stale, and the module loads lazily. Revisit if validation for other countries starts to matter.
 
 ### Not findings, recorded so a later review does not re-raise them
 

@@ -14,9 +14,6 @@
         "types": ["vue", "vue/jsx", "vite/client", "@types/node"],
         "plugins": [
             {
-                "name": "typescript-vue-plugin"
-            },
-            {
                 "name": "typescript-plugin-css-modules"
             }
         ]

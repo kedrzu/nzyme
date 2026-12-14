@@ -77,10 +77,11 @@ export async function postProjectUpdate(params: PostProjectUpdateParams): Promis
     }
 
     const status = params.status == null ? undefined : await findStatus(backend, params.status);
-    const update = await backend.createProjectUpdate({ projectId: project.id, body, health: params.health });
+    // The status first: setting it again on a retry changes nothing, while posting the update twice notifies twice.
     if (status != null) {
         await backend.setProjectStatus({ projectId: project.id, statusId: status.id });
     }
+    const update = await backend.createProjectUpdate({ projectId: project.id, body, health: params.health });
     return { project, update, status };
 }
 

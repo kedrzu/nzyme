@@ -23,7 +23,8 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   workspace with a local Markdown folder, run from Claude Code hooks), `stealth-browser` (a stealth Chrome over CDP
   for AI agents: launch, proxy, CLI), `google-auth` (Google OAuth sign-in with refresh tokens in a `secrets` store),
   `gmail-cli` (Gmail for agents: search, read, drafts, labels, opt-in label-only filters; never sends or permanently deletes), `gdrive-cli` (Google Drive
-  for agents behind per-project permissions), `fireflies-cli` (Fireflies meetings for agents: list, write one to a
+  for agents behind per-project permissions), `gcal-cli` (Google Calendar for agents: the account's events and when
+  shared calendars are busy; never creates, changes or deletes anything), `fireflies-cli` (Fireflies meetings for agents: list, write one to a
   Markdown file, delete), `ticketmaster-cli` (the Ticketmaster Discovery API: a typed client and
   commands to find events, attractions and venues), `todoist-cli` (Todoist for agents: list, add, edit, reschedule, move,
   close and comment on tasks; never deletes), `lastfm-cli` (a typed read-only Last.fm client and music-discovery

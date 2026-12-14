@@ -6,7 +6,7 @@ import type { OAuth2Client } from 'google-auth-library';
  */
 export interface GoogleService {
     /** Upper-case name the messages call the service by. */
-    name: 'DRIVE' | 'GMAIL';
+    name: 'CALENDAR' | 'DRIVE' | 'GMAIL';
     /** The scopes sign-in requests; every one must be granted. */
     scopes: readonly string[];
     /**

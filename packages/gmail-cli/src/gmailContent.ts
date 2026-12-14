@@ -10,6 +10,7 @@ import TurndownService from 'turndown';
 import { assert } from '@nzyme/utils/assert.js';
 
 import type { MessageAttachment } from './attachments.js';
+import { collapseBlankLines } from './utils/collapseBlankLines.js';
 import { decodeBase64Url } from './utils/decodeBase64Url.js';
 import { getHeader } from './utils/getHeader.js';
 
@@ -131,7 +132,7 @@ export function processEmailContent(params: ProcessEmailContentParams): Processe
     // HTML goes to Markdown first, then through the same forward and reply handling as text.
     const content = html ? convertHtmlToMarkdown(html) : text;
     // Each quote stripped from between two answers leaves its own blank lines.
-    const body = content ? processTextContent(content, subject).replace(/\n{3,}/g, '\n\n') : '';
+    const body = content ? collapseBlankLines(processTextContent(content, subject)) : '';
     return { body, attachments };
 }
 
@@ -142,10 +143,7 @@ export function processEmailContent(params: ProcessEmailContentParams): Processe
 export function draftBodyToMarkdown(payload: gmail_v1.Schema$MessagePart): string {
     const { html, text } = extractRawBody(payload);
     if (html) {
-        return createDraftTurndownService()
-            .turndown(html)
-            .replace(/\n{3,}/g, '\n\n')
-            .trim();
+        return collapseBlankLines(createDraftTurndownService().turndown(html)).trim();
     }
     return (text || '').trim();
 }
@@ -173,7 +171,8 @@ function createTurndownService(): TurndownService {
     // only the quoted parts go: the answers stay. A forward has no blockquote and stays whole.
     service.addRule('gmail-quote', {
         filter: node =>
-            isGmailReplyQuote(node.parentElement) && (node.nodeName === 'BLOCKQUOTE' || hasClass(node, 'gmail_attr')),
+            isGmailReplyQuote(node.parentElement) &&
+            (node.nodeName === 'BLOCKQUOTE' || node.classList.contains('gmail_attr')),
         replacement: () => '',
     });
 
@@ -181,7 +180,7 @@ function createTurndownService(): TurndownService {
     // one field a line, for the forward parser: Markdown would escape the dashes and turn the addresses
     // into links it cannot read.
     service.addRule('gmail-forward-header', {
-        filter: node => hasClass(node, 'gmail_attr') && !isGmailReplyQuote(node.parentElement),
+        filter: node => node.classList.contains('gmail_attr') && !isGmailReplyQuote(node.parentElement),
         replacement: (_content, node) =>
             `\n\n${plainText(node)
                 .replace(/[ \t\u00a0]+$/gm, '')
@@ -240,38 +239,13 @@ function createDraftTurndownService(): TurndownService {
     return service;
 }
 
-/** Whether the node is the `div.gmail_quote` of a reply: it holds the quoted message in blockquotes. */
-function isGmailReplyQuote(node: HTMLElement | null): boolean {
-    return (
-        node?.nodeName === 'DIV' &&
-        hasClass(node, 'gmail_quote') &&
-        Array.from(node.children).some(child => child.nodeName === 'BLOCKQUOTE')
-    );
-}
-
-/** The text of a node, with its `<br>`s as line breaks. */
-function plainText(node: Node): string {
-    if (node.nodeName === 'BR') {
-        return '\n';
-    }
-
-    return node.childNodes.length > 0 ? Array.from(node.childNodes, plainText).join('') : (node.textContent ?? '');
-}
-
-function hasClass(node: HTMLElement, name: string): boolean {
-    return (node.getAttribute('class') ?? '').split(/\s+/).includes(name);
-}
-
 function convertHtmlToMarkdown(html: string): string {
     if (!html || html.trim() === '') {
         return '';
     }
 
     try {
-        return createTurndownService()
-            .turndown(html)
-            .replace(/\n{3,}/g, '\n\n') // Max 2 consecutive newlines
-            .replace(/^\s+|\s+$/g, ''); // Trim
+        return collapseBlankLines(createTurndownService().turndown(html)).replace(/^\s+|\s+$/g, ''); // Trim
     } catch (error) {
         // Fallback: strip HTML tags
         console.error('HTML to markdown conversion failed:', error);
@@ -343,4 +317,22 @@ function processTextContent(text: string, subject: string): string {
         console.error('Text processing failed:', error);
         return text; // Return original on error
     }
+}
+
+/** Whether the node is the `div.gmail_quote` of a reply: it holds the quoted message in blockquotes. */
+function isGmailReplyQuote(node: HTMLElement | null): boolean {
+    return (
+        node?.nodeName === 'DIV' &&
+        node.classList.contains('gmail_quote') &&
+        Array.from(node.children).some(child => child.nodeName === 'BLOCKQUOTE')
+    );
+}
+
+/** The text of a node, with its `<br>`s as line breaks. */
+function plainText(node: Node): string {
+    if (node.nodeName === 'BR') {
+        return '\n';
+    }
+
+    return node.childNodes.length > 0 ? Array.from(node.childNodes, plainText).join('') : (node.textContent ?? '');
 }

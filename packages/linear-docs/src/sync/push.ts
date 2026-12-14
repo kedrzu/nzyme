@@ -2,11 +2,17 @@ import { basename, dirname, join } from 'node:path';
 
 import { assert } from '@nzyme/utils/assert.js';
 
-import { LinearApiError } from '../backend/errors.js';
-import type { LinearDocsBackend, LinearDocument, LinearDocumentPlacement } from '../backend/LinearDocsBackend.js';
+import { LinearApiError, LinearNetworkError, LinearRateLimitError } from '../backend/errors.js';
+import type {
+    LinearDocsBackend,
+    LinearDocument,
+    LinearDocumentPlacement,
+    LinearProject,
+} from '../backend/LinearDocsBackend.js';
 import { parseDocFile, serializeDocFile } from '../doc/codec.js';
 import type { DocFile } from '../doc/codec.js';
 import { holdsRecordText, recordFile } from '../doc/recordFile.js';
+import type { MirroredRecord } from '../doc/recordFile.js';
 import { OTHER_FOLDER, computeLayout } from '../layout/computeLayout.js';
 import { contentHash } from '../state/contentHash.js';
 import type { FileState, StateStore, SyncState } from '../state/StateStore.js';
@@ -52,12 +58,17 @@ export interface PushSkip {
     reason: string;
 }
 
+/** A record as Linear has it now: a document, or a project whose overview a file mirrors. */
+type Remote = { kind: 'document'; document: LinearDocument } | { kind: 'overview'; project: LinearProject };
+
 /**
- * Sends local edits to Linear; the caller holds the sync lock. Only text is sent: an edited document is updated, a new
- * file in a folder naming a container (or a page's folder) is created there, and nothing is ever deleted, moved or
- * shared. A document changed in Linear since the file last agreed with it is merged first (`git merge-file` against
- * the stored base); an overlap leaves conflict markers and sends nothing. After every write the file and the base
- * become what Linear stored, so the next pull sees no change; the file only while it still holds what was sent.
+ * Sends local edits to Linear; the caller holds the sync lock. Only text is sent: an edited document or project
+ * overview is updated, a new file in a folder naming a container (or a page's folder) is created there, and nothing
+ * is ever deleted, moved or shared. A record changed in Linear since the file last agreed with it is merged first
+ * (`git merge-file` against the stored base); an overlap leaves conflict markers and sends nothing. After every write
+ * the file and the base become what Linear stored, so the next pull sees no change; the file only while it still
+ * holds what was sent. A document's `updatedAt` is moved after its text is sent, so other people's incremental pulls
+ * find the change.
  */
 export async function push(options: PushOptions): Promise<PushReport> {
     const { backend, store, documentsDir } = options;
@@ -165,13 +176,6 @@ export async function push(options: PushOptions): Promise<PushReport> {
         if (file.hash === known.localHash) {
             return;
         }
-        if (known.kind === 'overview') {
-            report.skipped.push({
-                path: file.path,
-                reason: 'A project overview is not sent to Linear yet; the edit stays local.',
-            });
-            return;
-        }
         await updateFromFile(file, known);
     }
 
@@ -184,24 +188,29 @@ export async function push(options: PushOptions): Promise<PushReport> {
         if (doc.text.trim() === '') {
             report.skipped.push({
                 path: file.path,
-                reason: `${EMPTY_TEXT} To delete the document, archive it in Linear.`,
+                reason:
+                    known.kind === 'overview'
+                        ? `${EMPTY_TEXT} To clear a project’s overview, do it in Linear.`
+                        : `${EMPTY_TEXT} To delete the document, archive it in Linear.`,
             });
             return;
         }
-        const [remote] = await backend.getDocuments([known.id]);
+        const remote = await fetchRemote(known);
         if (remote == null) {
             report.skipped.push({
                 path: file.path,
                 reason:
-                    'The document is archived in Linear or no longer visible to the user, so the edit is not sent. ' +
-                    'The file stays until you delete it; save what matters from it first.',
+                    `The ${known.kind === 'overview' ? 'project' : 'document'} is archived in Linear or no longer ` +
+                    'visible to the user, so the edit is not sent. The file stays until you delete it; save what ' +
+                    'matters from it first.',
             });
             return;
         }
+        const record = textOf(remote);
         const base = await store.readBase(known.id);
-        const theirs = recordFile(remote, doc.extra);
-        if (base != null && holdsRecordText(base, remote)) {
-            await send(file, known.id, doc);
+        const theirs = recordFile(record, doc.extra);
+        if (base != null && holdsRecordText(base, record)) {
+            await send(file, remote, doc);
             return;
         }
 
@@ -209,7 +218,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
             ours: file.content,
             base: base ?? '',
             theirs,
-            theirsAuthor: remote.updatedBy,
+            theirsAuthor: remote.kind === 'document' ? remote.document.updatedBy : 'someone',
         });
         if (merged.conflict) {
             if (!(await writeIfUnchanged(file.path, file.hash, merged.content))) {
@@ -217,24 +226,83 @@ export async function push(options: PushOptions): Promise<PushReport> {
             }
             await store.writeBase(known.id, theirs);
             state.files[known.id] = { ...known, localHash: contentHash(theirs) };
-            state.documents[remote.id] = metaOf(remote);
+            remember(remote);
             report.conflicts.push(file.path);
             report.rewritten.push(file.path);
             return;
         }
         const mergedDoc = parseDocFile(merged.content, basename(file.path)).doc;
-        if (sameText(mergedDoc, parseDocFile(theirs, basename(file.path)).doc)) {
+        const theirsDoc = parseDocFile(theirs, basename(file.path)).doc;
+        // An overview sends only its text: a project's name is never changed through the file.
+        if (mergedDoc.text === theirsDoc.text && (remote.kind === 'overview' || mergedDoc.title === theirsDoc.title)) {
             await settle(file.path, file.hash, remote, doc.extra);
+            noteRenamedOverview(file.path, mergedDoc, record);
             return;
         }
-        await send(file, known.id, mergedDoc);
+        await send(file, remote, mergedDoc);
     }
 
-    /** Replaces the document's title and text with `doc`'s; `file` still holds what it held when read. */
-    async function send(file: LocalFile, id: string, doc: DocFile) {
-        const remote = await backend.updateDocument({ id, title: doc.title, content: doc.text });
-        await settle(file.path, file.hash, remote, doc.extra);
+    /** What Linear has now for a tracked file; `null` when archived or no longer visible. */
+    async function fetchRemote(known: FileState): Promise<Remote | null> {
+        if (known.kind === 'overview') {
+            const [project] = await backend.getProjects([known.id]);
+            return project == null ? null : { kind: 'overview', project };
+        }
+        const [document] = await backend.getDocuments([known.id]);
+        return document == null ? null : { kind: 'document', document };
+    }
+
+    /** Replaces the record's text (a document's title too) with `doc`'s; `file` still holds what it held when read. */
+    async function send(file: LocalFile, remote: Remote, doc: DocFile) {
+        let sent: Remote;
+        if (remote.kind === 'overview') {
+            sent = {
+                kind: 'overview',
+                project: await backend.updateProject({ id: remote.project.id, content: doc.text }),
+            };
+        } else {
+            const document = await backend.updateDocument({
+                id: remote.document.id,
+                title: doc.title,
+                content: doc.text,
+            });
+            sent = { kind: 'document', document: { ...document, updatedAt: await touch(document) } };
+        }
+        await settle(file.path, file.hash, sent, doc.extra);
+        noteRenamedOverview(file.path, doc, textOf(sent));
         report.updated.push(file.path);
+    }
+
+    /**
+     * Moves the document's `updatedAt`, which a text sent through the API leaves alone, and returns the new one. A
+     * failure only delays other people's pulls of this text until their next session starts: the text is in Linear, so
+     * the push still counts and the agent is told nothing.
+     */
+    async function touch(document: LinearDocument): Promise<string> {
+        try {
+            return await backend.touchDocument({ id: document.id, color: document.color });
+        } catch (error) {
+            if (
+                error instanceof LinearApiError ||
+                error instanceof LinearNetworkError ||
+                error instanceof LinearRateLimitError
+            ) {
+                return document.updatedAt;
+            }
+            throw error;
+        }
+    }
+
+    /** Tells the agent a heading changed in an overview is not the project's new name. */
+    function noteRenamedOverview(path: string, doc: DocFile, record: MirroredRecord) {
+        if (state.files[record.id]?.kind === 'overview' && doc.title !== record.title) {
+            report.skipped.push({
+                path,
+                reason:
+                    'A project is never renamed through its overview, so the heading is the project’s name again; ' +
+                    'its text is sent as usual. Rename the project in Linear itself.',
+            });
+        }
     }
 
     /** Creates the document for a new file; `pendingId` is the id an earlier, unfinished create used. */
@@ -291,7 +359,8 @@ export async function push(options: PushOptions): Promise<PushReport> {
             return;
         }
         state.files[id] = { kind: 'document', id, path: file.path, localHash: '' };
-        await settle(file.path, sent.hash, remote, doc.extra);
+        // A new document's `updatedAt` is its creation time, so incremental pulls find it without a touch.
+        await settle(file.path, sent.hash, { kind: 'document', document: remote }, doc.extra);
         state.pendingCreates = state.pendingCreates.filter(pending => pending !== id);
         // The next new file's folder may be a page folder of this document.
         folders = null;
@@ -320,11 +389,12 @@ export async function push(options: PushOptions): Promise<PushReport> {
      * Makes what Linear stored the base and the file's content (with the file's local frontmatter keys), the file
      * only while it still hashes to `startHash`; an edit made meanwhile reads as a change and goes out next time.
      */
-    async function settle(path: string, startHash: string, remote: LinearDocument, extra: Record<string, unknown>) {
-        const known = state.files[remote.id];
-        assert(known != null, `Document ${remote.id} is not tracked`);
-        const content = recordFile(remote, extra);
-        await store.writeBase(remote.id, content);
+    async function settle(path: string, startHash: string, remote: Remote, extra: Record<string, unknown>) {
+        const record = textOf(remote);
+        const known = state.files[record.id];
+        assert(known != null, `Record ${record.id} is not tracked`);
+        const content = recordFile(record, extra);
+        await store.writeBase(record.id, content);
         const current = await readFileIfExists(join(documentsDir, path));
         if (current != null && contentHash(current) === startHash) {
             if (current.toString('utf8') !== content) {
@@ -334,8 +404,18 @@ export async function push(options: PushOptions): Promise<PushReport> {
         } else {
             report.skipped.push({ path, reason: 'The file changed while the push ran; sent next time.' });
         }
-        state.files[remote.id] = { ...known, path, localHash: contentHash(content) };
-        state.documents[remote.id] = metaOf(remote);
+        state.files[record.id] = { ...known, path, localHash: contentHash(content) };
+        remember(remote);
+    }
+
+    /** Keeps the record's listing as Linear now has it, so the next incremental pull does not fetch it again. */
+    function remember(remote: Remote) {
+        if (remote.kind === 'overview') {
+            const { id, name, createdAt, updatedAt, url } = remote.project;
+            state.projects[id] = { id, name, createdAt, updatedAt, url };
+        } else {
+            state.documents[remote.document.id] = metaOf(remote.document);
+        }
     }
 
     async function writeIfUnchanged(path: string, startHash: string, content: string) {
@@ -369,11 +449,13 @@ function unknownFolder(folder: string): string {
     );
 }
 
-function sameText(a: DocFile, b: DocFile): boolean {
-    return a.title === b.title && a.text === b.text;
+function metaOf(remote: LinearDocument) {
+    const { content: _content, updatedBy: _updatedBy, color: _color, ...meta } = remote;
+    return meta;
 }
 
-function metaOf(remote: LinearDocument) {
-    const { content: _content, updatedBy: _updatedBy, ...meta } = remote;
-    return meta;
+function textOf(remote: Remote): MirroredRecord {
+    return remote.kind === 'overview'
+        ? { id: remote.project.id, title: remote.project.name, content: remote.project.content }
+        : remote.document;
 }

@@ -5,13 +5,19 @@ import type {
     LinearDocument,
     LinearProject,
     LinearProjectComment,
+    LinearProjectStatus,
+    LinearProjectStatusType,
     LinearProjectUpdate,
     LinearViewer,
+    ListLinearChangesParams,
+    ListLinearProjectEntriesParams,
 } from './LinearDocsBackend.js';
 
 export interface FakeLinearOptions {
     /** What Linear does to Markdown it stores; the identity by default. */
     normalizeContent?: (content: string) => string;
+    /** The kinds of project status the workspace has; every kind by default. */
+    projectStatusTypes?: LinearProjectStatusType[];
 }
 
 export interface FakeUser {
@@ -37,17 +43,30 @@ export interface EditFakeDocumentParams {
     by: FakeUser;
 }
 
-interface FakeDocument extends LinearDocument {
+export interface AddFakeProjectParams {
+    content?: string;
+    lead?: FakeUser;
+    labels?: string[];
+}
+
+/** A document as the fake keeps it: with the people it is shared with. */
+export interface FakeDocument extends LinearDocument {
     sharedWith: string[];
+}
+
+/** A project as the fake keeps it: with the status a project update set. */
+export interface FakeProject extends LinearProject {
+    statusId: string | null;
 }
 
 const ORGANIZATION_ID = 'org-fake';
 
 /**
  * An in-memory Linear behind the `LinearDocsBackend` interface, for the sync's tests: users, documents in every
- * container kind with per-person visibility of private ones, projects with their updates and comments, archive,
- * a clock that moves one second per change, Markdown normalisation and injected failures. As in Linear, a document's
- * `updatedAt` moves with its title or place, never with its text alone.
+ * container kind with per-person visibility of private ones, projects with their leads, labels, statuses, updates and
+ * comments, archive, a clock that moves one second per change, Markdown normalisation and injected failures. As in
+ * Linear, a document's `updatedAt` moves with its title, place or colour, never with its text alone; a project's
+ * moves with its overview.
  * @__NO_SIDE_EFFECTS__
  */
 export function fakeLinear(options: FakeLinearOptions = {}) {
@@ -57,7 +76,10 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
     const users: FakeUser[] = [];
     const documents = new Map<string, FakeDocument>();
     const archived = new Set<string>();
-    const projects = new Map<string, LinearProject>();
+    const projects = new Map<string, FakeProject>();
+    const statuses: LinearProjectStatus[] = (
+        options.projectStatusTypes ?? ['backlog', 'planned', 'started', 'paused', 'completed', 'canceled']
+    ).map(type => ({ id: `status-${type}`, type, name: type }));
     const updates: LinearProjectUpdate[] = [];
     const comments: LinearProjectComment[] = [];
     const failures = new Map<keyof LinearDocsBackend, Error>();
@@ -74,6 +96,7 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
         document: (id: string) => documents.get(id),
         addProject,
         editProject,
+        project: (id: string) => projects.get(id),
         addProjectUpdate,
         addProjectComment,
         failNext,
@@ -99,6 +122,7 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
             url: `https://linear.app/fake/document/${id}`,
             content: normalize(params.content ?? ''),
             updatedBy: params.by.name,
+            color: null,
             sharedWith: [],
         };
         documents.set(id, document);
@@ -130,16 +154,19 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
         documents.get(id)?.sharedWith.push(user.id);
     }
 
-    function addProject(name: string, content = ''): LinearProject {
+    function addProject(name: string, params: AddFakeProjectParams = {}): FakeProject {
         const id = crypto.randomUUID();
         const time = tick();
-        const project = {
+        const project: FakeProject = {
             id,
             name,
             createdAt: time,
             updatedAt: time,
-            url: `https://linear.app/fake/project/${id}`,
-            content,
+            url: `https://linear.app/fake/project/${slugOf(name)}-${id.replaceAll('-', '').slice(0, 12)}`,
+            content: params.content ?? '',
+            leadId: params.lead?.id ?? null,
+            labels: params.labels ?? [],
+            statusId: null,
         };
         projects.set(id, project);
         return structuredClone(project);
@@ -153,14 +180,14 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
         projects.set(id, { ...project, ...change, updatedAt: tick() });
     }
 
-    function addProjectUpdate(projectId: string, body: string, by: FakeUser): LinearProjectUpdate {
+    function addProjectUpdate(projectId: string, body: string, by: FakeUser, health = 'onTrack'): LinearProjectUpdate {
         const time = tick();
         const id = nextId('update');
         const update = {
             id,
             projectId,
             body,
-            health: 'onTrack',
+            health,
             author: by.name,
             createdAt: time,
             updatedAt: time,
@@ -200,11 +227,19 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
                 const viewer: LinearViewer = { ...user, organizationId: ORGANIZATION_ID };
                 return viewer;
             },
-            async listDocuments() {
+            async listDocuments(params) {
                 await call('listDocuments');
-                return visible().map(
-                    ({ content: _content, updatedBy: _updatedBy, sharedWith: _sharedWith, ...meta }) => meta,
-                );
+                return visible()
+                    .filter(document => changedSince(document, params))
+                    .map(
+                        ({
+                            content: _content,
+                            updatedBy: _updatedBy,
+                            color: _color,
+                            sharedWith: _sharedWith,
+                            ...meta
+                        }) => meta,
+                    );
             },
             async getDocuments(ids) {
                 await call('getDocuments');
@@ -238,6 +273,7 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
                     url: `https://linear.app/fake/document/${params.id}`,
                     content: normalize(params.content),
                     updatedBy: user.name,
+                    color: null,
                     sharedWith: [],
                 };
                 documents.set(params.id, document);
@@ -265,23 +301,71 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
                 const { sharedWith: _sharedWith, ...result } = updated;
                 return structuredClone(result);
             },
-            async listProjects() {
+            async touchDocument(params) {
+                await call('touchDocument');
+                const document = documents.get(params.id);
+                if (document == null || !isVisible(params.id)) {
+                    throw new LinearApiError(400, ['Entity not found']);
+                }
+                const touched = { ...document, color: params.color, updatedAt: tick() };
+                documents.set(params.id, touched);
+                return touched.updatedAt;
+            },
+            async listProjects(params) {
                 await call('listProjects');
-                return [...projects.values()].map(({ content: _content, ...meta }) => meta);
+                return [...projects.values()]
+                    .filter(project => changedSince(project, params))
+                    .map(({ id, name, createdAt, updatedAt, url }) => ({ id, name, createdAt, updatedAt, url }));
             },
             async getProjects(ids) {
                 await call('getProjects');
-                return [...projects.values()]
-                    .filter(project => ids.includes(project.id))
-                    .map(project => ({ ...project }));
+                return [...projects.values()].filter(project => ids.includes(project.id)).map(projectOf);
             },
-            async listProjectUpdates() {
+            async updateProject(params) {
+                await call('updateProject');
+                const project = projects.get(params.id);
+                if (project == null) {
+                    throw new LinearApiError(400, ['Entity not found']);
+                }
+                // Linear ignores an empty overview, and moves `updatedAt` with any other.
+                const updated =
+                    params.content === ''
+                        ? project
+                        : { ...project, content: normalize(params.content), updatedAt: tick() };
+                projects.set(params.id, updated);
+                return projectOf(updated);
+            },
+            async listProjectUpdates(params) {
                 await call('listProjectUpdates');
-                return [...updates];
+                return updates.filter(update => isEntryListed(update, params)).map(update => ({ ...update }));
             },
-            async listProjectComments() {
+            async listProjectComments(params) {
                 await call('listProjectComments');
-                return [...comments];
+                return comments.filter(comment => isEntryListed(comment, params)).map(comment => ({ ...comment }));
+            },
+            async listProjectStatuses() {
+                await call('listProjectStatuses');
+                return statuses.map(status => ({ ...status }));
+            },
+            async createProjectUpdate(params) {
+                await call('createProjectUpdate');
+                requireProject(params.projectId);
+                const update = addProjectUpdate(params.projectId, params.body, user, params.health);
+                return { id: update.id, url: update.url };
+            },
+            async setProjectStatus(params) {
+                await call('setProjectStatus');
+                const project = requireProject(params.projectId);
+                if (!statuses.some(status => status.id === params.statusId)) {
+                    throw new LinearApiError(400, ['Entity not found: status']);
+                }
+                projects.set(project.id, { ...project, statusId: params.statusId, updatedAt: tick() });
+            },
+            async createProjectComment(params) {
+                await call('createProjectComment');
+                requireProject(params.projectId);
+                const comment = addProjectComment(params.projectId, params.body, user);
+                return { id: comment.id, url: comment.url };
             },
         };
 
@@ -301,6 +385,14 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
                 container.kind !== 'personal' || container.userId === user.id || document.sharedWith.includes(user.id)
             );
         }
+    }
+
+    function requireProject(id: string): FakeProject {
+        const project = projects.get(id);
+        if (project == null) {
+            throw new LinearApiError(400, ['Entity not found: project']);
+        }
+        return project;
     }
 
     function call(method: keyof LinearDocsBackend): Promise<void> {
@@ -345,6 +437,25 @@ export function fakeLinear(options: FakeLinearOptions = {}) {
         sequence += 1;
         return `${prefix}-${sequence}`;
     }
+}
+
+function projectOf({ statusId: _statusId, ...project }: FakeProject): LinearProject {
+    return structuredClone(project);
+}
+
+function changedSince(record: { updatedAt: string }, params: ListLinearChangesParams = {}): boolean {
+    return params.updatedAfter == null || record.updatedAt > params.updatedAfter;
+}
+
+function isEntryListed(
+    entry: LinearProjectUpdate | LinearProjectComment,
+    params: ListLinearProjectEntriesParams = {},
+): boolean {
+    return changedSince(entry, params) && (params.projectIds == null || params.projectIds.includes(entry.projectId));
+}
+
+function slugOf(name: string): string {
+    return name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 }
 
 /** The fake Linear `fakeLinear` returns. */

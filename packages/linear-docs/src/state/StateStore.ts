@@ -28,9 +28,16 @@ export interface FileState {
 
 export interface SyncState {
     version: 1;
-    /** Linear's documents as last listed, by id; the layout is computed from them. */
+    /**
+     * Linear's documents as last listed, by id; the layout is computed from them, and an incremental pull fetches the
+     * body of a document whose `updatedAt` differs from the one here.
+     */
     documents: Record<string, LinearDocumentMeta>;
     projects: Record<string, LinearProjectMeta>;
+    /** The `updatedAt` of every project update and comment, by id, so an incremental pull re-renders only changed projects. */
+    entries: Record<string, string>;
+    /** The latest `updatedAt` the last pull saw, in Linear's clock; an incremental pull asks for what changed after it. */
+    cursor?: string;
     /** By `fileKey`. */
     files: Record<string, FileState>;
     /**
@@ -39,7 +46,7 @@ export interface SyncState {
      */
     pendingCreates: string[];
     viewer?: LinearViewer;
-    /** ISO time the hook last pulled (or tried to); the prompt hook pulls at most once every 5 minutes. */
+    /** ISO time the hook last pulled (or tried to); the prompt hook pulls at most once a minute. */
     lastPullAt?: string;
     /** Per message kind, the `session_id`s already told. */
     toldSessions: Record<string, string[]>;
@@ -106,7 +113,8 @@ export class StateStore {
         if (parsed?.version !== 1) {
             throw new StateCorruptError(this.statePath, 'unexpected version');
         }
-        return parsed;
+        // A state saved before a field existed gets the field's empty value.
+        return { ...emptyState(), ...parsed };
     }
 
     /** Takes the sync lock unless another live process holds it; `null` while it does. */
@@ -167,6 +175,7 @@ function emptyState(): SyncState {
         version: 1,
         documents: {},
         projects: {},
+        entries: {},
         files: {},
         pendingCreates: [],
         toldSessions: {},

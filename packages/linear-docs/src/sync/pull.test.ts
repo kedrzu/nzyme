@@ -3,18 +3,19 @@ import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { LinearNetworkError } from '../backend/errors.js';
 import { fakeLinear } from '../backend/fakeLinear.js';
-import type { LinearContainer } from '../backend/LinearDocsBackend.js';
+import type { LinearContainer, LinearDocsBackend } from '../backend/LinearDocsBackend.js';
 import { StateStore } from '../state/StateStore.js';
 import { pathExists } from '../utils/pathExists.js';
 import { pull } from './pull.js';
-import type { PullReport } from './pull.js';
+import type { PullMode, PullReport } from './pull.js';
 import { push } from './push.js';
 
 test('a pull puts every document where its container and parent say, and lists each file in INDEX.md', async () => {
     const world = await setup();
     const { linear, ana, bob } = world;
-    const website = linear.addProject('Website relaunch', 'Why we relaunch.');
+    const website = linear.addProject('Website relaunch', { content: 'Why we relaunch.' });
     const notes = linear.addDocument({ title: 'My notes', content: 'Mine.', container: world.mine, by: ana });
     linear.addDocument({ title: 'Plan', content: 'Steps.', parentId: notes.id, by: ana });
     const bobs = linear.addDocument({ title: 'Bob draft', content: 'Draft.', container: personal(bob), by: bob });
@@ -58,6 +59,7 @@ test('a pull puts every document where its container and parent say, and lists e
 
     const report = await world.pull();
 
+    expect(report.mirrorCreated).toBe(true);
     expect(report.written.toSorted()).toEqual(
         [
             'private/my-notes.md',
@@ -173,6 +175,9 @@ test('a record gone from Linear removes its file only after a complete listing, 
     linear.failNext('listProjects', new Error('listing broke'));
     await expect(world.pull()).rejects.toThrow('listing broke');
     expect(await world.exists('workspace/old.md')).toBe(true);
+    // An incremental listing holds only what changed, so it never tells a record is gone.
+    expect((await world.pull('incremental')).removed).toEqual([]);
+    expect(await world.exists('workspace/old.md')).toBe(true);
 
     const report = await world.pull();
     expect(report.removed).toEqual(['workspace/old.md']);
@@ -266,6 +271,83 @@ test('a push followed by a pull leaves the file as it is, with Linear normalisin
     expect(await world.read('workspace/handbook.md')).toBe(settled);
 });
 
+test('an incremental pull fetches only the records whose updatedAt moved, and the project files of new entries', async () => {
+    const world = await setup();
+    const { linear, bob } = world;
+    const website = linear.addProject('Website', { content: 'Why.' });
+    const shop = linear.addProject('Shop');
+    const plan = linear.addDocument({ title: 'Plan', content: 'P.', container: { kind: 'workspace' }, by: bob });
+    const memo = linear.addDocument({ title: 'Memo', content: 'M.', container: { kind: 'workspace' }, by: bob });
+    await world.pull();
+    world.fetched.length = 0;
+
+    linear.editDocument(plan.id, { title: 'Plan B', content: 'P, by Bob.', by: bob });
+    linear.editDocument(memo.id, { content: 'M, edited through the API.', by: bob });
+    linear.addProjectComment(website.id, 'Found the contract.', bob);
+    const report = await world.pull('incremental');
+
+    expect(report.full).toBe(false);
+    expect(report.mirrorCreated).toBe(false);
+    expect(world.fetched).toEqual([plan.id]);
+    expect(report.moved).toEqual([{ from: 'workspace/plan.md', to: 'workspace/plan-b.md' }]);
+    expect(report.written).toEqual(['workspace/plan-b.md', 'projects/website/comments.md']);
+    expect(await world.read('workspace/plan-b.md')).toContain('P, by Bob.');
+    expect(await world.read('projects/website/comments.md')).toContain('Found the contract.');
+    expect(await world.read('projects/shop/comments.md')).toContain('No comments yet.');
+    // A text changed with no updatedAt moved waits for the full pull at the next session start.
+    expect(await world.read('workspace/memo.md')).toContain('M.');
+    expect(await world.read('workspace/memo.md')).not.toContain('through the API');
+
+    world.fetched.length = 0;
+    expect((await world.pull('incremental')).written).toEqual([]);
+    expect(world.fetched).toEqual([]);
+
+    const full = await world.pull('full');
+    expect(full.written).toEqual(['workspace/memo.md']);
+    expect(world.fetched).toContain(shop.id);
+});
+
+test('a document text sent by one person reaches another person’s incremental pull, as the push moves updatedAt', async () => {
+    const linear = fakeLinear();
+    const ana = linear.addUser('Ana');
+    const bob = linear.addUser('Bob');
+    const plan = linear.addDocument({ title: 'Plan', content: 'First.', container: { kind: 'workspace' }, by: bob });
+    const anas = await mirrorOf(linear.backendAs(ana));
+    const bobs = await mirrorOf(linear.backendAs(bob));
+    await anas.pull('full');
+    await bobs.pull('full');
+    const listed = linear.document(plan.id)?.updatedAt;
+
+    await anas.write('workspace/plan.md', `---\nlinear: ${plan.id}\n---\n# Plan\n\nFirst, by Ana.`);
+    const pushed = await anas.push();
+    expect(pushed.updated).toEqual(['workspace/plan.md']);
+    const moved = linear.document(plan.id)?.updatedAt;
+    expect(moved).not.toBe(listed);
+    expect(linear.document(plan.id)?.color).toBeNull();
+    // The push remembers the moved updatedAt, so its own incremental pull fetches nothing.
+    expect(pushed.state.documents[plan.id]?.updatedAt).toBe(moved);
+
+    const pulled = await bobs.pull('incremental');
+    expect(pulled.written).toEqual(['workspace/plan.md']);
+    expect(await bobs.read('workspace/plan.md')).toContain('First, by Ana.');
+});
+
+test('a touch that fails leaves the text sent, and tells the agent nothing', async () => {
+    const linear = fakeLinear();
+    const ana = linear.addUser('Ana');
+    const plan = linear.addDocument({ title: 'Plan', content: 'First.', container: { kind: 'workspace' }, by: ana });
+    const mirror = await mirrorOf(linear.backendAs(ana));
+    await mirror.pull('full');
+
+    linear.failNext('touchDocument', new LinearNetworkError(new Error('offline')));
+    await mirror.write('workspace/plan.md', `---\nlinear: ${plan.id}\n---\n# Plan\n\nSecond.`);
+    const report = await mirror.push();
+
+    expect(report.updated).toEqual(['workspace/plan.md']);
+    expect(report.skipped).toEqual([]);
+    expect(linear.document(plan.id)?.content).toBe('Second.');
+});
+
 async function setup(options: { normalizeContent?: (content: string) => string } = {}) {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'linear-docs-pull-')));
     const documents = join(root, 'documents');
@@ -273,19 +355,34 @@ async function setup(options: { normalizeContent?: (content: string) => string }
     const linear = fakeLinear(options);
     const ana = linear.addUser('Ana');
     const bob = linear.addUser('Bob');
-    const backend = linear.backendAs(ana);
+    /** The ids whose bodies the pulls fetched. */
+    const fetched: string[] = [];
+    const real = linear.backendAs(ana);
+    const backend: LinearDocsBackend = {
+        ...real,
+        getDocuments(ids) {
+            fetched.push(...ids);
+            return real.getDocuments(ids);
+        },
+        getProjects(ids) {
+            fetched.push(...ids);
+            return real.getProjects(ids);
+        },
+    };
     return {
         linear,
         ana,
         bob,
         documents,
+        fetched,
         mine: personal(ana),
-        async pull(): Promise<PullReport> {
+        async pull(mode: PullMode = 'full'): Promise<PullReport> {
             return pull({
                 backend,
                 store,
                 state: await store.load(),
                 documentsDir: documents,
+                mode,
             });
         },
         async push() {
@@ -299,6 +396,23 @@ async function setup(options: { normalizeContent?: (content: string) => string }
         exists: (path: string) => pathExists(join(documents, path)),
         /** Deletes the state and the merge bases, as when `state.json` is lost. */
         forgetState: () => rm(join(root, 'state'), { recursive: true, force: true }),
+    };
+}
+
+/** A second person's mirror of the same fake Linear. */
+async function mirrorOf(backend: LinearDocsBackend) {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'linear-docs-mirror-')));
+    const documents = join(root, 'documents');
+    const store = new StateStore(join(root, 'state'));
+    return {
+        pull: async (mode: PullMode) =>
+            pull({ backend, store, state: await store.load(), documentsDir: documents, mode }),
+        push: async () =>
+            push({ backend, store, state: await store.load(), documentsDir: documents, deadline: Infinity }),
+        read: (path: string) => readFile(join(documents, path), 'utf8'),
+        async write(path: string, content: string) {
+            await writeFile(join(documents, path), content);
+        },
     };
 }
 

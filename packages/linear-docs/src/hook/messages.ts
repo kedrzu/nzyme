@@ -46,7 +46,13 @@ export function renderReport(params: RenderReportParams): string {
         const cameIn = unique([...pull.written, ...pull.moved.map(move => move.to)]).filter(
             path => !conflicted.has(path),
         );
-        if (cameIn.length > 0) {
+        if (pull.mirrorCreated) {
+            paragraphs.push(
+                `Linear sync: made the mirror of Linear in ${documents}: ${cameIn.length} ` +
+                    `${cameIn.length === 1 ? 'file' : 'files'}. ` +
+                    `${documents}INDEX.md lists each with its title and place in Linear.`,
+            );
+        } else if (cameIn.length > 0) {
             paragraphs.push(
                 `Linear sync: these files changed from Linear (other people's edits, renames or moves): ${docs(cameIn)}. ` +
                     `Re-read a file before editing it. Tell the user ${PLAIN} only what matters to their work.`,

@@ -1,14 +1,15 @@
 import type { LinearDocsBackend } from '../backend/LinearDocsBackend.js';
 import { pathExists } from '../utils/pathExists.js';
 import { pull } from './pull.js';
-import type { PullReport } from './pull.js';
+import type { PullMode, PullReport } from './pull.js';
 import { push } from './push.js';
 import type { PushReport } from './push.js';
 import type { Workspace } from './resolveWorkspace.js';
 
-/** The steps to run: the pull or not, and the push with the epoch milliseconds after which it starts no new file. */
+/** The steps to run: the pull of a mode or none, and the push with the epoch milliseconds after which it starts no new file. */
 export interface SyncSteps {
-    pull: boolean;
+    /** Leave it out to skip the pull. */
+    pull?: PullMode;
     /** Leave it out to skip the push. */
     pushDeadline?: number;
 }
@@ -48,8 +49,8 @@ export async function syncOnce(options: SyncOnceOptions): Promise<void> {
             return;
         }
     }
-    if (steps.pull) {
-        run.pull = await pull({ backend, store, state: await store.load(), documentsDir });
+    if (steps.pull != null) {
+        run.pull = await pull({ backend, store, state: await store.load(), documentsDir, mode: steps.pull });
     }
     if (steps.pushDeadline != null) {
         run.push = await push({

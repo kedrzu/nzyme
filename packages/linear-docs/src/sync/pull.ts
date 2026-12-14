@@ -29,18 +29,30 @@ import { writeFileIfUnchanged } from '../utils/writeFileIfUnchanged.js';
 import { scanFolder } from './scanFolder.js';
 import type { LocalFile } from './scanFolder.js';
 
+/**
+ * `full` lists every record and fetches every body, and is the only pull that removes the files of records gone from
+ * Linear. `incremental` asks only for records whose `updatedAt` moved since the last pull, and fetches only their bodies;
+ * with no earlier pull it is a full one.
+ */
+export type PullMode = 'full' | 'incremental';
+
 export interface PullOptions {
     backend: LinearDocsBackend;
     store: StateStore;
     /** The state loaded under the sync lock; left untouched, the new one is `PullReport.state` (already saved). */
     state: SyncState;
     documentsDir: string;
+    mode: PullMode;
 }
 
 /** Every path is relative to the documents folder. */
 export interface PullReport {
     /** The state after the pull, as saved. */
     state: SyncState;
+    /** Whether the pull was a full pass. */
+    full: boolean;
+    /** Whether this pull made the mirror: no pull ever finished before it, and it wrote files. */
+    mirrorCreated: boolean;
     /** Files created or rewritten from Linear. */
     written: string[];
     /** Files renamed or moved to follow their record in Linear, or put back where Linear has them. */
@@ -66,18 +78,28 @@ export interface PullNote {
 }
 
 /**
+ * How far before the last pull's cursor an incremental pull asks, so a record Linear wrote while that pull listed is
+ * still found; the `updatedAt` kept in the state stops it from being fetched twice.
+ */
+const OVERLAP_MS = 10 * 60 * 1000;
+
+/**
  * Brings Linear into the documents folder; the caller holds the sync lock. Every file's path is computed from where
  * its record lives in Linear: a file renamed, moved or deleted locally goes back, one whose record moved or was
  * renamed in Linear follows it. A file with unsent edits is never overwritten, moved or removed: the push merges
- * Linear's changes into it. Every pull lists everything and fetches every body, as Linear's `updatedAt` does not
- * move when only a text changes; a record missing from the complete listing has its file removed. `INDEX.md` is
- * regenerated every time.
+ * Linear's changes into it. A full pull fetches every body, as Linear's `updatedAt` does not move when a text is
+ * changed through the API; an incremental one relies on every push moving it. Only a full pull removes the file of a
+ * record missing from its complete listing. `INDEX.md` is regenerated every time.
  */
 export async function pull(options: PullOptions): Promise<PullReport> {
     const { backend, store, documentsDir } = options;
-    const state = structuredClone(options.state);
+    const previous = options.state;
+    const state = structuredClone(previous);
+    const full = options.mode === 'full' || previous.cursor == null || previous.viewer == null;
     const report: PullReport = {
         state,
+        full,
+        mirrorCreated: false,
         written: [],
         moved: [],
         restored: [],
@@ -87,10 +109,32 @@ export async function pull(options: PullOptions): Promise<PullReport> {
     };
 
     try {
-        const viewer = await backend.viewer();
-        const documents = await backend.listDocuments();
-        const projects = await backend.listProjects();
-        const rendered = await renderProjectEntries(projects);
+        const since = full ? {} : { updatedAfter: earlier(previous.cursor, OVERLAP_MS) };
+        const viewer = full || previous.viewer == null ? await backend.viewer() : previous.viewer;
+        const listedDocuments = await backend.listDocuments(since);
+        const listedProjects = await backend.listProjects(since);
+        const listedUpdates = await backend.listProjectUpdates(since);
+        const listedComments = await backend.listProjectComments(since);
+
+        const changedDocuments = new Set(
+            listedDocuments.filter(document => isChanged(previous.documents, document)).map(document => document.id),
+        );
+        const changedProjects = new Set(
+            listedProjects.filter(project => isChanged(previous.projects, project)).map(project => project.id),
+        );
+        const documents = full ? listedDocuments : Object.values({ ...previous.documents, ...byId(listedDocuments) });
+        const projects = full ? listedProjects : Object.values({ ...previous.projects, ...byId(listedProjects) });
+        const entries = full
+            ? {
+                  projectIds: new Set(projects.map(project => project.id)),
+                  updates: listedUpdates,
+                  comments: listedComments,
+              }
+            : await changedProjectEntries([...listedUpdates, ...listedComments], changedProjects);
+        const rendered = renderProjectEntries(
+            projects.filter(project => entries.projectIds.has(project.id)),
+            entries,
+        );
         const layout = computeLayout({ viewer, documents, projects });
         const local = await scanFolder(documentsDir);
         const holders = new Map<string, LocalFile[]>();
@@ -100,10 +144,24 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             }
         }
 
-        const bodies = await fetchBodies(layout.entries.values());
+        const bodies = await fetchBodies(
+            [...layout.entries.values()].filter(
+                entry =>
+                    full ||
+                    (entry.kind === 'document' && changedDocuments.has(entry.id)) ||
+                    (entry.kind === 'overview' && changedProjects.has(entry.id)),
+            ),
+        );
         state.viewer = viewer;
         state.documents = Object.fromEntries(documents.map(document => [document.id, document]));
         state.projects = Object.fromEntries(projects.map(project => [project.id, project]));
+        const listedEntries = [...entries.updates, ...entries.comments].map((entry): [string, string] => [
+            entry.id,
+            entry.updatedAt,
+        ]);
+        state.entries = full
+            ? Object.fromEntries(listedEntries)
+            : { ...previous.entries, ...Object.fromEntries(listedEntries) };
 
         const ordered = [...layout.entries.values()].toSorted(
             (a, b) => pathDepth(a.path) - pathDepth(b.path) || a.path.localeCompare(b.path),
@@ -121,35 +179,50 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             }
         }
 
-        await dropVanished(new Set(layout.entries.keys()), holders);
+        if (full) {
+            await dropVanished(new Set(layout.entries.keys()), holders);
+        }
         await writeIndex(layout.entries.values());
+        state.cursor = latest([
+            ...(full ? [] : [previous.cursor]),
+            ...[...listedDocuments, ...listedProjects, ...listedUpdates, ...listedComments].map(
+                record => record.updatedAt,
+            ),
+        ]);
+        report.mirrorCreated = previous.cursor == null && report.written.length > 0;
     } finally {
-        if (JSON.stringify(state) !== JSON.stringify(options.state)) {
+        if (JSON.stringify(state) !== JSON.stringify(previous)) {
             await store.save(state);
         }
     }
     return report;
 
-    /** Every project's `updates.md` and `comments.md`, by file key; a file holds all of a project's entries. */
-    async function renderProjectEntries(projects: LinearProjectMeta[]) {
-        const updates = await backend.listProjectUpdates();
-        const comments = await backend.listProjectComments();
-        const rendered = new Map<string, string>();
-        for (const project of projects) {
-            rendered.set(
-                fileKey('updates', project.id),
-                renderProjectUpdates(project.name, ofProject(updates, project.id)),
-            );
-            rendered.set(
-                fileKey('comments', project.id),
-                renderProjectComments(project.name, ofProject(comments, project.id)),
-            );
+    /**
+     * Every update and comment of the projects that changed, or whose updates or comments did: a project's file holds
+     * all of them, so a changed one means listing them all.
+     */
+    async function changedProjectEntries(
+        listed: (LinearProjectUpdate | LinearProjectComment)[],
+        changedProjects: Set<string>,
+    ): Promise<ProjectEntries> {
+        const projectIds = [
+            ...new Set([
+                ...changedProjects,
+                ...listed.filter(entry => previous.entries[entry.id] !== entry.updatedAt).map(entry => entry.projectId),
+            ]),
+        ];
+        if (projectIds.length === 0) {
+            return { projectIds: new Set(), updates: [], comments: [] };
         }
-        return rendered;
+        return {
+            projectIds: new Set(projectIds),
+            updates: await backend.listProjectUpdates({ projectIds }),
+            comments: await backend.listProjectComments({ projectIds }),
+        };
     }
 
-    /** The body of every document and project overview the layout places. */
-    async function fetchBodies(layoutEntries: Iterable<LayoutEntry>) {
+    /** The bodies of these documents and project overviews. */
+    async function fetchBodies(layoutEntries: LayoutEntry[]) {
         const documentIds: string[] = [];
         const projectIds: string[] = [];
         for (const entry of layoutEntries) {
@@ -360,6 +433,53 @@ export async function pull(options: PullOptions): Promise<PullReport> {
     }
 }
 
+/** The updates and comments of some projects: every one of each. */
+interface ProjectEntries {
+    projectIds: Set<string>;
+    updates: LinearProjectUpdate[];
+    comments: LinearProjectComment[];
+}
+
+/** The `updates.md` and `comments.md` of these projects, by file key. */
+function renderProjectEntries(projects: LinearProjectMeta[], entries: ProjectEntries) {
+    const rendered = new Map<string, string>();
+    for (const project of projects) {
+        rendered.set(
+            fileKey('updates', project.id),
+            renderProjectUpdates(project.name, ofProject(entries.updates, project.id)),
+        );
+        rendered.set(
+            fileKey('comments', project.id),
+            renderProjectComments(project.name, ofProject(entries.comments, project.id)),
+        );
+    }
+    return rendered;
+}
+
 function ofProject<T extends LinearProjectUpdate | LinearProjectComment>(entries: T[], projectId: string): T[] {
     return entries.filter(entry => entry.projectId === projectId);
+}
+
+function isChanged(known: Record<string, { updatedAt: string }>, record: { id: string; updatedAt: string }): boolean {
+    return known[record.id]?.updatedAt !== record.updatedAt;
+}
+
+function byId<T extends { id: string }>(records: T[]): Record<string, T> {
+    return Object.fromEntries(records.map(record => [record.id, record]));
+}
+
+/** The ISO time `ms` before `iso`. */
+function earlier(iso: string | undefined, ms: number): string | undefined {
+    return iso == null ? undefined : new Date(Date.parse(iso) - ms).toISOString();
+}
+
+/** The latest of these ISO times, all in Linear's format, so they order as strings. */
+function latest(times: (string | undefined)[]): string | undefined {
+    let result: string | undefined;
+    for (const time of times) {
+        if (time != null && (result == null || time > result)) {
+            result = time;
+        }
+    }
+    return result;
 }

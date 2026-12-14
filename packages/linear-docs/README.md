@@ -47,7 +47,7 @@ The documents live in the repo's main checkout, in `documents/`, shared by every
 |a kind the sync does not know|`other/`|
 
 - A document is `<slug of its title>.md`; its pages are in the folder of the same name next to it. Of two with one name, the older keeps it and the newer gets `-2`.
-- Every project folder holds `overview.md` (the project's overview), and the read-only `updates.md` (its updates, newest first) and `comments.md` (comments on the project, oldest first).
+- Every project folder holds `overview.md` (the project's overview, its `linear:` id the project's), and the read-only `updates.md` (its updates, newest first) and `comments.md` (comments on the project, its log, oldest first).
 - `documents/INDEX.md` lists every file with its title, kind, place in Linear and URL; it is regenerated on every pull. Links in the text stay Linear URLs: look one up there to find its file.
 
 A file is tied to its record by the id in its frontmatter, never by its path:
@@ -68,18 +68,24 @@ Text…
 What the sync does:
 
 - A new file in a folder that names a container (`private/`, `workspace/`, a team or project folder…) is created there, as a page when it sits in a document's folder. Its title is the `# ` heading, else the file name. Its id is written into the file before Linear is asked, so a retried create never makes a second document.
-- An edited file is sent at once by `post-tool-use`; whatever else changed goes at `stop`.
-- A document changed in Linear since the file last agreed with it is merged first (`git merge-file` against the stored base). Edits to different paragraphs combine; edits to the same one leave `<<<<<<< local` … `>>>>>>> Linear (<name>)` markers, and the file is not sent until the agent removes them.
+- An edited file is sent at once by `post-tool-use`; whatever else changed goes at `stop`. An edited `overview.md` replaces the project's overview; its heading stays the project's name, as a project is renamed only in Linear.
+- A document or overview changed in Linear since the file last agreed with it is merged first (`git merge-file` against the stored base). Edits to different paragraphs combine; edits to the same one leave `<<<<<<< local` … `>>>>>>> Linear (<name>)` markers, and the file is not sent until the agent removes them.
 - The sync never deletes, moves or shares anything in Linear. A file deleted, moved or renamed locally comes back on the next pull; a document renamed, moved or archived in Linear is renamed, moved or removed locally. A file with unsent edits keeps its place and its text until they are sent.
-- Not sent, and told to the agent: an empty text (Linear ignores one), conflict markers, an unknown or duplicated `linear:` id, a new file in a folder that names no container, any edit to `updates.md` or `comments.md`, and, for now, an edit to `overview.md`.
+- Not sent, and told to the agent: an empty text (Linear ignores one), conflict markers, an unknown or duplicated `linear:` id, a new file in a folder that names no container, and any edit to `updates.md` or `comments.md`.
+
+New text on a project is never written into a file, as it is always new: it goes through a command. A project is named by its folder under `documents/projects/`, its id or its Linear URL; the text (Markdown) is the last argument, or stdin when it is left out.
+
+- `docs comment <project> [text]` adds a comment on the project, an entry of its log; the next pull shows it in `comments.md`.
+- `docs update <project> --health <onTrack|atRisk|offTrack> [--status <started|paused|completed|canceled>] [text]` posts a project update with its health and, when given, moves the project to a status. Only the project's lead may, and never on a project labelled `Perpetual`: anything else is refused before Linear is written to.
 
 Cadence:
 
-- Session start: the pull, then the push. Prompt: the same, at most once every 5 minutes. Post-tool-use: the one edited file, never a pull, and skipped while another run holds the lock (the stop sends it). Stop and session end: the push.
-- Every pull lists every document, project, update and comment and fetches every body: Linear's `updatedAt` moves with a document's title or place but not with its text, so only the text itself tells a change. A push compares the text too, so it never overwrites an edit made in Linear.
-- A pull removes the files of records missing from its complete listing; a failed listing removes nothing.
+- Session start: the full pull, then the push. Prompt: the incremental pull, then the push, at most once a minute. Post-tool-use: the one edited file, never a pull, and skipped while another run holds the lock (the stop sends it). Stop and session end: the push.
+- The full pull lists every document, project, update and comment and fetches every body. The incremental pull asks only for records whose `updatedAt` is after the latest one the last pull saw (less a 10-minute overlap) and fetches only those whose `updatedAt` differs from the one the state keeps; a project with a new or changed update or comment has its file regenerated.
+- Linear moves a document's `updatedAt` when a person edits it in Linear's editor, but not when its text changes through the API. So after sending a document's text the push sets its icon colour to another one and back, which moves `updatedAt` and leaves no trace in its history; if that fails, the text still counts as sent, and other people's mirrors get it at their next session start. A project's `updatedAt` moves with its overview. A push tells a change in Linear by comparing the text itself, never `updatedAt`, so it never overwrites an edit made in Linear.
+- Only the full pull removes the files of records missing from its complete listing; a failed listing removes nothing.
 - A missing sign-in, an unreachable Linear and other failures are told to the agent once per session. A rate-limited request is not retried: it is told like an unreachable Linear, and the next hook tries again. Each request has a timeout. `hook` always exits 0.
 
 ## Backend
 
-The engine talks to Linear through `LinearDocsBackend`. `createGraphqlBackend` implements it over Linear's GraphQL API; `fakeLinear()` is an in-memory Linear for tests, with per-person visibility, archive, Markdown normalisation and injected failures. `scripts/liveCheck.ts` runs the sync against the real API with a product's sign-in: it creates a private document and a page, edits, merges a concurrent edit, archives, and trashes everything it created.
+The engine talks to Linear through `LinearDocsBackend`. `createGraphqlBackend` implements it over Linear's GraphQL API; `fakeLinear()` is an in-memory Linear for tests, with per-person visibility, archive, Markdown normalisation and injected failures. `scripts/liveCheck.ts` runs the sync against the real API with a product's sign-in: it creates a private document and a page, edits, merges a concurrent edit, archives, and deletes everything it created. Given a project, it also edits the overview and puts it back, comments and deletes the comment, and checks that `docs update` is refused there before any write; it never posts a project update, as one notifies.

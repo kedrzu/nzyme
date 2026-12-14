@@ -7,9 +7,20 @@ import { fakeLinear } from '../backend/fakeLinear.js';
 import type { LinearContainer, LinearDocsBackend } from '../backend/LinearDocsBackend.js';
 import { StateStore } from '../state/StateStore.js';
 import { pull } from './pull.js';
+import type { PullMode } from './pull.js';
 import { push } from './push.js';
 
 const TEXT = 'First paragraph.\n\nSecond paragraph.\n\nThird paragraph.';
+/** Every backend method that writes to Linear. */
+const WRITES = new Set<keyof LinearDocsBackend>([
+    'createDocument',
+    'updateDocument',
+    'touchDocument',
+    'updateProject',
+    'createProjectUpdate',
+    'setProjectStatus',
+    'createProjectComment',
+]);
 
 test('a change made in Linear meanwhile is merged in when the paragraphs differ, and the merge is sent', async () => {
     const world = await setup();
@@ -214,6 +225,7 @@ test('files that must not be sent are reported and leave Linear untouched', asyn
     await world.write('workspace/marked.md', '# Marked\n\n<<<<<<< local\na\n=======\nb\n>>>>>>> Linear (Bob)\n');
     await world.write('teams/NEW/note.md', '# Note\n\nN.');
     await world.write('projects/website/updates.md', 'my own update');
+    await world.write('projects/website/comments.md', 'my own comment');
     await world.write('workspace/gone.md', `---\nlinear: ${gone.id}\n---\n# Gone\n\nEdited.`);
     await world.write('workspace/skeleton.md', '# Skeleton\n');
     const report = await world.push();
@@ -226,13 +238,12 @@ test('files that must not be sent are reported and leave Linear untouched', asyn
     expect(reasons.get('workspace/typo.md')).toContain('does not know the Linear record not-a-known-id');
     expect(reasons.get('teams/NEW/note.md')).toContain('`teams/NEW/` names no Linear container');
     expect(reasons.get('projects/website/updates.md')).toContain('read-only');
+    expect(reasons.get('projects/website/comments.md')).toContain('read-only');
     expect(reasons.get('workspace/gone.md')).toContain('archived in Linear');
     expect(report.conflicts).toEqual(['workspace/marked.md']);
     expect(report.created).toEqual([]);
     expect(report.updated).toEqual([]);
-    const writes = world.linear.requests
-        .slice(before)
-        .filter(method => method === 'createDocument' || method === 'updateDocument');
+    const writes = world.linear.requests.slice(before).filter(method => WRITES.has(method));
     expect(writes).toEqual([]);
     expect(await world.read('workspace/gone.md')).toContain('Edited.');
 });
@@ -260,6 +271,61 @@ test('an `outline:` key stays in the file and never reaches Linear', async () =>
     expect(await world.read('private/old.md')).toContain('outline: 77aa');
 });
 
+test('a project’s overview round-trips: an edit is sent, merged with a change made in Linear, and settles', async () => {
+    const world = await setup();
+    const website = world.linear.addProject('Website', { content: TEXT });
+    await world.pull();
+    const overview = 'projects/website/overview.md';
+
+    world.linear.editProject(website.id, { content: TEXT.replace('Third', 'Bob’s third') });
+    await world.write(overview, (await world.read(overview)).replace('First', 'Ana’s first'));
+    const report = await world.push();
+
+    const merged = 'Ana’s first paragraph.\n\nSecond paragraph.\n\nBob’s third paragraph.';
+    expect(report.updated).toEqual([overview]);
+    expect(report.skipped).toEqual([]);
+    expect(world.linear.project(website.id)?.content).toBe(merged);
+    expect(await world.read(overview)).toBe(`---\nlinear: ${website.id}\n---\n# Website\n\n${merged}`);
+    expect(report.state.projects[website.id]?.updatedAt).toBe(world.linear.project(website.id)?.updatedAt);
+
+    const pulled = await world.pull('incremental');
+    expect(pulled.written).toEqual([]);
+    expect(await world.read(overview)).toBe(`---\nlinear: ${website.id}\n---\n# Website\n\n${merged}`);
+});
+
+test('a heading changed in an overview sends the text, never renames the project, and says so', async () => {
+    const world = await setup();
+    const website = world.linear.addProject('Website', { content: TEXT });
+    await world.pull();
+    const overview = 'projects/website/overview.md';
+
+    await world.write(overview, `---\nlinear: ${website.id}\n---\n# Shop\n\n${TEXT.replace('First', 'New first')}`);
+    const report = await world.push();
+
+    expect(world.linear.project(website.id)?.name).toBe('Website');
+    expect(world.linear.project(website.id)?.content).toBe(TEXT.replace('First', 'New first'));
+    expect(await world.read(overview)).toContain('# Website\n');
+    expect(report.skipped).toHaveLength(1);
+    expect(report.skipped[0]?.reason).toContain('A project is never renamed through its overview');
+});
+
+test('an overlapping overview change leaves conflict markers and sends nothing', async () => {
+    const world = await setup();
+    const website = world.linear.addProject('Website', { content: TEXT });
+    await world.pull();
+    const overview = 'projects/website/overview.md';
+    const before = world.linear.requests.length;
+
+    world.linear.editProject(website.id, { content: TEXT.replace('Second', 'Bob’s second') });
+    await world.write(overview, (await world.read(overview)).replace('Second', 'Ana’s second'));
+    const report = await world.push();
+
+    expect(report.conflicts).toEqual([overview]);
+    expect(await world.read(overview)).toContain('<<<<<<< local\nAna’s second paragraph.');
+    expect(world.linear.project(website.id)?.content).toBe(TEXT.replace('Second', 'Bob’s second'));
+    expect(world.linear.requests.slice(before).filter(method => WRITES.has(method))).toEqual([]);
+});
+
 async function setup() {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'linear-docs-push-')));
     const documents = join(root, 'documents');
@@ -275,12 +341,13 @@ async function setup() {
         ana,
         bob,
         mine: { kind: 'personal', userId: ana.id, userName: ana.name } satisfies LinearContainer,
-        async pull() {
+        async pull(mode: PullMode = 'full') {
             const report = await pull({
                 backend,
                 store,
                 state: await store.load(),
                 documentsDir: documents,
+                mode,
             });
             lastState = report.state;
             return report;

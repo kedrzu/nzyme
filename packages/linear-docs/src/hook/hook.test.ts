@@ -125,7 +125,7 @@ test('stop blocks once for a conflict its push created, never right after a bloc
     expect(fieldOf(blocked, 'reason')).toContain('conflict in `documents/workspace/other.md`');
 });
 
-test('a prompt pulls at most once every 5 minutes, bringing in a text edited in Linear', async () => {
+test('a prompt pulls at most once a minute, bringing in a text another person’s push sent', async () => {
     const world = await setup();
     const plan = world.linear.addDocument({
         title: 'Plan',
@@ -134,18 +134,37 @@ test('a prompt pulls at most once every 5 minutes, bringing in a text edited in 
         by: world.bob,
     });
     await world.hook('session-start');
-    world.linear.editDocument(plan.id, { content: TEXT.replace('First', 'Bob’s first'), by: world.bob });
+    const bobs = world.linear.backendAs(world.bob);
+    const sent = await bobs.updateDocument({
+        id: plan.id,
+        title: 'Plan',
+        content: TEXT.replace('First', 'Bob’s first'),
+    });
+    await bobs.touchDocument({ id: plan.id, color: sent.color });
     const listings = () => world.linear.requests.filter(method => method === 'listDocuments').length;
     const before = listings();
 
-    world.clock += 2 * MINUTE;
+    world.clock += 30 * 1000;
     expect(await world.hook('prompt')).toBe('');
     expect(listings()).toBe(before);
 
-    world.clock += 4 * MINUTE;
+    world.clock += 40 * 1000;
     expect(contextOf(await world.hook('prompt'), 'UserPromptSubmit')).toContain('documents/workspace/plan.md');
     expect(listings()).toBe(before + 1);
     expect(await readFile(world.path('workspace/plan.md'), 'utf8')).toContain('Bob’s first');
+});
+
+test('the first pull says the mirror was made, never listing every file as changed', async () => {
+    const world = await setup();
+    world.linear.addDocument({ title: 'Plan', content: TEXT, container: { kind: 'workspace' }, by: world.bob });
+    // A file created before the first pull: its document is tracked, yet the mirror is still new.
+    await world.write('private/idea.md', '# Idea\n\nKeep it.\n');
+    await world.hook('post-tool-use', { tool_input: { file_path: world.path('private/idea.md') } });
+
+    const context = contextOf(await world.hook('session-start'), 'SessionStart');
+
+    expect(context).toContain('made the mirror of Linear in documents/: 1 file.');
+    expect(context).not.toContain('changed from Linear');
 });
 
 test('a sign-in that is needed is told once per session, and the session goes on', async () => {

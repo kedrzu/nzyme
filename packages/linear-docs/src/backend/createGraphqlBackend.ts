@@ -6,16 +6,26 @@ import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 import { LinearApiError, LinearNetworkError, LinearRateLimitError } from './errors.js';
 import type {
     CreateLinearDocumentParams,
+    CreateLinearProjectCommentParams,
+    CreateLinearProjectUpdateParams,
     LinearContainer,
+    LinearCreatedEntry,
     LinearDocsBackend,
     LinearDocument,
     LinearDocumentMeta,
     LinearProject,
     LinearProjectComment,
     LinearProjectMeta,
+    LinearProjectStatus,
+    LinearProjectStatusType,
     LinearProjectUpdate,
     LinearViewer,
+    ListLinearChangesParams,
+    ListLinearProjectEntriesParams,
+    SetLinearProjectStatusParams,
+    TouchLinearDocumentParams,
     UpdateLinearDocumentParams,
+    UpdateLinearProjectParams,
 } from './LinearDocsBackend.js';
 
 export interface CreateGraphqlBackendOptions {
@@ -45,8 +55,19 @@ const DOCUMENT_META = `
     release { id name }
     parentDocument { id }
 `;
-const DOCUMENT_FULL = `${DOCUMENT_META} content updatedBy { name }`;
+const DOCUMENT_FULL = `${DOCUMENT_META} content color updatedBy { name }`;
 const PROJECT_META = 'id name createdAt updatedAt url';
+const PROJECT_FULL = `${PROJECT_META} content lead { id } labels { nodes { name } }`;
+/** What a document's icon is set to for a moment; the second when the document already has the first. */
+const TOUCH_COLORS = ['#5e6ad2', '#26b5ce'] as const;
+const STATUS_TYPES: readonly LinearProjectStatusType[] = [
+    'backlog',
+    'planned',
+    'started',
+    'paused',
+    'completed',
+    'canceled',
+];
 const PAGE_INFO = 'pageInfo { hasNextPage endCursor }';
 
 /**
@@ -65,10 +86,16 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         getDocuments,
         createDocument,
         updateDocument,
+        touchDocument,
         listProjects,
         getProjects,
+        updateProject,
         listProjectUpdates,
         listProjectComments,
+        listProjectStatuses,
+        createProjectUpdate,
+        setProjectStatus,
+        createProjectComment,
     };
 
     async function viewer(): Promise<LinearViewer> {
@@ -81,8 +108,8 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         };
     }
 
-    async function listDocuments(): Promise<LinearDocumentMeta[]> {
-        const nodes = await paginate('documents', 'DocumentFilter', DOCUMENT_META, {}, PAGE_SIZE);
+    async function listDocuments(params: ListLinearChangesParams = {}): Promise<LinearDocumentMeta[]> {
+        const nodes = await paginate('documents', 'DocumentFilter', DOCUMENT_META, changedFilter(params), PAGE_SIZE);
         return nodes.map(readDocumentMeta);
     }
 
@@ -119,8 +146,24 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         return readDocument(field(field(data, 'documentUpdate'), 'document'));
     }
 
-    async function listProjects(): Promise<LinearProjectMeta[]> {
-        const nodes = await paginate('projects', 'ProjectFilter', PROJECT_META, {}, PAGE_SIZE);
+    async function touchDocument(params: TouchLinearDocumentParams): Promise<string> {
+        // Two updates in one request: GraphQL runs a request's mutations one after the other.
+        const data = await send(
+            `mutation ($id: String!, $other: String!, $color: String) {
+                other: documentUpdate(id: $id, input: { color: $other }) { success }
+                back: documentUpdate(id: $id, input: { color: $color }) { document { updatedAt } }
+            }`,
+            {
+                id: params.id,
+                other: params.color === TOUCH_COLORS[0] ? TOUCH_COLORS[1] : TOUCH_COLORS[0],
+                color: params.color,
+            },
+        );
+        return text(field(field(data, 'back'), 'document'), 'updatedAt');
+    }
+
+    async function listProjects(params: ListLinearChangesParams = {}): Promise<LinearProjectMeta[]> {
+        const nodes = await paginate('projects', 'ProjectFilter', PROJECT_META, changedFilter(params), PAGE_SIZE);
         return nodes.map(readProjectMeta);
     }
 
@@ -128,22 +171,26 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         if (ids.length === 0) {
             return [];
         }
-        const nodes = await paginate(
-            'projects',
-            'ProjectFilter',
-            `${PROJECT_META} content`,
-            { id: { in: ids } },
-            BODY_PAGE_SIZE,
-        );
-        return nodes.map(node => ({ ...readProjectMeta(node), content: optionalText(node, 'content') ?? '' }));
+        const nodes = await paginate('projects', 'ProjectFilter', PROJECT_FULL, { id: { in: ids } }, BODY_PAGE_SIZE);
+        return nodes.map(readProject);
     }
 
-    async function listProjectUpdates(): Promise<LinearProjectUpdate[]> {
+    async function updateProject(params: UpdateLinearProjectParams): Promise<LinearProject> {
+        const data = await send(
+            `mutation ($id: String!, $input: ProjectUpdateInput!) {
+                projectUpdate(id: $id, input: $input) { project { ${PROJECT_FULL} } }
+            }`,
+            { id: params.id, input: { content: params.content } },
+        );
+        return readProject(field(field(data, 'projectUpdate'), 'project'));
+    }
+
+    async function listProjectUpdates(params: ListLinearProjectEntriesParams = {}): Promise<LinearProjectUpdate[]> {
         const nodes = await paginate(
             'projectUpdates',
             'ProjectUpdateFilter',
             'id body health createdAt updatedAt url user { name } project { id }',
-            {},
+            entriesFilter(params),
             PAGE_SIZE,
         );
         return nodes.map(node => ({
@@ -158,13 +205,13 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         }));
     }
 
-    async function listProjectComments(): Promise<LinearProjectComment[]> {
+    async function listProjectComments(params: ListLinearProjectEntriesParams = {}): Promise<LinearProjectComment[]> {
         const nodes = await paginate(
             'comments',
             'CommentFilter',
             'id body createdAt updatedAt url projectId parentId user { name } externalUser { name }',
             // Comments on a project, not on an issue or a document.
-            { project: { null: false } },
+            { project: { null: false }, ...entriesFilter(params) },
             PAGE_SIZE,
         );
         return nodes.map(node => ({
@@ -180,6 +227,38 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
             updatedAt: text(node, 'updatedAt'),
             url: text(node, 'url'),
         }));
+    }
+
+    async function listProjectStatuses(): Promise<LinearProjectStatus[]> {
+        const nodes = await paginate('projectStatuses', null, 'id name type', {}, PAGE_SIZE);
+        return nodes.map(node => ({ id: text(node, 'id'), name: text(node, 'name'), type: statusType(node) }));
+    }
+
+    async function createProjectUpdate(params: CreateLinearProjectUpdateParams): Promise<LinearCreatedEntry> {
+        const data = await send(
+            `mutation ($input: ProjectUpdateCreateInput!) {
+                projectUpdateCreate(input: $input) { projectUpdate { id url } }
+            }`,
+            { input: { projectId: params.projectId, body: params.body, health: params.health } },
+        );
+        return readCreated(field(field(data, 'projectUpdateCreate'), 'projectUpdate'));
+    }
+
+    async function setProjectStatus(params: SetLinearProjectStatusParams): Promise<void> {
+        await send(
+            `mutation ($id: String!, $input: ProjectUpdateInput!) {
+                projectUpdate(id: $id, input: $input) { success }
+            }`,
+            { id: params.projectId, input: { statusId: params.statusId } },
+        );
+    }
+
+    async function createProjectComment(params: CreateLinearProjectCommentParams): Promise<LinearCreatedEntry> {
+        const data = await send(
+            `mutation ($input: CommentCreateInput!) { commentCreate(input: $input) { comment { id url } } }`,
+            { input: { projectId: params.projectId, body: params.body } },
+        );
+        return readCreated(field(field(data, 'commentCreate'), 'comment'));
     }
 
     /** The create input naming the container; a workspace document needs the workspace's id. */
@@ -208,21 +287,26 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
         }
     }
 
-    /** Every node of a connection, page after page. */
+    /** Every node of a connection, page after page; `filterType` is `null` for a connection that takes no filter. */
     async function paginate(
         connection: string,
-        filterType: string,
+        filterType: string | null,
         fields: string,
         filter: Record<string, unknown>,
         pageSize: number,
     ): Promise<unknown[]> {
-        const query = `query ($filter: ${filterType}, $after: String) {
-            ${connection}(filter: $filter, first: ${pageSize}, after: $after) { nodes { ${fields} } ${PAGE_INFO} }
-        }`;
+        const query =
+            filterType == null
+                ? `query ($after: String) {
+                    ${connection}(first: ${pageSize}, after: $after) { nodes { ${fields} } ${PAGE_INFO} }
+                }`
+                : `query ($filter: ${filterType}, $after: String) {
+                    ${connection}(filter: $filter, first: ${pageSize}, after: $after) { nodes { ${fields} } ${PAGE_INFO} }
+                }`;
         const nodes: unknown[] = [];
         let after: string | null = null;
         for (;;) {
-            const page = field(await send(query, { filter, after }), connection);
+            const page = field(await send(query, filterType == null ? { after } : { filter, after }), connection);
             nodes.push(...list(page, 'nodes'));
             const pageInfo = field(page, 'pageInfo');
             if (field(pageInfo, 'hasNextPage') !== true) {
@@ -256,6 +340,17 @@ export function createGraphqlBackend(options: CreateGraphqlBackendOptions): Line
     }
 }
 
+function changedFilter(params: ListLinearChangesParams): Record<string, unknown> {
+    return params.updatedAfter == null ? {} : { updatedAt: { gt: params.updatedAfter } };
+}
+
+function entriesFilter(params: ListLinearProjectEntriesParams): Record<string, unknown> {
+    return {
+        ...changedFilter(params),
+        ...(params.projectIds == null ? {} : { project: { id: { in: params.projectIds } } }),
+    };
+}
+
 function isRateLimited(response: LinearGraphqlResponse): boolean {
     return response.status === 429 || response.errors.some(message => /rate ?limit/i.test(message));
 }
@@ -277,6 +372,7 @@ function readDocument(node: unknown): LinearDocument {
         ...readDocumentMeta(node),
         content: optionalText(node, 'content') ?? '',
         updatedBy: optionalText(field(node, 'updatedBy'), 'name') ?? 'someone',
+        color: optionalText(node, 'color'),
     };
 }
 
@@ -329,6 +425,28 @@ function readProjectMeta(node: unknown): LinearProjectMeta {
         updatedAt: text(node, 'updatedAt'),
         url: text(node, 'url'),
     };
+}
+
+function readProject(node: unknown): LinearProject {
+    return {
+        ...readProjectMeta(node),
+        content: optionalText(node, 'content') ?? '',
+        leadId: optionalText(field(node, 'lead'), 'id'),
+        labels: list(field(node, 'labels'), 'nodes').map(label => text(label, 'name')),
+    };
+}
+
+function readCreated(node: unknown): LinearCreatedEntry {
+    return { id: text(node, 'id'), url: text(node, 'url') };
+}
+
+function statusType(node: unknown): LinearProjectStatusType {
+    const type = text(node, 'type');
+    const known = STATUS_TYPES.find(candidate => candidate === type);
+    if (known == null) {
+        throw new LinearApiError(200, [`Linear's answer has an unknown project status type \`${type}\``]);
+    }
+    return known;
 }
 
 function field(value: unknown, key: string): unknown {

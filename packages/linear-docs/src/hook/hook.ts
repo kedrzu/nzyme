@@ -12,6 +12,7 @@ import type { StateStore } from '../state/StateStore.js';
 import { isInside } from '../utils/isInside.js';
 import { DOCUMENTS_FOLDER, resolveWorkspace } from '../sync/resolveWorkspace.js';
 import type { Workspace } from '../sync/resolveWorkspace.js';
+import type { PullMode } from '../sync/pull.js';
 import { syncOnce } from '../sync/syncOnce.js';
 import type { SyncRun } from '../sync/syncOnce.js';
 import { renderFailure, renderOffline, renderReport, renderSignInNeeded, renderStopBlock } from './messages.js';
@@ -56,8 +57,8 @@ const RUN_LIMIT_MS = 40 * 1000;
 const POST_TOOL_USE_LIMIT_MS = 20 * 1000;
 const STOP_LOCK_WAIT_MS = 15 * 1000;
 const SESSION_END_LOCK_WAIT_MS = 5 * 1000;
-/** Every pull fetches every body, so a prompt pulls at most this often. */
-const PROMPT_INTERVAL_MS = 5 * 60 * 1000;
+/** A prompt pulls at most this often. */
+const PROMPT_INTERVAL_MS = 60 * 1000;
 /** Session ids remembered per message kind; older ones are forgotten. */
 const TOLD_KEPT = 50;
 const LOG_LIMIT_BYTES = 1024 * 1024;
@@ -65,9 +66,9 @@ const LOG_LIMIT_BYTES = 1024 * 1024;
 /**
  * Runs one Claude Code hook event and returns what the hook prints. Never throws: a sync must never break the session.
  *
- * - session-start: the pull, then the push, skipped while another session syncs.
- * - prompt: at most once every 5 minutes, the pull, then the push. Only these two pull, so a file never changes under
- *   the agent in the middle of its turn.
+ * - session-start: the full pull, then the push, skipped while another session syncs.
+ * - prompt: at most once a minute, the incremental pull, then the push. Only these two pull, so a file never changes
+ *   under the agent in the middle of its turn.
  * - post-tool-use: pushes the one file under the documents folder the edit changed, never pulls, and does not wait for
  *   the lock: while another run holds it, the file is left for the stop.
  * - stop: waits up to 15 s for the lock, pushes every changed file, and blocks once for a conflict its merge wrote.
@@ -132,7 +133,7 @@ async function runLocked({ options, input, workspace, started, now, only }: RunL
     let failure: unknown = null;
     try {
         const state = await store.load();
-        const pulls = event === 'session-start' || event === 'prompt';
+        const pulls = pullMode(event) != null;
         const limit = started + (event === 'post-tool-use' ? POST_TOOL_USE_LIMIT_MS : RUN_LIMIT_MS);
         if (pulls) {
             // Recorded before the run, so a prompt right after a failed pull does not retry at once.
@@ -142,7 +143,10 @@ async function runLocked({ options, input, workspace, started, now, only }: RunL
         await syncOnce({
             backend: options.createBackend(limit),
             workspace,
-            steps: { pull: pulls, pushDeadline: event === 'post-tool-use' ? limit : started + PUSH_BUDGET_MS },
+            steps: {
+                pull: pullMode(event),
+                pushDeadline: event === 'post-tool-use' ? limit : started + PUSH_BUDGET_MS,
+            },
             only,
             run,
             now,
@@ -173,6 +177,21 @@ async function runLocked({ options, input, workspace, started, now, only }: RunL
             });
             return contextOutput(event, [told, report].filter(paragraph => paragraph !== '').join('\n\n'));
         }
+        default:
+            return assertNever(event);
+    }
+}
+
+function pullMode(event: HookEvent): PullMode | undefined {
+    switch (event) {
+        case 'session-start':
+            return 'full';
+        case 'prompt':
+            return 'incremental';
+        case 'post-tool-use':
+        case 'stop':
+        case 'session-end':
+            return undefined;
         default:
             return assertNever(event);
     }

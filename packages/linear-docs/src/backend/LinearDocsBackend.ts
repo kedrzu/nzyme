@@ -30,7 +30,7 @@ export interface LinearDocumentMeta {
     parentId: string | null;
     /** ISO time; orders documents of the same name, so an older one keeps its name. */
     createdAt: string;
-    /** ISO time of the last change Linear records; the sync compares it to tell whether a document changed. */
+    /** ISO time of the last change Linear records; an incremental pull fetches the body only when it moved. */
     updatedAt: string;
     url: string;
 }
@@ -40,6 +40,8 @@ export interface LinearDocument extends LinearDocumentMeta {
     content: string;
     /** Who changed it last, as conflict markers name them. */
     updatedBy: string;
+    /** The icon's colour; `null` when none is set. The push changes it and back to move `updatedAt`. */
+    color: string | null;
 }
 
 export interface LinearProjectMeta {
@@ -53,6 +55,22 @@ export interface LinearProjectMeta {
 export interface LinearProject extends LinearProjectMeta {
     /** The project's overview, Markdown. */
     content: string;
+    /** The project's lead; only the lead's agent posts project updates. */
+    leadId: string | null;
+    /** The names of the project's labels; a `Perpetual` project never gets updates. */
+    labels: string[];
+}
+
+/** How a project is going, as a project update sets it. */
+export type LinearProjectHealth = 'onTrack' | 'atRisk' | 'offTrack';
+
+/** The kinds of project status Linear has; a workspace names its own statuses of each kind. */
+export type LinearProjectStatusType = 'backlog' | 'planned' | 'started' | 'paused' | 'completed' | 'canceled';
+
+export interface LinearProjectStatus {
+    id: string;
+    type: LinearProjectStatusType;
+    name: string;
 }
 
 /** A project update, mirrored read-only into the project's `updates.md`. */
@@ -101,19 +119,78 @@ export interface UpdateLinearDocumentParams {
     content: string;
 }
 
+export interface TouchLinearDocumentParams {
+    id: string;
+    /** The colour the document has now, put back after the change. */
+    color: string | null;
+}
+
+export interface UpdateLinearProjectParams {
+    id: string;
+    /** Replaces the whole overview; never empty, as Linear ignores an empty one. */
+    content: string;
+}
+
+/** Narrows a listing to the records changed lately. */
+export interface ListLinearChangesParams {
+    /** ISO time; only records whose `updatedAt` is after it. */
+    updatedAfter?: string;
+}
+
+export interface ListLinearProjectEntriesParams extends ListLinearChangesParams {
+    /** Only the entries of these projects. */
+    projectIds?: string[];
+}
+
+export interface CreateLinearProjectUpdateParams {
+    projectId: string;
+    /** Markdown. */
+    body: string;
+    health: LinearProjectHealth;
+}
+
+export interface SetLinearProjectStatusParams {
+    projectId: string;
+    statusId: string;
+}
+
+export interface CreateLinearProjectCommentParams {
+    projectId: string;
+    /** Markdown. */
+    body: string;
+}
+
+/** A project update or comment just created. */
+export interface LinearCreatedEntry {
+    id: string;
+    url: string;
+}
+
 /**
- * All the sync asks of Linear. Every listing is complete or throws: the sync removes a file for a record missing from
- * a listing, so a partial one must never come back. Archived records are never returned.
+ * All the sync and its commands ask of Linear. Every listing is complete for what it asks or throws: the sync removes
+ * a file for a record missing from a full listing, so a partial one must never come back. Archived records are never
+ * returned.
  */
 export interface LinearDocsBackend {
     viewer(): Promise<LinearViewer>;
-    listDocuments(): Promise<LinearDocumentMeta[]>;
+    listDocuments(params?: ListLinearChangesParams): Promise<LinearDocumentMeta[]>;
     /** The documents of these ids the viewer can see; archived and unknown ones are left out. */
     getDocuments(ids: string[]): Promise<LinearDocument[]>;
     createDocument(params: CreateLinearDocumentParams): Promise<LinearDocument>;
     updateDocument(params: UpdateLinearDocumentParams): Promise<LinearDocument>;
-    listProjects(): Promise<LinearProjectMeta[]>;
+    /**
+     * Sets the document's colour to another one and back, which moves its `updatedAt`: Linear leaves `updatedAt` alone
+     * when only a text changes through the API, and an incremental pull finds changes by it. Returns the new `updatedAt`.
+     */
+    touchDocument(params: TouchLinearDocumentParams): Promise<string>;
+    listProjects(params?: ListLinearChangesParams): Promise<LinearProjectMeta[]>;
     getProjects(ids: string[]): Promise<LinearProject[]>;
-    listProjectUpdates(): Promise<LinearProjectUpdate[]>;
-    listProjectComments(): Promise<LinearProjectComment[]>;
+    /** Replaces a project's overview; its `updatedAt` moves with it. */
+    updateProject(params: UpdateLinearProjectParams): Promise<LinearProject>;
+    listProjectUpdates(params?: ListLinearProjectEntriesParams): Promise<LinearProjectUpdate[]>;
+    listProjectComments(params?: ListLinearProjectEntriesParams): Promise<LinearProjectComment[]>;
+    listProjectStatuses(): Promise<LinearProjectStatus[]>;
+    createProjectUpdate(params: CreateLinearProjectUpdateParams): Promise<LinearCreatedEntry>;
+    setProjectStatus(params: SetLinearProjectStatusParams): Promise<void>;
+    createProjectComment(params: CreateLinearProjectCommentParams): Promise<LinearCreatedEntry>;
 }

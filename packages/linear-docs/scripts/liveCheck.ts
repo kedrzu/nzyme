@@ -3,9 +3,12 @@
  * part of `bun run test`.
  *
  * Creates one private document (its container the viewer's own) and a page under it, both titled
- * `[linear-docs live check] …`, edits them, races an edit made "in Linear", archives the page in Linear, and trashes
- * both at the end. Every write goes through `guarded`, which refuses any document the check did not create; the
- * workspace's other documents are only read, into a temporary folder removed at the end. Tokens are never printed.
+ * `[linear-docs live check] …`, edits them, races an edit made "in Linear", archives the page in Linear, and deletes
+ * both at the end. Given a project, it also edits the project's overview and puts the original back, adds a comment
+ * and deletes it, and asks for a project update, which must be refused before anything is written (the project should
+ * be `Perpetual`, or not led by the viewer): no update is ever posted, as it notifies. Every write goes through
+ * `guarded`, which refuses any record the check did not create or name; the workspace's other records are only read,
+ * into a temporary folder removed at the end. Tokens are never printed.
  *
  * The product supplies the sign-in, as only it knows where it is kept:
  *
@@ -25,6 +28,8 @@ import type { LinearDocsBackend } from '../src/backend/LinearDocsBackend.js';
 import { slugify } from '../src/doc/naming.js';
 import { runHook } from '../src/hook/hook.js';
 import type { HookEvent } from '../src/hook/hook.js';
+import { postProjectComment } from '../src/projects/postProjectComment.js';
+import { postProjectUpdate } from '../src/projects/postProjectUpdate.js';
 import { StateStore } from '../src/state/StateStore.js';
 
 export interface RunLiveCheckOptions {
@@ -32,6 +37,12 @@ export interface RunLiveCheckOptions {
     authorization: () => Promise<string>;
     /** Receives each result line; `console.log` by default. */
     log?: (line: string) => void;
+    /**
+     * The id of a project whose overview the check may change and put back, and on which it may comment; best one that
+     * is `Perpetual` or not led by the viewer, so the update the check asks for is refused for the right reason.
+     * Without it, the project checks are skipped.
+     */
+    project?: string;
 }
 
 const SAMPLE = [
@@ -69,16 +80,20 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
     const info = (check: string, detail: string) => log(`INFO ${check}: ${detail}`);
 
     const real = createGraphqlBackend({ authorization: options.authorization });
-    const backend = guarded(real, created);
+    const guard: Guard = { created, project: options.project, comments: new Set(), refusedWrites: 0 };
+    const backend = guarded(real, guard);
+    let overviewToRestore: string | null = null;
     const repo = await realpath(await mkdtemp(join(tmpdir(), 'linear-docs-live-')));
     const documents = join(repo, 'documents');
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const title = `[linear-docs live check] ${stamp}`;
     let clock = Date.now();
+    let viewerId: string | null = null;
 
     try {
         await git(repo, 'init', '-q');
         const viewer = await real.viewer();
+        viewerId = viewer.id;
         info('viewer', `${viewer.name} (${viewer.id})`);
 
         // 1. A new file in private/ creates a private document; the id is in the file first.
@@ -143,7 +158,8 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
             JSON.stringify(page?.container),
         );
 
-        // 4. An edit is sent by the post-edit hook; push then pull leaves the file unchanged.
+        // 4. An edit is sent by the post-edit hook, and its updatedAt moved; push then pull leaves the file unchanged.
+        const [beforeEdit] = await real.getDocuments([id]);
         await write(
             path,
             (await read(path)).replace('First paragraph, written by the check.', 'First paragraph, edited.'),
@@ -157,9 +173,20 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
         expectThat((await read(path)) === afterPush, 'a pull right after the push leaves the file unchanged');
         const [again] = await real.getDocuments([id]);
         expectThat(
-            again?.updatedAt === edited?.updatedAt,
-            'updatedAt read back equals the one the update returned',
-            `${edited?.updatedAt} / ${again?.updatedAt}`,
+            again != null && beforeEdit != null && again.updatedAt > beforeEdit.updatedAt,
+            'the push moves the document’s updatedAt',
+            `${beforeEdit?.updatedAt} → ${again?.updatedAt}`,
+        );
+        expectThat(
+            again?.color === beforeEdit?.color,
+            'the push puts the document’s colour back',
+            `${beforeEdit?.color} → ${again?.color}`,
+        );
+        const remembered = (await store().load()).documents[id]?.updatedAt;
+        expectThat(
+            remembered === again?.updatedAt,
+            'the state remembers the moved updatedAt, so an incremental pull does not fetch it again',
+            `${remembered} / ${again?.updatedAt}`,
         );
 
         // 5. A concurrent edit in Linear to another paragraph merges with the local edit.
@@ -194,12 +221,20 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
         );
         expectThat(!(await read(path)).includes('<<<<<<<'), 'the merge left no conflict markers');
 
-        // 6. Archived in Linear: the next pull removes the file.
+        // 6. Archived in Linear: the next full pull removes the file.
         if (pageId != null) {
             await archive(pageId);
-            clock += 20 * 60 * 1000;
-            await hook('prompt');
-            expectThat((await readIfExists(pagePath)) == null, 'a page archived in Linear is removed by the next pull');
+            await hook('session-start');
+            expectThat(
+                (await readIfExists(pagePath)) == null,
+                'a page archived in Linear is removed by the next full pull',
+            );
+        }
+
+        if (options.project == null) {
+            info('project checks', 'skipped: no project given');
+        } else {
+            await checkProject(options.project);
         }
     } catch (error) {
         expectThat(
@@ -209,18 +244,137 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
         );
     } finally {
         for (const id of created) {
-            try {
-                await archive(id);
-                log(`CLEANUP trashed ${id}`);
-            } catch (error) {
-                log(
-                    `CLEANUP FAILED for ${id}: ${error instanceof Error ? error.message : 'unknown error'}; trash it by hand`,
-                );
-            }
+            await cleanUp(`deleted document ${id}`, () => archive(id));
+        }
+        for (const id of guard.comments) {
+            await cleanUp(`deleted comment ${id}`, () => deleteComment(id));
+        }
+        const original = overviewToRestore;
+        if (original != null && options.project != null) {
+            const project = options.project;
+            await cleanUp(`put back the overview of ${project}`, () => restoreOverview(project, original));
         }
         await rm(repo, { recursive: true, force: true });
     }
     return results.every(Boolean);
+
+    /** The overview round-trip, a comment created and deleted, and an update refused before any write. */
+    async function checkProject(projectId: string) {
+        const [project] = await real.getProjects([projectId]);
+        if (project == null) {
+            expectThat(false, 'the project to check exists', projectId);
+            return;
+        }
+        info(
+            'project',
+            `${project.name}; lead ${project.leadId === viewerId ? 'the viewer' : (project.leadId ?? 'none')}; ` +
+                `labels ${project.labels.join(', ') || 'none'}`,
+        );
+        const overviewPath = (await store().load()).files[projectId]?.path;
+        if (overviewPath == null) {
+            expectThat(false, 'the pull mirrors the project’s overview');
+            return;
+        }
+
+        // 7. An overview edit round-trips; Linear moves the project's updatedAt with its overview.
+        const pulledOverview = await read(overviewPath);
+        overviewToRestore = project.content;
+        await write(overviewPath, `${pulledOverview.trimEnd()}\n\nLive check paragraph ${stamp}.\n`);
+        await hook('post-tool-use', { tool_input: { file_path: join(documents, overviewPath) } });
+        const [sent] = await real.getProjects([projectId]);
+        expectThat(
+            sent?.content.includes(`Live check paragraph ${stamp}.`) === true,
+            'the post-edit hook sends an overview edit',
+        );
+        expectThat(
+            sent != null && sent.updatedAt > project.updatedAt,
+            'an overview sent moves the project’s updatedAt',
+            `${project.updatedAt} → ${sent?.updatedAt}`,
+        );
+        info(
+            'overview normalisation',
+            sent?.content === `${(project.content.trimEnd() + '\n\n').trimStart()}Live check paragraph ${stamp}.`
+                ? 'none'
+                : JSON.stringify(sent?.content),
+        );
+        const afterPush = await read(overviewPath);
+        clock += 2 * 60 * 1000;
+        await hook('prompt');
+        expectThat(
+            (await read(overviewPath)) === afterPush,
+            'a pull right after the overview push leaves it unchanged',
+        );
+
+        await restoreOverview(projectId, project.content);
+        overviewToRestore = null;
+        const [restored] = await real.getProjects([projectId]);
+        expectThat(
+            restored?.content === project.content,
+            'the overview is back as it was',
+            JSON.stringify(restored?.content),
+        );
+        clock += 2 * 60 * 1000;
+        await hook('prompt');
+        expectThat((await read(overviewPath)) === pulledOverview, 'an incremental pull brings the restored overview');
+
+        // 8. A comment on the project shows in comments.md on the next pull; deleted, it leaves at the next full one.
+        const commentsPath = overviewPath.replace(/overview\.md$/, 'comments.md');
+        const text = `[linear-docs live check] ${stamp}: a comment, deleted right away.`;
+        const { comment } = await postProjectComment({
+            backend,
+            state: await store().load(),
+            project: projectId,
+            text,
+        });
+        clock += 2 * 60 * 1000;
+        await hook('prompt');
+        expectThat(
+            (await readIfExists(commentsPath))?.includes(comment.url) === true,
+            'a project comment shows in comments.md on the next pull',
+        );
+        await deleteComment(comment.id);
+        guard.comments.delete(comment.id);
+        await hook('session-start');
+        expectThat(
+            (await readIfExists(commentsPath))?.includes(comment.url) === false,
+            'a deleted comment leaves comments.md at the next full pull',
+        );
+
+        // 9. An update on a project the viewer may not report on is refused before anything is written.
+        const refusal = await postProjectUpdate({
+            backend,
+            state: await store().load(),
+            project: projectId,
+            text: `[linear-docs live check] ${stamp}: never posted.`,
+            health: 'onTrack',
+        }).then(
+            () => 'posted',
+            (error: unknown) => (error instanceof Error ? error.message : 'unknown error'),
+        );
+        expectThat(
+            refusal.startsWith('No update posted') && guard.refusedWrites === 0,
+            '`docs update` refuses before any write',
+            refusal,
+        );
+    }
+
+    async function restoreOverview(projectId: string, content: string) {
+        // An empty overview is ignored by Linear; a lone line break clears it.
+        await backend.updateProject({ id: projectId, content: content === '' ? '\n' : content });
+    }
+
+    async function cleanUp(what: string, work: () => Promise<void>) {
+        try {
+            await work();
+            log(`CLEANUP ${what}`);
+        } catch (error) {
+            log(`CLEANUP FAILED: ${what}: ${error instanceof Error ? error.message : 'unknown error'}; do it by hand`);
+        }
+    }
+
+    function store() {
+        return new StateStore(join(repo, '.git', 'linear-docs'));
+    }
 
     function hook(event: HookEvent, input: Record<string, unknown> = {}) {
         return runHook({
@@ -235,7 +389,7 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
             if (output !== '') {
                 log(`HOOK ${event}: ${output}`);
             }
-            const failures = join(new StateStore(join(repo, '.git', 'linear-docs')).dir, 'hook.log');
+            const failures = join(store().dir, 'hook.log');
             const logged = await readFile(failures, 'utf8').catch(() => null);
             if (logged != null) {
                 log(`HOOK FAILURE ${logged}`);
@@ -247,15 +401,26 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
 
     async function archive(id: string) {
         if (!created.has(id)) {
-            throw new Error(`Refusing to archive ${id}: the check did not create it`);
+            throw new Error(`Refusing to delete ${id}: the check did not create it`);
         }
+        await mutate('documentDelete', id);
+    }
+
+    async function deleteComment(id: string) {
+        if (!guard.comments.has(id)) {
+            throw new Error(`Refusing to delete comment ${id}: the check did not create it`);
+        }
+        await mutate('commentDelete', id);
+    }
+
+    async function mutate(mutation: 'documentDelete' | 'commentDelete', id: string) {
         const response = await requestLinearGraphql({
             authorization: await options.authorization(),
-            query: 'mutation ($id: String!) { documentDelete(id: $id) { success } }',
+            query: `mutation ($id: String!) { ${mutation}(id: $id) { success } }`,
             variables: { id },
         });
         if (!response.ok || response.errors.length > 0) {
-            throw new Error(`documentDelete answered ${response.status}: ${response.errors.join('; ')}`);
+            throw new Error(`${mutation} answered ${response.status}: ${response.errors.join('; ')}`);
         }
     }
 
@@ -277,8 +442,24 @@ export async function runLiveCheck(options: RunLiveCheckOptions): Promise<boolea
     }
 }
 
-/** The backend with every write refused unless it is a create the check makes or an update of a document it made. */
-function guarded(backend: LinearDocsBackend, created: Set<string>): LinearDocsBackend {
+/** What the guarded backend lets the check write, and what it refused. */
+interface Guard {
+    /** The documents the check created. */
+    created: Set<string>;
+    /** The project whose overview the check may change and on which it may comment. */
+    project: string | undefined;
+    /** The comments the check created. */
+    comments: Set<string>;
+    /** Writes the guard refused: a project update or status, which the check never makes. */
+    refusedWrites: number;
+}
+
+/**
+ * The backend with every write refused unless it is a create the check makes, a change of a document it made, or an
+ * overview change or a comment on the project it was given. Project updates and statuses are always refused.
+ */
+function guarded(backend: LinearDocsBackend, guard: Guard): LinearDocsBackend {
+    const { created } = guard;
     return {
         ...backend,
         async createDocument(params) {
@@ -299,6 +480,36 @@ function guarded(backend: LinearDocsBackend, created: Set<string>): LinearDocsBa
                 throw new Error(`Refusing to update ${params.id}: the check did not create it`);
             }
             return await backend.updateDocument(params);
+        },
+        async touchDocument(params) {
+            if (!created.has(params.id)) {
+                throw new Error(`Refusing to touch ${params.id}: the check did not create it`);
+            }
+            return await backend.touchDocument(params);
+        },
+        async updateProject(params) {
+            if (params.id !== guard.project) {
+                throw new Error(`Refusing to change the overview of ${params.id}: not the project the check was given`);
+            }
+            return await backend.updateProject(params);
+        },
+        async createProjectComment(params) {
+            if (params.projectId !== guard.project) {
+                throw new Error(`Refusing to comment on ${params.projectId}: not the project the check was given`);
+            }
+            const comment = await backend.createProjectComment(params);
+            guard.comments.add(comment.id);
+            return comment;
+        },
+        createProjectUpdate() {
+            guard.refusedWrites += 1;
+            return Promise.reject(
+                new Error('Refusing to post a project update: it notifies, and the check never posts one'),
+            );
+        },
+        setProjectStatus() {
+            guard.refusedWrites += 1;
+            return Promise.reject(new Error('Refusing to set a project status: the check never does'));
         },
     };
 }

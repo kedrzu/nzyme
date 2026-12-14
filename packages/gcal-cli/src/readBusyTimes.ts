@@ -6,7 +6,7 @@ import { immutable } from '@nzyme/utils/immutable.js';
 import type { CalendarClient } from './createCalendarClient.js';
 import type { TimeInterval } from './intervals.js';
 import { mergeIntervals } from './intervals.js';
-import { zonedTimeToEpoch } from './utils/zonedTime.js';
+import { zonedTimeToEpoch } from './utils/zonedTimeToEpoch.js';
 
 /** Calendars one `freebusy.query` may name (Google's `calendarExpansionMax`). */
 const FREEBUSY_BATCH = 50;

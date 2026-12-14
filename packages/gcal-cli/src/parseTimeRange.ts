@@ -1,8 +1,9 @@
 import { UsageError } from '@nzyme/cli-core';
 
 import type { TimeInterval } from './intervals.js';
-import type { WallTime } from './utils/zonedTime.js';
-import { wallTimeAt, zonedTimeToEpoch } from './utils/zonedTime.js';
+import type { WallTime } from './utils/wallTimeAt.js';
+import { wallTimeAt } from './utils/wallTimeAt.js';
+import { zonedTimeToEpoch } from './utils/zonedTimeToEpoch.js';
 
 /** Days a range covers when `--to` is not given. */
 const DEFAULT_DAYS = 7;

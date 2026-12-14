@@ -29,6 +29,8 @@ interface RunOptions {
     credential?: OpenApiCommandsOptions['credential'];
     /** Overrides the base URL of the `discord` commands. */
     discordBaseUrl?: string;
+    /** Overrides the `drata` prefix. */
+    drataPrefix?: string;
 }
 
 afterEach(() => {
@@ -257,6 +259,22 @@ test('get has no way to change the method: a method word is just a path and is r
     expect(requests).toHaveLength(0);
 });
 
+test('a multi-word prefix registers every command under its words', async () => {
+    const requests = stubFetch(() => Response.json({ ok: true }));
+    const options = { drataPrefix: ' my-cli  drata ' };
+
+    const get = await run(['my-cli', 'drata', 'get', '/controls'], options);
+    const write = await run(['my-cli', 'drata', 'write', 'POST', '/controls', '--data', '{}'], options);
+    const schema = await run(['my-cli', 'drata', 'schema'], options);
+
+    expect([get, write, schema].map(result => result.exitCode)).toEqual([0, 0, 0]);
+    expect(requests.map(request => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
+        'GET /public/v2/controls',
+        'POST /public/v2/controls',
+    ]);
+    expect(schema.stdout).toBe('Control Notes (2)\nControls (1)\n');
+});
+
 test('schema of a tagged spec needs neither the network nor the credential', async () => {
     const options = noNetworkNorCredential();
 
@@ -411,7 +429,7 @@ async function run(args: string[], options: RunOptions = {}) {
 
     const services: OpenApiCommandsOptions[] = [
         {
-            prefix: 'drata',
+            prefix: options.drataPrefix ?? 'drata',
             service: 'Drata',
             baseUrl: 'https://drata.test/public/v2',
             specPath: fileURLToPath(new URL('./__fixtures__/tagged.json', import.meta.url)),

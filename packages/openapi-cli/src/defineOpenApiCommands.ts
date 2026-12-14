@@ -16,7 +16,10 @@ export interface OpenApiCredentialContext {
 
 /** Options for {@link defineOpenApiCommands}: everything that makes the commands talk to one service. */
 export interface OpenApiCommandsOptions {
-    /** Command prefix the commands register under, e.g. `discord` gives `discord get`. */
+    /**
+     * Command prefix the commands register under, e.g. `discord` gives `discord get`. Several words
+     * separated by whitespace are a multi-word path: `my-cli discord` gives `my-cli discord get`.
+     */
     prefix: string;
     /** Name of the service, used as the help category and in failure lines: `Discord GET /x failed: 404`. */
     service: string;

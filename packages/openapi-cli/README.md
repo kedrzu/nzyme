@@ -28,7 +28,8 @@ export const DiscordCommands = defineOpenApiCommands({
 });
 ```
 
-Register the returned command classes with the CLI. They give:
+Register the returned command classes with the CLI. A prefix of several words (`my-cli discord`)
+registers them under all of them. They give:
 
 - `discord schema` lists the tags (an untagged operation is grouped by its first path segment);
   `--search` and `--tag` list operations as `operationId METHOD /path — summary`; a name shows one

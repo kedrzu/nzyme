@@ -22,8 +22,18 @@ export interface AcquireLockOptions {
 
 /** A held lock. */
 export interface LockHandle {
+    /** Whether the lock file still holds this handle's own claim; another process may have taken it over. */
+    isHeld(): Promise<boolean>;
     /** Removes the lock file, but only when it still holds this handle's own claim. */
     release(): Promise<void>;
+}
+
+/** The lock was taken over by another process while this one held it; what it was about to write is not written. */
+export class LockLostError extends Error {
+    constructor(readonly path: string) {
+        super(`The sync lock ${path} was taken over by another process`);
+        this.name = 'LockLostError';
+    }
 }
 
 interface LockClaim {
@@ -81,9 +91,11 @@ async function createLock(path: string): Promise<LockHandle | null> {
         }
         throw error;
     }
+    const isHeld = async () => (await readTextIfExists(path)) === content;
     return {
+        isHeld,
         async release() {
-            if ((await readTextIfExists(path)) === content) {
+            if (await isHeld()) {
                 await rm(path, { force: true });
             }
         },

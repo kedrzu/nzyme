@@ -5,6 +5,8 @@ import { assertNever } from '@nzyme/utils/assertNever.js';
 
 import type { LinearDocumentMeta, LinearProjectMeta, LinearViewer } from '../backend/LinearDocsBackend.js';
 import { readTextIfExists } from '../utils/readTextIfExists.js';
+import { LockLostError, acquireLock, tryAcquireLock } from './lock.js';
+import type { AcquireLockOptions, LockHandle } from './lock.js';
 import { writeFileAtomic } from '../utils/writeFileAtomic.js';
 
 /**
@@ -90,11 +92,16 @@ export function fileKey(kind: FileKind, id: string): string {
     }
 }
 
-/** The state directory shared by every worktree of one clone: `state.json`, `base/<key>.md` and `lock`. */
+/**
+ * The state directory shared by every worktree of one clone: `state.json`, `base/<key>.md` and `lock`. While this
+ * store holds the lock, a save first checks the claim is still its own, so a run whose lock another process took over
+ * never overwrites that process's state.
+ */
 export class StateStore {
     readonly lockPath: string;
     private readonly statePath: string;
     private readonly baseDir: string;
+    private held: LockHandle | null = null;
 
     constructor(readonly dir: string) {
         this.lockPath = join(dir, 'lock');
@@ -120,7 +127,21 @@ export class StateStore {
         return parsed;
     }
 
+    /** Takes the sync lock unless another live process holds it; `null` while it does. */
+    async tryLock(): Promise<LockHandle | null> {
+        return this.hold(await tryAcquireLock(this.lockPath));
+    }
+
+    /** Waits for the sync lock up to `options.timeoutMs`; `null` when it stays held. */
+    async lock(options: AcquireLockOptions): Promise<LockHandle | null> {
+        return this.hold(await acquireLock(this.lockPath, options));
+    }
+
+    /** Throws `LockLostError` when this store held the lock and another process has taken it over. */
     async save(state: SyncState): Promise<void> {
+        if (this.held != null && !(await this.held.isHeld())) {
+            throw new LockLostError(this.lockPath);
+        }
         await writeFileAtomic(this.statePath, JSON.stringify(state, null, 2));
     }
 
@@ -135,6 +156,20 @@ export class StateStore {
 
     async deleteBase(key: string): Promise<void> {
         await rm(this.basePath(key), { force: true });
+    }
+
+    private hold(handle: LockHandle | null): LockHandle | null {
+        if (handle == null) {
+            return null;
+        }
+        this.held = handle;
+        return {
+            isHeld: () => handle.isHeld(),
+            release: async () => {
+                this.held = null;
+                await handle.release();
+            },
+        };
     }
 
     private basePath(key: string): string {

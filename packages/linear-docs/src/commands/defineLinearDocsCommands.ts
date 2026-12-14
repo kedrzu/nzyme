@@ -16,7 +16,6 @@ import type { LinearDocsBackend } from '../backend/LinearDocsBackend.js';
 import { HOOK_EVENTS, runHook } from '../hook/hook.js';
 import type { HookEvent } from '../hook/hook.js';
 import { renderReport } from '../hook/messages.js';
-import { acquireLock } from '../state/lock.js';
 import { resolveWorkspace } from '../sync/resolveWorkspace.js';
 import type { Workspace } from '../sync/resolveWorkspace.js';
 import { syncOnce } from '../sync/syncOnce.js';
@@ -134,7 +133,7 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
         const workspace = await openWorkspace();
         // Asked for explicitly, so a missing folder is downloaded anew.
         await mkdir(workspace.documentsDir, { recursive: true });
-        const lock = await acquireLock(workspace.store.lockPath, { timeoutMs: LOCK_WAIT_MS });
+        const lock = await workspace.store.lock({ timeoutMs: LOCK_WAIT_MS });
         if (lock == null) {
             throw new UsageError('Another Linear documents sync is still running; try again in a minute.');
         }

@@ -7,7 +7,6 @@ import { assertNever } from '@nzyme/utils/assertNever.js';
 import { LinearApiError, LinearNetworkError, LinearRateLimitError } from '../backend/errors.js';
 import type { LinearDocsBackend } from '../backend/LinearDocsBackend.js';
 import { INDEX_FILE } from '../layout/computeLayout.js';
-import { acquireLock, tryAcquireLock } from '../state/lock.js';
 import type { LockHandle } from '../state/lock.js';
 import type { StateStore, SyncState } from '../state/StateStore.js';
 import { isInside } from '../utils/isInside.js';
@@ -112,7 +111,7 @@ async function handleHook(options: RunHookOptions): Promise<string> {
     if (event === 'prompt' && (await pulledRecently(workspace.store, started))) {
         return '';
     }
-    const lock = await takeLock(event, workspace.store.lockPath);
+    const lock = await takeLock(event, workspace.store);
     if (lock == null) {
         return '';
     }
@@ -286,16 +285,16 @@ function editedDocument(workspace: Workspace, input: HookInput): string | undefi
     return path === INDEX_FILE ? undefined : path;
 }
 
-async function takeLock(event: HookEvent, path: string): Promise<LockHandle | null> {
+async function takeLock(event: HookEvent, store: StateStore): Promise<LockHandle | null> {
     switch (event) {
         case 'session-start':
         case 'prompt':
         case 'post-tool-use':
-            return await tryAcquireLock(path);
+            return await store.tryLock();
         case 'stop':
-            return await acquireLock(path, { timeoutMs: STOP_LOCK_WAIT_MS });
+            return await store.lock({ timeoutMs: STOP_LOCK_WAIT_MS });
         case 'session-end':
-            return await acquireLock(path, { timeoutMs: SESSION_END_LOCK_WAIT_MS });
+            return await store.lock({ timeoutMs: SESSION_END_LOCK_WAIT_MS });
         default:
             return assertNever(event);
     }

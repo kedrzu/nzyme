@@ -5,6 +5,7 @@ import type { Injectable } from '@nzyme/ioc/Injectable.js';
 import { filterNotNull } from '@nzyme/utils/array/filterNotNull.js';
 import { splitIntoChunks } from '@nzyme/utils/array/splitIntoChunks.js';
 import { assert } from '@nzyme/utils/assert.js';
+import { errorStatus } from '@nzyme/utils/errorStatus.js';
 import { immutable } from '@nzyme/utils/immutable.js';
 import { waitFor } from '@nzyme/utils/waitFor.js';
 
@@ -321,13 +322,11 @@ function senderName(from: string): string | null {
 
 /** Gmail's per-minute quota: 429, or 403 naming a rate limit or the quota, as it answers both. */
 function isQuotaExceeded(error: unknown): boolean {
-    if (!(error instanceof Error && 'status' in error)) {
-        return false;
-    }
-    return error.status === 429 || (error.status === 403 && /quota|rate limit/i.test(error.message));
+    const status = errorStatus(error);
+    return status === 429 || (status === 403 && error instanceof Error && /quota|rate limit/i.test(error.message));
 }
 
 /** Whether the error is a 404 from the Gmail API: what was asked for is not there (any more). */
 function isNotFound(error: unknown): boolean {
-    return error instanceof Error && 'status' in error && error.status === 404;
+    return errorStatus(error) === 404;
 }

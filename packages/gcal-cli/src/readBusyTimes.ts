@@ -1,11 +1,11 @@
 import type { calendar_v3 } from '@googleapis/calendar';
 
+import { errorStatus } from '@nzyme/utils/errorStatus.js';
 import { immutable } from '@nzyme/utils/immutable.js';
 
 import type { CalendarClient } from './createCalendarClient.js';
 import type { TimeInterval } from './intervals.js';
 import { mergeIntervals } from './intervals.js';
-import { errorStatus } from './utils/errorStatus.js';
 import { zonedTimeToEpoch } from './utils/zonedTime.js';
 
 /** Calendars one `freebusy.query` may name (Google's `calendarExpansionMax`). */

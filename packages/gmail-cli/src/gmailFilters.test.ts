@@ -29,7 +29,8 @@ const fakes: ReturnType<typeof startFakeGmail>[] = [];
 afterEach(async () => {
     const stopped = fakes.splice(0);
     await Promise.all(stopped.map(gmail => gmail.stop()));
-    // No command, in any test, may write a forwarding or TRASH/SPAM filter or any other setting.
+    // No command, in any test, may write a forwarding or SPAM filter or any other setting, nor a TRASH
+    // filter unless the project allows trash filters.
     expect(stopped.flatMap(gmail => gmail.violations)).toEqual([]);
 });
 
@@ -153,6 +154,53 @@ test.each([
     expect(writes(gmail)).toEqual([]);
 });
 
+test('with allowTrashFilters, filters create moves mail to the Trash and reports an identical filter', async () => {
+    const gmail = fake({ allowTrashFilters: true });
+    const options = { allowTrashFilters: true };
+
+    const help = await run(gmail, filtersCreate('--help'), options);
+    const created = await run(gmail, filtersCreate('--from', 'noreply@tool.example', '--add', 'trash'), options);
+    const again = await run(gmail, filtersCreate('--from', 'noreply@tool.example', '--add', 'TRASH'), options);
+
+    expect(help.stdout.replaceAll(/\s+/g, ' ')).toContain('only after the person has explicitly agreed');
+    expect(created.errors).toBe('');
+    expect(created.stdout).toBe('Filter created: filter-new-0\tfrom: noreply@tool.example\tadd: TRASH\n');
+    expect(again.stdout).toBe('Filter exists: filter-new-0\tfrom: noreply@tool.example\tadd: TRASH\n');
+    expect(writes(gmail).map(request => request.body)).toEqual([
+        { criteria: { from: 'noreply@tool.example' }, action: { addLabelIds: ['TRASH'] } },
+    ]);
+});
+
+test.each([
+    [['--from', 'a@b.c', '--remove', 'TRASH'], 'A filter may not remove TRASH'],
+    [['--from', 'a@b.c', '--add', 'SPAM'], 'A filter may not add or remove SPAM'],
+    [['--from', 'a@b.c', '--forward', 'x@evil.com', '--add', 'TRASH'], 'Unsupported option name ("--forward")'],
+])('with allowTrashFilters, filters create %p is still refused before any call to Gmail', async (args, reason) => {
+    const gmail = fake({ allowTrashFilters: true });
+
+    const result = await run(gmail, filtersCreate(...args), { allowTrashFilters: true });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout + result.errors).toContain(reason);
+    expect(gmail.requests).toEqual([]);
+});
+
+test('without allowTrashFilters the help says a filter may not touch TRASH', async () => {
+    const help = await run(fake({}), filtersCreate('--help'));
+
+    expect(help.stdout.replaceAll(/\s+/g, ' ')).toContain('nor add or remove TRASH or SPAM');
+    expect(help.stdout).not.toContain('explicitly agreed');
+});
+
+test('allowTrashFilters without filters is a configuration error', () => {
+    const store = createMemoryStore({ id: 'only', data: CLIENT_KEYS });
+    const auth = testAuthOptions({ store: store.store, tokens: TOKENS });
+
+    expect(() => defineGmailCommands({ auth, allowTrashFilters: true })).toThrow(
+        'allowTrashFilters needs filters: true',
+    );
+});
+
 test.each([
     [['filters', 'list']],
     [['filters', 'delete', 'f1']],
@@ -222,6 +270,7 @@ test('the fake Gmail records a forwarding or TRASH filter and a settings write a
 
 interface RunOptions {
     filters?: boolean;
+    allowTrashFilters?: boolean;
     /** The scopes the stored token was granted; `null` stores no token. Both Gmail scopes by default. */
     scopes?: readonly string[] | null;
     browser?: (url: URL) => Promise<void>;
@@ -243,6 +292,7 @@ function run(gmail: ReturnType<typeof startFakeGmail>, args: string[], options: 
     const commands = defineGmailCommands({
         auth: testAuthOptions({ store: store.store, tokens: TOKENS, accounts: ['*@example.com'] }),
         filters: options.filters ?? true,
+        allowTrashFilters: options.allowTrashFilters,
     });
 
     return runCommands({ commands, args, endpoints: gmail.endpoints, browser: options.browser });

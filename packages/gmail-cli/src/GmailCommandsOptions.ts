@@ -25,6 +25,14 @@ export interface GmailCommandsOptions {
      * the `gmail.modify` scope, and its accounts need no new sign-in.
      */
     filters?: boolean;
+    /**
+     * Lets `filters create` make a filter that moves mail to the Trash (`--add TRASH`); needs `filters`.
+     * Off by default: a filter only adds and removes labels. The Trash keeps mail 30 days, so nothing is
+     * deleted for good; still, a filter bins every future match without anyone looking, so a project that
+     * turns this on should have its agent create such a filter only with the person's explicit consent.
+     * SPAM and forwarding stay refused.
+     */
+    allowTrashFilters?: boolean;
 }
 
 /** What every Gmail command is defined with: the Google sign-in params plus the Gmail options. */

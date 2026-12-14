@@ -7,25 +7,50 @@ import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
 import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 import type { GmailCommandParams } from './GmailCommandsOptions.js';
-import type { FilterLabelIds } from './gmailFilters.js';
+import type { FilterLabelIds, FilterPolicy } from './gmailFilters.js';
 import { assertFilterLabelChange, assertFiltersScope, formatFilter, resolveFilterLabels } from './gmailFilters.js';
 import { readLabelNames } from './readLabelNames.js';
 
 /**
  * Defines `<prefix> filters create`: creates a filter whose action only adds and removes labels. There
- * is no forward option, and TRASH and SPAM are refused, so no filter sends mail on, bins it or touches
- * Spam. An identical filter is reported, not created twice. Registered only when the project enables
- * filters.
+ * is no forward option, and SPAM is refused, so no filter sends mail on or touches Spam. TRASH is
+ * refused too unless the policy allows trash: then `--add TRASH` makes a filter that moves mail to the
+ * Trash (kept 30 days), and only removing TRASH is refused. An identical filter is reported, not created
+ * twice. Registered only when the project enables filters.
  * @__NO_SIDE_EFFECTS__
  */
-export function defineGmailFiltersCreateCommand(params: GmailCommandParams): CommandClass {
+export function defineGmailFiltersCreateCommand(params: GmailCommandParams, policy: FilterPolicy = {}): CommandClass {
     const { prefix } = params;
+    const allowTrash = policy.allowTrash ?? false;
+    const trashRule = allowTrash
+        ? `A filter may not forward mail, nor add or remove SPAM. \`--add TRASH\` moves the mail it
+                matches to the Trash, which keeps it 30 days: create one only after the person has
+                explicitly agreed to that filter. Removing TRASH is refused.`
+        : 'A filter may not forward mail, nor add or remove TRASH or SPAM.';
+    const examples: [string, string][] = [
+        [
+            'Label and archive a newsletter',
+            `$0 ${commandLine(prefix, 'filters create --from news@acme.com --add Newsletters --remove INBOX')}`,
+        ],
+        [
+            'Label invoices with an attachment',
+            `$0 ${commandLine(prefix, "filters create --query 'subject:invoice has:attachment' --add 'Finance/Invoices'")}`,
+        ],
+    ];
+    if (allowTrash) {
+        examples.push([
+            'Move notifications the person agreed to bin to the Trash',
+            `$0 ${commandLine(prefix, 'filters create --from noreply@tool.example --add TRASH')}`,
+        ]);
+    }
 
     return class GmailFiltersCreateCommand extends Command {
         static override paths = [commandPath(prefix, 'filters', 'create')];
         static override usage = Command.Usage({
             category: 'Gmail',
-            description: 'Create a filter that adds and removes labels',
+            description: allowTrash
+                ? 'Create a filter that adds and removes labels, or moves mail to the Trash'
+                : 'Create a filter that adds and removes labels',
             details: `
                 Criteria: \`--from\` (the sender) and \`--query\` (Gmail search syntax, which also
                 covers \`to:\`, \`subject:\`, \`has:attachment\`, \`larger:\` and \`-\` for negation). At
@@ -33,19 +58,10 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
 
                 Action: \`--add\` and \`--remove\` take label names, matched case-insensitively; removing
                 INBOX archives, removing UNREAD marks as read. A user label must exist
-                (\`${commandLine(prefix, 'labels create')}\`). A filter may not forward mail, nor add or
-                remove TRASH or SPAM. Gmail applies a filter to new mail only.
+                (\`${commandLine(prefix, 'labels create')}\`). ${trashRule} Gmail applies a filter to new
+                mail only.
             `,
-            examples: [
-                [
-                    'Label and archive a newsletter',
-                    `$0 ${commandLine(prefix, 'filters create --from news@acme.com --add Newsletters --remove INBOX')}`,
-                ],
-                [
-                    'Label invoices with an attachment',
-                    `$0 ${commandLine(prefix, "filters create --query 'subject:invoice has:attachment' --add 'Finance/Invoices'")}`,
-                ],
-            ],
+            examples,
         });
 
         from = Option.String('--from', { description: 'The sender' });
@@ -58,14 +74,14 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
             // Everything that can be refused is, before Gmail is called.
             const criteria = this.criteria();
             const change = { add: this.add, remove: this.remove };
-            assertFilterLabelChange(change);
+            assertFilterLabelChange(change, { allowTrash });
 
             const client = await this.container.resolve(params.client).authorize(this.account);
             assertFiltersScope(client);
             const { gmail, call } = client;
 
             const labels = (await gmail.users.labels.list({ userId: 'me' }, call)).data.labels ?? [];
-            const action = resolveFilterLabels(labels, change);
+            const action = resolveFilterLabels(labels, change, { allowTrash });
 
             const [existing, labelNames] = await Promise.all([
                 gmail.users.settings.filters.list({ userId: 'me' }, call),

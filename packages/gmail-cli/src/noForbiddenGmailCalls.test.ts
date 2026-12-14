@@ -46,7 +46,7 @@ test('labels.delete is called only from the command that guards it', async () =>
     expect(callers).toEqual(['defineGmailLabelsCleanupCommand.ts']);
 });
 
-// The command that refuses a forward and TRASH or SPAM in the action.
+// The command that refuses a forward and SPAM in the action, and TRASH unless the project allows it.
 test('filters.create is called only from the command that guards it', async () => {
     const sources = await readSources();
 

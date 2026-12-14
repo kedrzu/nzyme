@@ -1,7 +1,7 @@
 # @nzyme/gmail-cli
 
 Gmail commands for agents: search and read threads as Markdown, Markdown drafts with attachments,
-label rules, and opt-in filters that only add and remove labels. An agent calls a CLI command, so no tool schema sits in its context in every session. No
+label rules, and opt-in filters that add and remove labels (and, opted in separately, move mail to the Trash). An agent calls a CLI command, so no tool schema sits in its context in every session. No
 command sends mail or permanently deletes anything; moving to the Trash and marking as spam are allowed,
 because both are recoverable.
 
@@ -143,6 +143,7 @@ Tests point the client at a fake through `GoogleEndpoints` (`@nzyme/google-auth`
 |`labels`|none|Label rules and views, below. Without them labels are free-form|
 |`reply`|system|`locale` and `timeZone` of the attribution line of a reply quote (`On Mon, Sep 28, 2026 … wrote:`); `pl` gets the Polish template, any other locale the English one|
 |`filters`|`false`|Registers the [filter commands](#filters) and makes `gmail auth` also ask for the `gmail.settings.basic` scope they need|
+|`allowTrashFilters`|`false`|Lets `filters create --add TRASH` make a filter that moves mail to the Trash; needs `filters`. Code only, not in `.gmail-cli.json`|
 
 ### Label rules
 
@@ -181,7 +182,7 @@ several accounts are usable. `gmail auth` and `gmail accounts` are the shared co
 |`gmail draft get <id>`|Read a draft as Markdown|
 |`gmail draft discard <id>`|Move a draft to the Trash|
 |`gmail filters list`|List the filters, labels by name; only with [`filters`](#filters)|
-|`gmail filters create`|Create a filter that adds and removes labels: `--from`, `--query`, `--add`, `--remove`; only with [`filters`](#filters)|
+|`gmail filters create`|Create a filter that adds and removes labels: `--from`, `--query`, `--add`, `--remove`; `--add TRASH` only with `allowTrashFilters`; only with [`filters`](#filters)|
 |`gmail filters delete <id>`|Delete a filter; only with [`filters`](#filters)|
 
 ### Filters
@@ -197,6 +198,12 @@ working for every other command; the filter commands refuse it and name the `gma
 missing one is an error that points to `labels create`. An identical filter is
 reported as existing, not created again. Gmail applies a filter to new mail only, and the label rules do
 not govern filters.
+
+A filter that moves mail to the Trash is refused unless the project passes `allowTrashFilters: true` in
+code. With it, `filters create --from noreply@tool.example --add TRASH` bins every future match, and the
+command's help tells the agent to create one only after the person has explicitly agreed to it: the
+project's agent instructions should hold it to that. The Trash keeps mail 30 days and nothing empties
+it. Removing TRASH, SPAM in either direction, and forwarding stay refused.
 
 ## Safety limits
 
@@ -214,8 +221,10 @@ not govern filters.
   escape it.
 - A filter only adds and removes labels: there is no forward option, and adding or removing TRASH or
   SPAM is refused (so no filter bins mail, marks it as spam or keeps it out of Spam), as are SENT, DRAFT
-  and CHAT. Every check runs before Gmail is called. `filters.create` has one caller, held by a source
-  scan, and the fake API fails on a forwarding or TRASH/SPAM filter and on any other settings write.
+  and CHAT. The one exception is adding TRASH under `allowTrashFilters` (recoverable for 30 days). Every
+  check runs before Gmail is called. `filters.create` has one caller, held by a source scan, and the fake
+  API fails on a forwarding or SPAM filter, on a TRASH filter unless the test opts in, and on any other
+  settings write.
   The writes the settings scope (`gmail.settings.basic`) could reach — the vacation auto-reply, which
   sends mail, the send-as addresses and signatures, the IMAP, POP and language settings, and the S/MIME
   and client-side encryption settings, whose key pairs can be destroyed for good — are in the

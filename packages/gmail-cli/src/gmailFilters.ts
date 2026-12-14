@@ -2,8 +2,9 @@
 // is printed.
 //
 // A filter acts on every future message without anyone looking, so its action is held to labels: it may
-// add and remove them (removing INBOX archives), never forward, and never touch TRASH or SPAM, so no
-// filter can bin mail or hide it in Spam, nor keep spam out of the Spam folder.
+// add and remove them (removing INBOX archives), never forward, and never touch SPAM, so no filter can
+// hide mail in Spam, nor keep spam out of the Spam folder. TRASH is refused too, unless the project opts
+// in to filters that move mail to the Trash (which keeps it 30 days); removing TRASH is refused always.
 
 import type { gmail_v1 } from '@googleapis/gmail';
 
@@ -55,17 +56,36 @@ export interface FilterLabelChange {
     remove: string[];
 }
 
+/** What the project allows a filter beyond labels. */
+export interface FilterPolicy {
+    /** Whether a filter may add TRASH, moving the mail it matches to the Trash. Default `false`. */
+    allowTrash?: boolean;
+}
+
 /**
- * Refuses, before anything is read or written, a label change no filter may make: an empty one, TRASH or
- * SPAM, a label that marks what a message is (SENT, DRAFT, CHAT), or one label both added and removed.
+ * Refuses, before anything is read or written, a label change no filter may make: an empty one, SPAM,
+ * TRASH (adding it is allowed when the policy allows trash), a label that marks what a message is (SENT,
+ * DRAFT, CHAT), or one label both added and removed.
  */
-export function assertFilterLabelChange(change: FilterLabelChange): void {
+export function assertFilterLabelChange(change: FilterLabelChange, policy: FilterPolicy = {}): void {
     if (change.add.length === 0 && change.remove.length === 0) {
         throw new UsageError('Pass --add or --remove: a filter may only add and remove labels.');
     }
 
+    if (policy.allowTrash) {
+        for (const name of change.remove) {
+            if (name.trim().toUpperCase() === 'TRASH') {
+                throw new UsageError('A filter may not remove TRASH: no filter keeps mail out of the Trash.');
+            }
+        }
+    }
+
     for (const name of [...change.add, ...change.remove]) {
         const upper = name.trim().toUpperCase();
+        if (policy.allowTrash && upper === 'TRASH') {
+            continue;
+        }
+
         if (REFUSED_LABELS.includes(upper)) {
             throw new UsageError(
                 `A filter may not add or remove ${upper}: no filter moves mail to the Trash or Spam, or keeps it out of them.`,
@@ -93,14 +113,20 @@ export interface FilterLabelIds {
 /**
  * Resolves label names to ids: the system labels a filter may change by name, any other label by its
  * name, ignoring case. Every label must exist, so a typo creates nothing. A label named twice, in any
- * case or spacing, is one id, so the action is the one an identical existing filter has.
+ * case or spacing, is one id, so the action is the one an identical existing filter has. TRASH resolves
+ * only when the policy allows trash; {@link assertFilterLabelChange} has already refused it otherwise.
  * @__NO_SIDE_EFFECTS__
  */
-export function resolveFilterLabels(labels: gmail_v1.Schema$Label[], change: FilterLabelChange): FilterLabelIds {
+export function resolveFilterLabels(
+    labels: gmail_v1.Schema$Label[],
+    change: FilterLabelChange,
+    policy: FilterPolicy = {},
+): FilterLabelIds {
+    const systemLabels = policy.allowTrash ? [...FILTER_SYSTEM_LABELS, 'TRASH'] : FILTER_SYSTEM_LABELS;
     return { addLabelIds: ids(change.add), removeLabelIds: ids(change.remove) };
 
     function ids(names: string[]) {
-        return [...new Set(names.map(name => resolveLabelId({ labels, name, systemLabels: FILTER_SYSTEM_LABELS })))];
+        return [...new Set(names.map(name => resolveLabelId({ labels, name, systemLabels })))];
     }
 }
 

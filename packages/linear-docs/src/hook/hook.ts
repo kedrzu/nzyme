@@ -8,7 +8,7 @@ import { LinearApiError, LinearNetworkError, LinearRateLimitError } from '../bac
 import type { LinearDocsBackend } from '../backend/LinearDocsBackend.js';
 import { INDEX_FILE } from '../layout/computeLayout.js';
 import type { LockHandle } from '../state/lock.js';
-import type { StateStore, SyncState } from '../state/StateStore.js';
+import type { StateStore } from '../state/StateStore.js';
 import { isInside } from '../utils/isInside.js';
 import { resolveWorkspace } from '../sync/resolveWorkspace.js';
 import type { Workspace } from '../sync/resolveWorkspace.js';
@@ -74,7 +74,7 @@ const LOG_LIMIT_BYTES = 1024 * 1024;
  *   the agent in the middle of its turn.
  * - post-tool-use: pushes the one file under the documents folder the edit changed, never pulls, and does not wait for
  *   the lock: while another run holds it, the file is left for the stop.
- * - stop: waits up to 15 s for the lock, pushes every changed file, and blocks once for a conflict it created.
+ * - stop: waits up to 15 s for the lock, pushes every changed file, and blocks once for a conflict its merge wrote.
  * - session-end: the push.
  *
  * Signing in, an unreachable Linear and failures are told once per session.
@@ -135,10 +135,8 @@ async function runLocked({ options, input, workspace, started, now, only }: RunL
     const { store } = workspace;
     const run: SyncRun = {};
     let failure: unknown = null;
-    let conflictsBefore = new Set<string>();
     try {
         const state = await store.load();
-        conflictsBefore = conflictKeys(state);
         const pulls = event === 'session-start' || event === 'prompt';
         const limit = started + (event === 'post-tool-use' ? POST_TOOL_USE_LIMIT_MS : RUN_LIMIT_MS);
         if (pulls) {
@@ -165,17 +163,15 @@ async function runLocked({ options, input, workspace, started, now, only }: RunL
 
     switch (event) {
         case 'stop':
-            return await stopBlock(workspace, input, options, conflictsBefore);
+            return stopBlock(workspace, input, options, run);
         case 'session-end':
             return '';
         case 'session-start':
         case 'prompt':
         case 'post-tool-use': {
             const told = kind == null ? '' : await tellOnce({ options, input, store, kind, failure });
-            const state = await store.load();
             const report = renderReport({
                 run,
-                state: event === 'post-tool-use' ? { ...state, files: {} } : state,
                 documents: prefix(workspace, options.folder),
                 listSent: event !== 'post-tool-use',
                 commandHint: options.commandHint,
@@ -200,25 +196,17 @@ function contextOutput(event: 'session-start' | 'prompt' | 'post-tool-use', cont
     return JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext: context } });
 }
 
-/** Blocks the Stop once for conflicts this push created; never right after a block (`stop_hook_active`). */
-async function stopBlock(
-    workspace: Workspace,
-    input: HookInput,
-    options: RunHookOptions,
-    before: Set<string>,
-): Promise<string> {
+/** Blocks the Stop for conflicts this run's merge wrote; never right after a block (`stop_hook_active`). */
+function stopBlock(workspace: Workspace, input: HookInput, options: RunHookOptions, run: SyncRun): string {
     if (input.stopHookActive) {
         return '';
     }
-    const state = await workspace.store.load();
-    const created = Object.values(state.files).filter(
-        file => file.conflictWith != null && !before.has(conflictKey(file.id, file.conflictWith)),
-    );
-    if (created.length === 0) {
+    const rewritten = new Set(run.push?.rewritten ?? []);
+    const merged = (run.push?.conflicts ?? []).filter(path => rewritten.has(path)).toSorted();
+    if (merged.length === 0) {
         return '';
     }
-    const paths = created.map(file => file.path).toSorted();
-    const reason = renderStopBlock(paths, prefix(workspace, options.folder), options.userLanguage);
+    const reason = renderStopBlock(merged, prefix(workspace, options.folder), options.userLanguage);
     return JSON.stringify({ decision: 'block', reason });
 }
 
@@ -331,19 +319,6 @@ function classify(error: unknown): FailureKind {
         return 'offline';
     }
     return error instanceof LinearApiError && error.status >= 500 ? 'offline' : 'failure';
-}
-
-function conflictKeys(state: SyncState): Set<string> {
-    return new Set(
-        Object.values(state.files).flatMap(file =>
-            file.conflictWith == null ? [] : [conflictKey(file.id, file.conflictWith)],
-        ),
-    );
-}
-
-/** A conflict is new when its file had none, or one against another version in Linear. */
-function conflictKey(id: string, theirsHash: string): string {
-    return `${id}@${theirsHash}`;
 }
 
 /** The documents folder as the agent's session sees it: relative in the main checkout, absolute from a worktree. */

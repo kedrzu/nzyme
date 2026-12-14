@@ -1,4 +1,3 @@
-import type { SyncState } from '../state/StateStore.js';
 import type { SyncRun } from '../sync/syncOnce.js';
 
 /** How many paths a list names before "and N more". */
@@ -6,8 +5,6 @@ const LISTED = 10;
 
 export interface RenderReportParams {
     run: SyncRun;
-    /** The state after the run. */
-    state: SyncState;
     /** Put before a path in the documents folder, e.g. `documents/`. */
     documents: string;
     /** Whether to list the files sent; the post-edit hook leaves out what the agent just did. */
@@ -20,10 +17,11 @@ export interface RenderReportParams {
 
 /**
  * The agent's context after a sync run: what came from Linear, what was sent, what was not and why, then the open
- * conflicts, which last until the agent resolves them. Empty when there is nothing to say.
+ * conflicts: the files the push found holding conflict markers, told on every run until the agent resolves them.
+ * Empty when there is nothing to say.
  */
 export function renderReport(params: RenderReportParams): string {
-    const { run, state, documents } = params;
+    const { run, documents } = params;
     const plain = plainIn(params.userLanguage);
     const docs = (paths: string[]) => listed(paths.map(path => `${documents}${path}`));
     const notes = (title: string, items: { path: string; reason: string }[]) =>
@@ -41,10 +39,7 @@ export function renderReport(params: RenderReportParams): string {
         );
     }
 
-    const conflicts = unique([
-        ...Object.values(state.files).flatMap(file => (file.conflictWith == null ? [] : [file.path])),
-        ...(run.push?.conflicts ?? []),
-    ]).toSorted();
+    const conflicts = unique(run.push?.conflicts ?? []).toSorted();
     const conflicted = new Set(conflicts);
 
     const pull = run.pull;
@@ -106,7 +101,7 @@ export function renderReport(params: RenderReportParams): string {
     return paragraphs.join('\n\n');
 }
 
-/** The Stop hook's `reason`: conflicts the push just created, which the agent resolves before ending its turn. */
+/** The Stop hook's `reason`: conflicts the push just merged, which the agent resolves before ending its turn. */
 export function renderStopBlock(conflicts: string[], documents: string, userLanguage?: string): string {
     return [
         conflictInstructions(listed(conflicts.map(path => `${documents}${path}`)), plainIn(userLanguage)),

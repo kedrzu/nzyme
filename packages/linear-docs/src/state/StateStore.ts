@@ -24,8 +24,6 @@ export interface FileState {
     path: string;
     /** Hash of the file as the sync last wrote or read it; a different hash means a local edit. */
     localHash: string;
-    /** Hash of Linear's version an open conflict was merged against. */
-    conflictWith?: string;
 }
 
 export interface SyncState {

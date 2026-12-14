@@ -163,12 +163,6 @@ export async function push(options: PushOptions): Promise<PushReport> {
             return;
         }
         if (file.hash === known.localHash) {
-            if (known.conflictWith != null && !hasConflictMarkers(file.content)) {
-                // A conflict resolved by keeping Linear's version leaves the file as the sync wrote it.
-                const resolved = { ...known };
-                delete resolved.conflictWith;
-                state.files[file.id] = resolved;
-            }
             return;
         }
         if (known.kind === 'overview') {
@@ -222,11 +216,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
                 return;
             }
             await store.writeBase(known.id, theirs);
-            state.files[known.id] = {
-                ...known,
-                localHash: contentHash(theirs),
-                conflictWith: contentHash(theirs),
-            };
+            state.files[known.id] = { ...known, localHash: contentHash(theirs) };
             state.documents[remote.id] = metaOf(remote);
             report.conflicts.push(file.path);
             report.rewritten.push(file.path);
@@ -323,9 +313,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
         } else {
             report.skipped.push({ path, reason: 'The file changed while the push ran; sent next time.' });
         }
-        const settled: FileState = { ...known, path, localHash: contentHash(content) };
-        delete settled.conflictWith;
-        state.files[remote.id] = settled;
+        state.files[remote.id] = { ...known, path, localHash: contentHash(content) };
         state.documents[remote.id] = metaOf(remote);
     }
 

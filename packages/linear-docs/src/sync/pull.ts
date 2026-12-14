@@ -244,9 +244,7 @@ export async function pull(options: PullOptions): Promise<PullReport> {
             noteOther(path);
         }
         await store.writeBase(entry.key, theirs);
-        const resolved: FileState = { ...tracked, path, localHash: contentHash(theirs) };
-        delete resolved.conflictWith;
-        state.files[entry.key] = resolved;
+        state.files[entry.key] = { ...tracked, path, localHash: contentHash(theirs) };
     }
 
     /** `updates.md` or `comments.md`: always Linear's, so a local edit is overwritten. */

@@ -152,7 +152,6 @@ export function defineLinearDocsCommands(options: LinearDocsCommandsOptions): Co
         }
         const report = renderReport({
             run,
-            state: await workspace.store.load(),
             documents: `${folder}/`,
             listSent: true,
             commandHint,

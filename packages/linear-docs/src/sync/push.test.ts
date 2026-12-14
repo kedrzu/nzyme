@@ -177,10 +177,13 @@ test('files that must not be sent are reported and leave Linear untouched', asyn
     await world.write('teams/NEW/note.md', '# Note\n\nN.');
     await world.write('projects/website/updates.md', 'my own update');
     await world.write('workspace/gone.md', `---\nlinear: ${gone.id}\n---\n# Gone\n\nEdited.`);
+    await world.write('workspace/skeleton.md', '# Skeleton\n');
     const report = await world.push();
 
     const reasons = new Map(report.skipped.map(skip => [skip.path, skip.reason]));
     expect(reasons.get('workspace/plan.md')).toContain('The text is empty');
+    expect(reasons.get('workspace/skeleton.md')).toContain('The text is empty');
+    expect(await world.read('workspace/skeleton.md')).toBe('# Skeleton\n');
     expect(reasons.get('workspace/copy.md')).toContain('same `linear:` id as `workspace/plan.md`');
     expect(reasons.get('workspace/typo.md')).toContain('does not know the Linear record not-a-known-id');
     expect(reasons.get('teams/NEW/note.md')).toContain('`teams/NEW/` names no Linear container');

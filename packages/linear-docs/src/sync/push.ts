@@ -190,9 +190,7 @@ export async function push(options: PushOptions): Promise<PushReport> {
         if (doc.text.trim() === '') {
             report.skipped.push({
                 path: file.path,
-                reason:
-                    'The text is empty, and Linear ignores an empty text, so nothing is sent. ' +
-                    'To delete the document, archive it in Linear.',
+                reason: `${EMPTY_TEXT} To delete the document, archive it in Linear.`,
             });
             return;
         }
@@ -268,6 +266,13 @@ export async function push(options: PushOptions): Promise<PushReport> {
             return;
         }
         const { doc } = parseDocFile(file.content, basename(file.path));
+        if (doc.text.trim() === '') {
+            report.skipped.push({
+                path: file.path,
+                reason: `${EMPTY_TEXT} The document is created once the file has a text.`,
+            });
+            return;
+        }
         const id = pendingId ?? crypto.randomUUID();
         // The id is recorded, then written into the file, before Linear is asked: a create whose answer is lost
         // is sent again under the same id, so it never makes a second document.
@@ -340,6 +345,8 @@ export async function push(options: PushOptions): Promise<PushReport> {
         );
     }
 }
+
+const EMPTY_TEXT = 'The text is empty, and Linear ignores an empty text, so nothing is sent.';
 
 function unknownFolder(folder: string): string {
     const where = folder === '.' ? 'the top of the documents folder' : `\`${folder}/\``;

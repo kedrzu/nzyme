@@ -28,7 +28,8 @@ export const DiscordCommands = defineOpenApiCommands({
 });
 ```
 
-Register the returned command classes with the CLI. They give:
+Register the returned command classes with the CLI. A prefix of several words (`my-cli discord`)
+registers them under all of them. They give:
 
 - `discord schema` lists the tags (an untagged operation is grouped by its first path segment);
   `--search` and `--tag` list operations as `operationId METHOD /path — summary`; a name shows one
@@ -43,5 +44,9 @@ Register the returned command classes with the CLI. They give:
 - The credential is resolved only right before a request: never by `schema` or by a usage error.
 - It is scrubbed (`[redacted]`) from everything written, including echoed bodies and network errors.
 - Redirects are refused; a request times out after 30 s.
+- `refusedPaths` (optional) lists paths that `get` and `write` refuse, each with everything under it,
+  for a service whose GET is not always a read. Another spelling (`..`, percent-encoding, repeated
+  slashes, letter case) is refused too. A refused path is a usage error, before the credential is
+  resolved.
 - A failure exits 1 with `<service> <METHOD> <path> failed: <status>` as the first stderr line and the
   body indented below; nothing goes to stdout. Usage errors exit 2.

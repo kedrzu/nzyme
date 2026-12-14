@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/assistant",
-    "version": "0.20.0",
+    "version": "0.22.1",
     "description": "What personal assistants share: the ledger of everything that reached a person and what came of it, synced from pluggable sources (Gmail and WhatsApp built in)",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

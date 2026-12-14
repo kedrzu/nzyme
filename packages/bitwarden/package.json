@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/bitwarden",
-    "version": "0.21.0",
+    "version": "0.22.1",
     "description": "Bitwarden Secrets Manager as a secret store for @nzyme/secrets",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/vite-svg-vue",
-    "version": "0.21.0",
+    "version": "0.22.1",
     "description": "Vite plugin importing SVG files as static Vue functional components",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

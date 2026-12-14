@@ -21,7 +21,7 @@ export function defineOpenApiSchemaCommand(options: OpenApiCommandsOptions): Com
     const name = `${options.prefix} schema`;
 
     return class OpenApiSchemaCommand extends Command {
-        static override paths = [[options.prefix, 'schema']];
+        static override paths = [[...options.prefix.trim().split(/\s+/), 'schema']];
         static override usage = Command.Usage({
             category: options.service,
             description: `Browse the ${options.service} API spec: find operations, show one operation or schema`,

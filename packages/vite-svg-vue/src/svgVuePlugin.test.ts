@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'bun:test';
-import { rollup } from 'rollup';
-import type { Plugin } from 'rollup';
+import { rolldown } from 'rolldown';
+import type { Plugin } from 'vite';
 
 import { svgVuePlugin } from './svgVuePlugin.js';
 
@@ -14,7 +14,7 @@ describe('svgVuePlugin', () => {
         const { loaded, code } = await bundle(id);
 
         expect(loaded).toEqual([]);
-        expect(code).toContain(`h('svg', mergeProps(attrs, callerAttrs, { innerHTML }))`);
+        expect(code).toContain('h("svg", mergeProps(attrs, callerAttrs, { innerHTML }))');
     });
 
     test.each(['arrow-left.svg', 'arrow-left.svg?url', 'arrow-left.svg?raw', 'arrow-left.svg?component&inline'])(
@@ -63,7 +63,7 @@ async function bundle(id: string): Promise<BundleResult> {
         },
     };
 
-    const build = await rollup({ input: entry, external: ['vue'], plugins: [svgVuePlugin(), harness] });
+    const build = await rolldown({ input: entry, external: ['vue'], plugins: [svgVuePlugin(), harness] });
     const { output } = await build.generate({ format: 'es' });
     await build.close();
 

@@ -11,8 +11,8 @@ import { immutable } from '@nzyme/utils/immutable.js';
 export const calendarService: GoogleService = immutable<GoogleService>({
     name: 'CALENDAR',
     scopes: [
-        // Reading events and creating one; unlike the full `calendar` scope it cannot change sharing or
-        // calendars.
+        // Reading, creating, changing and deleting events; unlike the full `calendar` scope it cannot
+        // change sharing or calendars.
         'https://www.googleapis.com/auth/calendar.events',
         // `freebusy.query` does not accept `calendar.events`.
         'https://www.googleapis.com/auth/calendar.events.freebusy',

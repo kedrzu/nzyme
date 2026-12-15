@@ -1,5 +1,5 @@
 import { UsageError } from '@nzyme/cli-core';
-import { isEmailValid } from '@nzyme/validation/validators/email.js';
+import { isEmailValid } from '@nzyme/utils/isEmailValid.js';
 
 /**
  * The values of an attendee option (`--with`; comma-separated lists allowed) as lower-case addresses,

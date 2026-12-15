@@ -1,6 +1,6 @@
 import { immutable } from '@nzyme/utils/immutable.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
-import { isEmailValid } from '@nzyme/validation/validators/email.js';
+import { isEmailValid } from '@nzyme/utils/isEmailValid.js';
 
 import { canonicalTimeZone } from './utils/canonicalTimeZone.js';
 import { clockMinutes } from './utils/clockMinutes.js';

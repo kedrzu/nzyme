@@ -14,14 +14,6 @@ export interface ReadOwnEventParams {
     series: boolean;
 }
 
-/** The event a command changes or deletes. */
-export interface OwnEvent {
-    /** The event to act on: the series with `series`, otherwise the one the id names. */
-    event: calendar_v3.Schema$Event;
-    /** The event the id names, an occurrence when it belongs to a series. */
-    named: calendar_v3.Schema$Event;
-}
-
 /**
  * Reads the event of the account's primary calendar a command is about to change or delete, the whole
  * series with `series`. `null` when that event is deleted already. A `UsageError` when there is no such
@@ -30,7 +22,11 @@ export interface OwnEvent {
  * change every occurrence) and when `series` names an event that does not recur.
  * @util
  */
-export async function readOwnEvent({ client, id, series }: ReadOwnEventParams): Promise<OwnEvent | null> {
+export async function readOwnEvent({
+    client,
+    id,
+    series,
+}: ReadOwnEventParams): Promise<calendar_v3.Schema$Event | null> {
     const named = await getEvent(client, id);
     if (!named) {
         return null;
@@ -53,7 +49,7 @@ export async function readOwnEvent({ client, id, series }: ReadOwnEventParams): 
         );
     }
 
-    return { event, named };
+    return event;
 }
 
 /** The series of an occurrence, or the event itself when it is a series; a cancelled occurrence still names its series. */

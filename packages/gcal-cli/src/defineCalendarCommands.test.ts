@@ -620,30 +620,23 @@ test('an occurrence id changes that occurrence, --series the series, and a serie
     expect(bare.errors).toContain(`Event ${SERIES} is a recurring series: pass --series`);
 });
 
-test('update --series moves the series by the wall-clock shift of the occurrence named, from its original start, across DST', async () => {
+test("update --series sets a time of day in the series' own time zone, whatever --tz and the occurrence named", async () => {
     const calendars = { primary: { events: weeklySeries() } };
     const calendar = fake({ calendars });
-    // The occurrence was moved alone from 10:00 to 14:00 Warsaw time; the series is moved to 15:00.
-    const args = ['calendar', 'update', OCCURRENCE, '--series', '--start', '2026-12-15T15:00', '--tz', WARSAW];
+    const update = (...args: string[]) =>
+        run(calendar, ['calendar', 'update', OCCURRENCE, '--series', ...args, '--tz', NEW_YORK]);
 
-    const moved = await run(calendar, args);
-    const otherDay = await run(calendar, [
-        'calendar',
-        'update',
-        SERIES,
-        '--series',
-        '--start',
-        '2026-10-21T10:00',
-        '--tz',
-        WARSAW,
-    ]);
+    const moved = await update('--start', '15:00');
+    const longer = await update('--end', '16:30');
+    const dateTime = await update('--start', '2026-12-15T15:00');
 
-    expect(moved.errors).toBe('');
+    expect([moved.errors, longer.errors]).toEqual(['', '']);
     const [series] = calendars.primary.events;
-    // 15:00 in summer time on the series' first day; an hour long as before.
-    expect(series?.start).toEqual({ dateTime: '2026-10-20T13:00:00Z', timeZone: WARSAW });
-    expect(series?.end).toEqual({ dateTime: '2026-10-20T14:00:00Z', timeZone: WARSAW });
-    expect(otherDay.errors).toContain('A series moves only within its day');
+    // 15:00–16:30 Warsaw summer time on the series' first day, though --tz is New York and the occurrence
+    // named was moved alone to 14:00.
+    expect(series?.start).toEqual({ dateTime: '2026-10-20T13:00:00.000Z', timeZone: WARSAW });
+    expect(series?.end).toEqual({ dateTime: '2026-10-20T14:30:00.000Z', timeZone: WARSAW });
+    expect(dateTime.errors).toContain("With --series, --start must be a time of day (15:00) in the series' time zone");
 });
 
 test('delete cancels an own event and tells the attendees, run again it reports it deleted', async () => {

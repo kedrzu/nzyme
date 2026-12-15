@@ -57,8 +57,8 @@ export function defineCalendarDeleteCommand(params: GoogleCommandParams): Comman
                 binaryName: this.cli.binaryName,
                 account: this.account,
             });
-            const own = await readOwnEvent({ client, id: this.id, series: this.series });
-            if (!own) {
+            const event = await readOwnEvent({ client, id: this.id, series: this.series });
+            if (!event) {
                 this.context.stdout.write(`Already deleted: ${this.id}\n`);
                 return;
             }
@@ -67,7 +67,7 @@ export function defineCalendarDeleteCommand(params: GoogleCommandParams): Comman
                 await client.calendar.events.delete(
                     {
                         calendarId: 'primary',
-                        eventId: own.event.id ?? this.id,
+                        eventId: event.id ?? this.id,
                         sendUpdates: this.notify ? 'all' : 'none',
                     },
                     client.call,
@@ -80,7 +80,7 @@ export function defineCalendarDeleteCommand(params: GoogleCommandParams): Comman
             }
 
             this.context.stdout.write('Deleted:\n');
-            this.context.stdout.write(formatWrittenEvent(own.event, timeZone));
+            this.context.stdout.write(formatWrittenEvent(event, timeZone));
         }
     };
 }

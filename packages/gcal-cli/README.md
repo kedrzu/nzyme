@@ -82,7 +82,7 @@ offset are read, and every time is printed, in `--tz`: an IANA time zone, by def
 |`calendar busy <calendar…>`|For each calendar (an email address or a calendar id): its busy intervals merged, its out-of-office intervals marked `away`, or `free`|
 |`calendar slots [--with <email>…]`|The earliest times the account and every `--with` attendee are all free: `--duration` (default `30m`) on a `--step` grid (default `15m`), at most `--limit` (default 10), from now to 14 days on unless `--from`/`--to` say otherwise. Each slot in `--tz`, then each attendee's own time for it|
 |`calendar create --title <t> --start <date-time> (--duration <len> \| --end <date-time>)`|An event on the account's primary calendar; Google emails an invitation to each `--with <email>` (repeatable) and nobody else. `--meet` adds a Google Meet link, `--description` the event's text. Prints when (in `--tz`), title, attendees, Meet link, the event's link and its id|
-|`calendar update <id>`|Changes an event the account organizes: `--title`, `--description`, `--start` with `--end` or `--duration` (either alone keeps the other edge), `--add-attendee`/`--remove-attendee <email>` (repeatable; the others keep their answers), `--meet`/`--no-meet`. Prints the event as changed|
+|`calendar update <id>`|Changes an event the account organizes: `--title`, `--description`, `--start` with `--end` or `--duration` (either alone keeps the other edge), `--add-attendee`/`--remove-attendee <email>` (repeatable; the others keep their answers), `--meet`/`--no-meet`. With `--series`, the whole series; its `--start`/`--end` are then times of day in the series' own time zone. Prints the event as changed|
 |`calendar delete <id>`|Deletes an event the account organizes; prints it, or `Already deleted`|
 |`calendar timezone`|Writes the machine's time zone to the account's entry on the people list when it differs, printing the old and the new one|
 
@@ -128,8 +128,9 @@ out-of-office time of their work calendar or of any of their private calendars.
 - `update` and `delete` read the event first and refuse one another account organizes: a change made
   there would reach only the account's own copy, never the attendees. The id of a recurring event's
   occurrence (`events` marks it `recurring: yes`) acts on that occurrence; `--series` on the whole series,
-  and a series id without `--series` is refused. A series moves only within its day, since its rule
-  repeats on weekdays or month days. Google emails the attendees about every change unless `--no-notify`.
+  and a series id without `--series` is refused. With `--series`, `--start` and `--end` are times of day
+  (`15:00`) read in the series' own time zone, not `--tz`, and every occurrence keeps its day: moving a
+  series to another day is left to Google Calendar. Google emails the attendees about every change unless `--no-notify`.
   Each sets values rather than applying steps, so a run repeated after a timeout changes nothing more
   (`Already as asked`, `Already deleted`); after a series' time changed its occurrence ids may no longer
   exist, and the error says to list the events again.

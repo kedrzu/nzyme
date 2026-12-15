@@ -1,7 +1,6 @@
-import * as fs from 'node:fs/promises';
-import * as path from 'node:path';
-
 import { expect, test } from 'bun:test';
+
+import { readPackageSources } from '@nzyme/node-utils/readPackageSources.js';
 
 // The Gmail scopes allow sending and permanent deletion; only the code keeps the commands from them.
 // Trashing is allowed: the Trash keeps a message for 30 days, and nothing may empty it, which takes a
@@ -28,7 +27,7 @@ const FORBIDDEN = [
 ];
 
 test('no Gmail source calls a method that sends mail, permanently deletes a message, thread or draft, or writes a setting', async () => {
-    const sources = await readSources();
+    const sources = await readPackageSources(import.meta.dir);
 
     const found = sources.flatMap(({ file, text }) =>
         FORBIDDEN.filter(name => text.includes(name)).map(name => `${file}: ${name}`),
@@ -40,7 +39,7 @@ test('no Gmail source calls a method that sends mail, permanently deletes a mess
 
 // Only for a user label with no messages that no label rule protects.
 test('labels.delete is called only from the command that guards it', async () => {
-    const sources = await readSources();
+    const sources = await readPackageSources(import.meta.dir);
 
     const callers = sources.filter(({ text }) => text.includes('labels.delete')).map(({ file }) => file);
     expect(callers).toEqual(['defineGmailLabelsCleanupCommand.ts']);
@@ -48,20 +47,8 @@ test('labels.delete is called only from the command that guards it', async () =>
 
 // The command that refuses a forward and TRASH or SPAM in the action.
 test('filters.create is called only from the command that guards it', async () => {
-    const sources = await readSources();
+    const sources = await readPackageSources(import.meta.dir);
 
     const callers = sources.filter(({ text }) => text.includes('filters.create')).map(({ file }) => file);
     expect(callers).toEqual(['defineGmailFiltersCreateCommand.ts']);
 });
-
-/** Every `.ts` file of the package but tests and their fixtures (which name the endpoints to catch them), relative to `src`. */
-async function readSources() {
-    const files = await fs.readdir(import.meta.dir, { recursive: true });
-    const sources = files
-        .filter(file => file.endsWith('.ts') && !file.endsWith('.test.ts') && !file.startsWith('__fixtures__'))
-        .toSorted();
-
-    return await Promise.all(
-        sources.map(async file => ({ file, text: await fs.readFile(path.join(import.meta.dir, file), 'utf8') })),
-    );
-}

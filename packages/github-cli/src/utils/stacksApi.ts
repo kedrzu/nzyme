@@ -1,4 +1,5 @@
 import { UsageError } from '@nzyme/cli-core';
+import { errorStatus } from '@nzyme/utils/errorStatus.js';
 import { immutable } from '@nzyme/utils/immutable.js';
 
 import type { GithubConfig } from '../GithubConfig.js';
@@ -145,18 +146,20 @@ function readErrorResponse(
     error: unknown,
     statuses: ReadonlySet<number>,
 ): { data: unknown; status: number } | undefined {
+    if (!(error instanceof Error)) {
+        return undefined;
+    }
+
+    const status = errorStatus(error);
     if (
-        typeof error === 'object' &&
-        error !== null &&
-        'status' in error &&
-        typeof error.status === 'number' &&
-        statuses.has(error.status) &&
+        status !== undefined &&
+        statuses.has(status) &&
         'response' in error &&
         typeof error.response === 'object' &&
         error.response !== null &&
         'data' in error.response
     ) {
-        return { data: error.response.data, status: error.status };
+        return { data: error.response.data, status };
     }
 
     return undefined;

@@ -314,6 +314,27 @@
         "oxfmt": "0.82.0",
       },
     },
+    "packages/gcal-cli": {
+      "name": "@nzyme/gcal-cli",
+      "version": "0.22.2",
+      "dependencies": {
+        "@googleapis/calendar": "^20.2.0",
+        "@nzyme/cli-core": "workspace:*",
+        "@nzyme/google-auth": "workspace:*",
+        "@nzyme/ioc": "workspace:*",
+        "@nzyme/utils": "workspace:*",
+        "@nzyme/validation": "workspace:*",
+      },
+      "devDependencies": {
+        "@nzyme/node-utils": "workspace:*",
+        "@nzyme/secrets": "workspace:*",
+        "@nzyme/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.5",
+        "@types/node": "^26.6.6",
+        "@typescript/native-preview": "^7.0.0-dev.20260707.2",
+        "oxfmt": "0.82.0",
+      },
+    },
     "packages/gdrive-cli": {
       "name": "@nzyme/gdrive-cli",
       "version": "0.22.2",
@@ -1675,6 +1696,8 @@
 
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.7.3", "", { "dependencies": { "@eslint/core": "^1.2.1", "levn": "^0.4.1" } }, "sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q=="],
 
+    "@googleapis/calendar": ["@googleapis/calendar@20.2.0", "", { "dependencies": { "googleapis-common": "^9.0.0" } }, "sha512-w5z+D0z3RlikxjT311ykEcWQpPFN5CJPbA8QkISGIPfA8D2tbyFoFYLBwXZQwq8u+twZdpp1FnboSiLY/bjLcA=="],
+
     "@googleapis/drive": ["@googleapis/drive@27.1.0", "", { "dependencies": { "googleapis-common": "^9.0.0" } }, "sha512-z+CMvbc9vBE/M3C2GtYI4JVUre/BWkr5UM1z/Qtun+NTVWmd8KKM+ZGAOj5Jv8XWjPEwmV438HlX8Kc3pz8qiw=="],
 
     "@googleapis/gmail": ["@googleapis/gmail@22.2.0", "", { "dependencies": { "googleapis-common": "^9.0.0" } }, "sha512-xfIgwoTBGKlShgNXc8D4oy/px203YplCrD/3SORXF7BUWD6NKymm8NDTeR2riJt9JWbES5caJRIDteZnI3mSKw=="],
@@ -1936,6 +1959,8 @@
     "@nzyme/fetch-utils": ["@nzyme/fetch-utils@workspace:packages/fetch-utils"],
 
     "@nzyme/fireflies-cli": ["@nzyme/fireflies-cli@workspace:packages/fireflies-cli"],
+
+    "@nzyme/gcal-cli": ["@nzyme/gcal-cli@workspace:packages/gcal-cli"],
 
     "@nzyme/gdrive-cli": ["@nzyme/gdrive-cli@workspace:packages/gdrive-cli"],
 

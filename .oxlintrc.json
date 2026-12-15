@@ -55,6 +55,7 @@
                 "packages/discord-cli/**",
                 "packages/eslint/**",
                 "packages/esm/**",
+                "packages/gcal-cli/**",
                 "packages/gdrive-cli/**",
                 "packages/github-cli/**",
                 "packages/gmail-cli/**",

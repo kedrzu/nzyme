@@ -1,7 +1,6 @@
-import * as fs from 'node:fs/promises';
-import * as path from 'node:path';
-
 import { expect, test } from 'bun:test';
+
+import { readPackageSources } from '@nzyme/node-utils/readPackageSources.js';
 
 // The `drive` scope allows deleting files, emptying the trash and sharing; only the code keeps the
 // commands from it. Comments count too: a mention is either a call or an invitation to write one.
@@ -18,14 +17,8 @@ const FORBIDDEN = [
 ];
 
 test('no Drive source deletes a file permanently, empties the trash or touches sharing', async () => {
-    const files = await fs.readdir(import.meta.dir, { recursive: true });
-    // Tests and their fixtures name the endpoints to catch them.
-    const sources = files
-        .filter(file => file.endsWith('.ts') && !file.endsWith('.test.ts') && !file.startsWith('__fixtures__'))
-        .toSorted();
-    const texts = await Promise.all(
-        sources.map(async file => ({ file, text: await fs.readFile(path.join(import.meta.dir, file), 'utf8') })),
-    );
+    const texts = await readPackageSources(import.meta.dir);
+    const sources = texts.map(({ file }) => file);
 
     const found = texts.flatMap(({ file, text }) =>
         FORBIDDEN.filter(name => text.includes(name)).map(name => `${file}: ${name}`),

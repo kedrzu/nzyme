@@ -55,6 +55,7 @@ export * from './debounceAsyncFunction.js';
 export * from './deepCopy.js';
 export * from './deepEquals.js';
 export * from './defineEnum.js';
+export * from './errorStatus.js';
 export * from './formatDurationMs.js';
 export * from './formatElapsedMs.js';
 export * from './formatLocalDateTime.js';

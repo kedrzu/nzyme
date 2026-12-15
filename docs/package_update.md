@@ -126,7 +126,7 @@ and a standalone checkout of this repository is where they get run.
 ### Moving a locked version inside its range
 
 `bun install` does not re-resolve a range the lockfile already satisfies, and a bare `bun update`
-would take `nuxt`, `vite` and `rollup` past their walls, since their ranges allow it. To move one
+would take `rollup` past its wall, since its range allows it. To move one
 package and leave its published range alone: pin the exact version in each workspace that declares it,
 `bun install`, restore the manifests, `bun install` again.
 
@@ -188,13 +188,6 @@ Version-specific failures from past attempts. Never retry a listed version; dele
 newer version fixes it. One `###` per package and attempted version. A `blocked-by-consumer` entry is
 never retried from inside this repository — only a run in a consumer can show it fixed.
 
-### nuxt 4.5+ / vite 8 (attempted by a consumer 2026-10-26, reverted; re-checked 2026-11-09)
-
-- **Problem**: a consumer is held on nuxt 4.4.8 and vite 7. nuxt 4.6 requires vite 8 (`@nuxt/vite-builder@4.6.2` depends on `vite: ^8.3.4`), and vite 8's bundler drops environment-gated branches from **dynamically imported** chunks even when the gate is true. A consumer that gates lazily-loaded, non-production-only code on build-time environment constants loses that code from its non-production builds.
-- **Error**: in the consumer's tree-shaking test, the lazy chunk builds down to its unconditional marker; both guarded markers are eliminated, while the entry chunk is correct. It happens with `minify: false` too, so it is the bundler, not terser. Typecheck and app builds stay green.
-- **Status**: blocked-by-consumer
-- **Notes**: re-checked at vite 8.4.2 and 8.4.3 on 2026-12-14: still all three environment cases red. Re-checked at vite 8.4.1 on 2026-12-07: still all three environment cases red. Re-checked at vite 8.3.8 on 2026-11-23 and the consumer's tree-shaking test is **worse** — it now fails all three environment cases rather than two, so the production case loses a guarded branch too. Nothing has moved in our favour. Do not raise the `nuxt` or `vite` ranges or pins (`packages/nuxt-tools`, the Vue packages) past 4.4.x / 7.x, or the consumer gets a second Nuxt or Vite. nzyme's own share of the migration is known: nuxt 4.6 types the nitro hooks again, so the `@ts-expect-error nitro hooks are not typed` directive in `packages/nuxt-tools/src/outputFilesModule.ts` becomes an error (TS2578) and must go; `crossws` moves to the 0.4.x line with it (General Rules).
-
 ### rollup 4.62.3 through 4.71.0 (re-checked 2026-12-14)
 
 - **Problem**: `packages/pulumi/src/compileFunction.worker.ts` stops compiling — the
@@ -214,11 +207,11 @@ never retried from inside this repository — only a run in a consumer can show 
 
 ### rollup-plugin-bundle-stats 4.23.1 (not attempted, 2026-11-02)
 
-- **Problem**: it adds optional peers `rollup: ^4.66.0` and `vite: ^8.3.5`, both past this repository's
-  walls (rollup 4.62.2, vite 7.x), and fixes nothing here: the pin on `rollup-plugin-stats@2.1.3` is
-  unchanged.
-- **Status**: skip — blocked-by-rollup and blocked-by-consumer (the two entries above).
-- **Notes**: stay on 4.22.3 until rollup and vite can both meet the peers. `^4.22.3` lets a consumer's
+- **Problem**: it adds optional peers `rollup: ^4.66.0` and `vite: ^8.3.5`; rollup's is past this
+  repository's wall (rollup 4.62.2), and it fixes nothing here: the pin on `rollup-plugin-stats@2.1.3`
+  is unchanged.
+- **Status**: skip — blocked-by-rollup (the entry above).
+- **Notes**: stay on 4.22.3 until rollup can meet the peer. `^4.22.3` lets a consumer's
   lockfile take 4.23.1 on its own; the peers are optional, so that only warns.
 
 ### typescript 7.x — the target is 7.1, not 7.0 (upstream checked 2026-12-07)
@@ -290,7 +283,7 @@ superseded on schedule by this path.
   5 retypes `Assertion<T = any>` as `Assertion<R extends void | Promise<void> = void, T = unknown>`,
   so the declaration merge in `packages/vitest/src/index.ts` must repeat that parameter list and
   return `R` instead of `void` (General Rules → vitest). vitest 5 peers `vite: ^6.4 || ^7 || ^8`, so
-  vite 7 does not block it.
+  the vite line does not block it.
 
 ### Published-range majors (not attempted; last listed 2026-12-14)
 

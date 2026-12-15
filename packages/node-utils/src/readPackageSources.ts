@@ -8,12 +8,6 @@ export interface PackageSource {
     text: string;
 }
 
-/** Options of {@link readPackageSources}. */
-export interface ReadPackageSourcesOptions {
-    /** Further files to leave out, relative to the directory (a generated schema). */
-    exclude?: readonly string[];
-}
-
 /**
  * Every `.ts` file under a directory but tests (`*.test.ts`) and their `__fixtures__` (which name what
  * the tests catch), sorted: what a test scanning a package for forbidden API calls reads.
@@ -25,21 +19,11 @@ export interface ReadPackageSourcesOptions {
  * const found = sources.filter(({ text }) => text.includes('messages.delete'));
  * ```
  */
-export async function readPackageSources(
-    dir: string,
-    options: ReadPackageSourcesOptions = {},
-): Promise<PackageSource[]> {
-    const exclude = new Set(options.exclude);
+export async function readPackageSources(dir: string): Promise<PackageSource[]> {
     const files = await fs.readdir(dir, { recursive: true });
     const sources = files
         .map(file => file.split(path.sep).join('/'))
-        .filter(
-            file =>
-                file.endsWith('.ts') &&
-                !file.endsWith('.test.ts') &&
-                !file.startsWith('__fixtures__') &&
-                !exclude.has(file),
-        )
+        .filter(file => file.endsWith('.ts') && !file.endsWith('.test.ts') && !file.startsWith('__fixtures__'))
         .toSorted();
 
     return await Promise.all(

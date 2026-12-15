@@ -8,7 +8,7 @@ import { readPackageSources } from '@nzyme/node-utils/readPackageSources.js';
 const FORBIDDEN = ["'DELETE'", '"DELETE"', "'PUT'", '"PUT"'];
 
 test('no Spotify source names the DELETE or PUT method', async () => {
-    const sources = await readPackageSources(import.meta.dir, { exclude: ['schema.gen.ts'] });
+    const sources = (await readPackageSources(import.meta.dir)).filter(({ file }) => file !== 'schema.gen.ts');
 
     const found = sources.flatMap(({ file, text }) =>
         FORBIDDEN.filter(name => text.includes(name)).map(name => `${file}: ${name}`),

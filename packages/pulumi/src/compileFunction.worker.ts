@@ -76,7 +76,7 @@ const rollupResult = await rollup({
         // and minified like the rest of the bundle. Plugins that must win module resolution over
         // node-resolve do so with `order: 'pre'` hooks, which position does not affect.
         ...extraPlugins,
-        options.stats && bundleStats({}),
+        options.stats && bundleStatsPlugin(),
         options.sourcemaps && upstreamSourcemapsPlugin(),
         cloudFront &&
             babel({
@@ -222,4 +222,13 @@ function isPluginFactory(value: unknown): value is (options: unknown) => unknown
 
 function isRollupPlugin(value: unknown): value is Plugin {
     return typeof value === 'object' && value !== null && 'name' in value && typeof value.name === 'string';
+}
+
+/**
+ * `rollup-plugin-bundle-stats`, typed against the installed rollup. The plugin pins `rollup-plugin-stats`, which
+ * declares its own copy of rollup's output types; once rollup made `SourceMap.file` optional (4.71) that copy no
+ * longer matches, though the plugin only reads the bundle and runs unchanged.
+ */
+function bundleStatsPlugin(): Plugin {
+    return bundleStats({}) as unknown as Plugin;
 }

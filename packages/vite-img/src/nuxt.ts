@@ -1,4 +1,5 @@
 import { addVitePlugin, defineNuxtModule } from 'nuxt/kit';
+import type { NuxtModule } from 'nuxt/schema';
 
 import { dropImageAssets } from './dropImageAssets.js';
 import { imgPlugin } from './imgPlugin.js';
@@ -11,7 +12,7 @@ export type ImgModuleOptions = ImgPluginOptions;
  * Wires `@nzyme/vite-img` into a Nuxt app: registers `imgPlugin` with the module's options, keeps image variants out
  * of Nuxt's prefetch hints and adds the `?img` import types to the generated TypeScript config.
  */
-export default defineNuxtModule<ImgModuleOptions>({
+const imgModule: NuxtModule<ImgModuleOptions> = defineNuxtModule<ImgModuleOptions>({
     meta: { name: '@nzyme/vite-img', configKey: 'nzymeImg' },
     setup(options, nuxt) {
         addVitePlugin(imgPlugin(options));
@@ -21,3 +22,5 @@ export default defineNuxtModule<ImgModuleOptions>({
         });
     },
 });
+
+export default imgModule;

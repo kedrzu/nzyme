@@ -30,7 +30,8 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   commands), `spotify-cli` (Spotify for agents: taste profile, search, playlists and the queue; never removes
   anything), `whatsapp-cli` (read-only WhatsApp from the macOS desktop app's database: chats, messages,
   attachments; a typed library and a `whatsapp` binary that runs on Node, for `npx`)
-- **Private, never published:** `github-cli`, `linear`, `sentry-cli`
+- **Private, never published:** `github-cli`, `linear`, `linear-docs` (a two-way sync of Linear documents and
+  project overviews with a local Markdown folder, run from Claude Code hooks), `sentry-cli`
 
 `bun run index` (also run by setup) generates a gitignored code map:
 

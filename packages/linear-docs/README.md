@@ -1,6 +1,6 @@
 # @nzyme/linear-docs
 
-A two-way sync of Linear documents and project overviews with a local Markdown folder, run from Claude Code hooks, so an agent reads and edits them as files. Private: it signs in through `@nzyme/linear`.
+A two-way sync of Linear documents and project overviews with a local Markdown folder, run from Claude Code hooks, so an agent reads and edits them as files. Private: it signs in through `@nzyme/linear`. Why it is built this way: `docs/decisions/linear-documents-sync-through-hooks.md`.
 
 ## Setup
 
@@ -31,7 +31,7 @@ A two-way sync of Linear documents and project overviews with a local Markdown f
    }
    ```
 
-3. Each person signs in with the product's Linear sign-in command, then runs `cli docs pull` once. The first run adds `/documents` to the clone's `.git/info/exclude`, so private documents are never committed.
+3. Each person signs in with the product's Linear sign-in command, then runs `cli docs pull` once (`cli docs sync` pulls, then sends every local edit, with no time limit). The first run adds `/documents` to the clone's `.git/info/exclude`, so private documents are never committed.
 
 ## How it works for the agent
 
@@ -80,7 +80,7 @@ New text on a project is never written into a file, as it is always new: it goes
 
 Cadence:
 
-- Session start: the full pull, then the push. Prompt: the incremental pull, then the push, at most once a minute. Post-tool-use: the one edited file, never a pull, and skipped while another run holds the lock (the stop sends it). Stop and session end: the push.
+- Session start: the full pull, then the push, skipped while another session syncs. Prompt: the incremental pull, then the push, at most once a minute. Post-tool-use: the one edited file, never a pull, and skipped while another run holds the lock (the stop sends it). Stop: waits up to 15 s for the lock, then the push. Session end: the push.
 - The full pull lists every document, project, update and comment and fetches every body. The incremental pull asks only for records whose `updatedAt` is after the latest one the last pull saw (less a 10-minute overlap) and fetches only those whose `updatedAt` differs from the one the state keeps; a project with a new or changed update or comment has its file regenerated.
 - Linear moves a document's `updatedAt` when a person edits it in Linear's editor, but not when its text changes through the API. So after sending a document's text the push sets its icon colour to another one and back, which moves `updatedAt` and leaves no trace in its history; if that fails, the text still counts as sent, and other people's mirrors get it at their next session start. A project's `updatedAt` moves with its overview. A push tells a change in Linear by comparing the text itself, never `updatedAt`, so it never overwrites an edit made in Linear.
 - Only the full pull removes the files of records missing from its complete listing; a failed listing removes nothing.

@@ -11,11 +11,12 @@ import { immutable } from '@nzyme/utils/immutable.js';
 export const calendarService: GoogleService = immutable<GoogleService>({
     name: 'CALENDAR',
     scopes: [
-        // Reading events; unlike the full `calendar` scope it cannot change sharing or calendars.
+        // Reading events and creating one; unlike the full `calendar` scope it cannot change sharing or
+        // calendars.
         'https://www.googleapis.com/auth/calendar.events',
         // `freebusy.query` does not accept `calendar.events`.
         'https://www.googleapis.com/auth/calendar.events.freebusy',
-        // `calendars.get`: a calendar's time zone, and the primary calendar's id here.
+        // `calendars.get`: the primary calendar's id, which is the account's address.
         'https://www.googleapis.com/auth/calendar.calendars.readonly',
     ],
     async resolveEmail(auth, rootUrl) {

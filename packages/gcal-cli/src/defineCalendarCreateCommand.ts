@@ -18,6 +18,7 @@ import { parseAttendees } from './utils/parseAttendees.js';
 import { parseDateTime } from './utils/parseDateTime.js';
 import { parseDurationOption } from './utils/parseDurationOption.js';
 import { parseTimeZone } from './utils/parseTimeZone.js';
+import { writtenSpan } from './utils/writtenSpan.js';
 
 /** What makes two `create` runs the same event, and so its id. */
 interface EventIdentity {
@@ -148,8 +149,7 @@ function toEvent({ id, identity, timeZone, description, meet }: ToEventParams): 
         id,
         summary: identity.title,
         description,
-        start: { dateTime: new Date(identity.time.start).toISOString(), timeZone },
-        end: { dateTime: new Date(identity.time.end).toISOString(), timeZone },
+        ...writtenSpan(identity.time, timeZone),
         attendees: identity.attendees.map(email => ({ email })),
         // The event id as the request id: Google ignores a repeated one rather than adding a second conference.
         conferenceData: meet

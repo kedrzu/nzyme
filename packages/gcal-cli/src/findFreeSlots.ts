@@ -4,6 +4,7 @@ import type { CalendarPerson } from './CalendarPeople.js';
 import { WEEKDAYS } from './CalendarPeople.js';
 import type { TimeInterval } from './TimeInterval.js';
 import { clockMinutes } from './utils/clockMinutes.js';
+import { instantAt } from './utils/instantAt.js';
 import { mergeIntervals } from './utils/mergeIntervals.js';
 
 /** One person a slot must suit. */
@@ -61,22 +62,18 @@ function workingWindows(hours: Pick<CalendarPerson, 'workingHours' | 'timeZone'>
     const { workingHours, timeZone } = hours;
     const first = Temporal.Instant.fromEpochMilliseconds(range.start).toZonedDateTimeISO(timeZone).toPlainDate();
     const windows: TimeInterval[] = [];
-    for (let date = first; instantAt(date, 0) < range.end; date = date.add({ days: 1 })) {
+    for (let date = first; instantAt(date, 0, timeZone) < range.end; date = date.add({ days: 1 })) {
         const weekday = WEEKDAYS[date.dayOfWeek - 1];
         assert(weekday, 'dayOfWeek is 1 to 7');
         for (const [start, end] of workingHours[weekday] ?? []) {
-            windows.push({ start: instantAt(date, minutesOf(start)), end: instantAt(date, minutesOf(end)) });
+            windows.push({
+                start: instantAt(date, minutesOf(start), timeZone),
+                end: instantAt(date, minutesOf(end), timeZone),
+            });
         }
     }
 
     return mergeIntervals(windows);
-
-    // Minutes are added to the clock, so `24:00` is the next midnight and a DST change on that day
-    // does not shift the hours; a time the change skips moves forward by the gap.
-    function instantAt(date: Temporal.PlainDate, minutes: number) {
-        return date.toPlainDateTime().add({ minutes }).toZonedDateTime(timeZone, { disambiguation: 'compatible' })
-            .epochMilliseconds;
-    }
 }
 
 function minutesOf(clock: string) {

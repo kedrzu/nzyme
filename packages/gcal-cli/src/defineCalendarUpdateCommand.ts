@@ -13,11 +13,13 @@ import { createCalendarClient } from './createCalendarClient.js';
 import type { TimeInterval } from './TimeInterval.js';
 import { clockMinutes } from './utils/clockMinutes.js';
 import { formatWrittenEvent } from './utils/formatWrittenEvent.js';
+import { instantAt } from './utils/instantAt.js';
 import { parseAttendees } from './utils/parseAttendees.js';
 import { parseDateTime } from './utils/parseDateTime.js';
 import { parseDurationOption } from './utils/parseDurationOption.js';
 import { parseTimeZone } from './utils/parseTimeZone.js';
 import { readOwnEvent } from './utils/readOwnEvent.js';
+import { writtenSpan } from './utils/writtenSpan.js';
 
 /**
  * A patch body. `conferenceData: null` is how the API removes a Meet link (with `conferenceDataVersion=1`),
@@ -220,18 +222,10 @@ function seriesTime(series: calendar_v3.Schema$Event, time: TimeOptions) {
             );
         }
 
-        return day.toPlainDateTime().add({ minutes }).toZonedDateTime(timeZone).epochMilliseconds;
+        return instantAt(day, minutes, timeZone);
     });
 
     return writtenSpan(after, timeZone);
-}
-
-/** A span as the event's `start` and `end`, in the time zone. */
-function writtenSpan({ start, end }: TimeInterval, timeZone: string) {
-    return {
-        start: { dateTime: new Date(start).toISOString(), timeZone },
-        end: { dateTime: new Date(end).toISOString(), timeZone },
-    };
 }
 
 /**
@@ -240,7 +234,7 @@ function writtenSpan({ start, end }: TimeInterval, timeZone: string) {
  */
 function newSpan(span: TimeInterval, time: TimeOptions, read: (value: string, option: string) => number): TimeInterval {
     const start = time.start === undefined ? span.start : read(time.start, '--start');
-    let end = start + spanLength(span);
+    let end = start + (span.end - span.start);
     if (time.end !== undefined) {
         end = read(time.end, '--end');
     } else if (time.duration !== undefined) {
@@ -267,10 +261,6 @@ function currentSpan(event: calendar_v3.Schema$Event): TimeInterval {
 /** Whether a new time is the one the event has, so a rerun sends no second notice. */
 function sameInstant(time: calendar_v3.Schema$EventDateTime, current: calendar_v3.Schema$EventDateTime | undefined) {
     return Date.parse(time.dateTime ?? '') === Date.parse(current?.dateTime ?? '');
-}
-
-function spanLength({ start, end }: TimeInterval) {
-    return end - start;
 }
 
 /** Params of {@link changedAttendees}. */

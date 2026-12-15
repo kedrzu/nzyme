@@ -2,6 +2,8 @@ import { Option } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import type { GoogleCommandParams } from '@nzyme/google-auth/GoogleCommandParams.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 import { createCalendarClient } from './createCalendarClient.js';
 import type { TimeInterval } from './intervals.js';
@@ -19,7 +21,7 @@ export function defineCalendarBusyCommand(params: GoogleCommandParams): CommandC
     const { prefix } = params;
 
     return class CalendarBusyCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'busy']];
+        static override paths = [commandPath(prefix, 'busy')];
         static override usage = Command.Usage({
             category: 'Google Calendar',
             description: 'Show when calendars are busy',
@@ -33,8 +35,11 @@ export function defineCalendarBusyCommand(params: GoogleCommandParams): CommandC
                 \`<id>: not readable (<reason>)\` and is not free.
             `,
             examples: [
-                ['Two colleagues this week', `${prefix} busy ann@example.com bob@example.com`],
-                ['Tomorrow afternoon', `${prefix} busy ann@example.com --from 2026-12-15T12:00 --to 2026-12-15T18:00`],
+                ['Two colleagues this week', `$0 ${commandLine(prefix, 'busy ann@example.com bob@example.com')}`],
+                [
+                    'Tomorrow afternoon',
+                    `$0 ${commandLine(prefix, 'busy ann@example.com --from 2026-12-15T12:00 --to 2026-12-15T18:00')}`,
+                ],
             ],
         });
 
@@ -47,7 +52,7 @@ export function defineCalendarBusyCommand(params: GoogleCommandParams): CommandC
         account = Option.String('--account', { description: 'The account to act as; needed when several are usable' });
 
         override async run() {
-            const timeZone = parseTimeZone(this.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+            const timeZone = parseTimeZone(this.timeZone);
             const range = parseTimeRange({ from: this.from, to: this.to, timeZone, now: Date.now() });
             const client = await createCalendarClient({
                 auth: this.container.resolve(params.auth),

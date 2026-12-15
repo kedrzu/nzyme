@@ -2,6 +2,8 @@ import { Option, UsageError } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { parseCount } from '@nzyme/cli-core/utils/parseCount.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 import { formatDurationMs } from '@nzyme/utils/formatDurationMs.js';
 
 import type { CalendarPeopleCommandParams } from './CalendarCommandsOptions.js';
@@ -16,8 +18,7 @@ import { parseTimeRange, parseTimeZone } from './parseTimeRange.js';
 import type { CalendarBusyTimes } from './readBusyTimes.js';
 import { readBusyTimes } from './readBusyTimes.js';
 import { parseDurationOption } from './utils/parseDurationOption.js';
-import { wallTimeAt } from './utils/wallTimeAt.js';
-import { zonedTimeToEpoch } from './utils/zonedTimeToEpoch.js';
+import { startOfDay } from './utils/startOfDay.js';
 
 /** Days searched when `--to` is not given. */
 const DEFAULT_DAYS = 14;
@@ -41,7 +42,7 @@ export function defineCalendarSlotsCommand(params: CalendarPeopleCommandParams):
     const { prefix } = params;
 
     return class CalendarSlotsCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'slots']];
+        static override paths = [commandPath(prefix, 'slots')];
         static override usage = Command.Usage({
             category: 'Google Calendar',
             description: 'Find times when people are all free',
@@ -58,8 +59,14 @@ export function defineCalendarSlotsCommand(params: CalendarPeopleCommandParams):
                 tell the person.
             `,
             examples: [
-                ['A half hour with two colleagues', `${prefix} slots --with ann@example.com --with bob@example.com`],
-                ['An hour next week', `${prefix} slots --with ann@example.com --duration 1h --from 2026-12-21`],
+                [
+                    'A half hour with two colleagues',
+                    `$0 ${commandLine(prefix, 'slots --with ann@example.com --with bob@example.com')}`,
+                ],
+                [
+                    'An hour next week',
+                    `$0 ${commandLine(prefix, 'slots --with ann@example.com --duration 1h --from 2026-12-21')}`,
+                ],
             ],
         });
 
@@ -75,7 +82,7 @@ export function defineCalendarSlotsCommand(params: CalendarPeopleCommandParams):
         account = Option.String('--account', { description: 'The account to act as; needed when several are usable' });
 
         override async run() {
-            const timeZone = parseTimeZone(this.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+            const timeZone = parseTimeZone(this.timeZone);
             const durationMs = parseDurationOption(this.duration, '--duration');
             const stepMs = parseDurationOption(this.step, '--step');
             const limit = parseCount({ value: this.limit, option: '--limit' });
@@ -233,7 +240,6 @@ function formatSlot(slot: TimeInterval, attendees: readonly SlotAttendee[], time
 
 /** The first start at or after the instant on the step grid counted from that day's midnight in the zone. */
 function roundUp(epochMs: number, stepMs: number, timeZone: string) {
-    const { year, month, day } = wallTimeAt(epochMs, timeZone);
-    const midnight = zonedTimeToEpoch({ year, month, day, hour: 0, minute: 0, second: 0 }, timeZone);
+    const midnight = startOfDay(epochMs, timeZone);
     return midnight + Math.ceil((epochMs - midnight) / stepMs) * stepMs;
 }

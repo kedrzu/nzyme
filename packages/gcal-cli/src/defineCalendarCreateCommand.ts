@@ -7,6 +7,8 @@ import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
 import { formatHeaderBlock } from '@nzyme/cli-core/utils/formatHeaderBlock.js';
 import type { GoogleCommandParams } from '@nzyme/google-auth/GoogleCommandParams.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 import { errorStatus } from '@nzyme/utils/errorStatus.js';
 
 import type { CalendarClient } from './createCalendarClient.js';
@@ -37,7 +39,7 @@ export function defineCalendarCreateCommand(params: GoogleCommandParams): Comman
     const { prefix } = params;
 
     return class CalendarCreateCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'create']];
+        static override paths = [commandPath(prefix, 'create')];
         static override usage = Command.Usage({
             category: 'Google Calendar',
             description: 'Create an event and invite its attendees',
@@ -54,7 +56,7 @@ export function defineCalendarCreateCommand(params: GoogleCommandParams): Comman
             examples: [
                 [
                     'Half an hour with a colleague, on Meet',
-                    `${prefix} create --title "Weekly sync" --start 2026-12-15T10:00 --duration 30m --with ann@example.com --meet`,
+                    `$0 ${commandLine(prefix, 'create --title "Weekly sync" --start 2026-12-15T10:00 --duration 30m --with ann@example.com --meet')}`,
                 ],
             ],
         });
@@ -72,7 +74,7 @@ export function defineCalendarCreateCommand(params: GoogleCommandParams): Comman
         account = Option.String('--account', { description: 'The account to act as; needed when several are usable' });
 
         override async run() {
-            const timeZone = parseTimeZone(this.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+            const timeZone = parseTimeZone(this.timeZone);
             const title = this.title.trim();
             if (!title) {
                 throw new UsageError('--title must not be empty.');

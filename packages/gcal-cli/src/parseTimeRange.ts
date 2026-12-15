@@ -1,6 +1,9 @@
 import { UsageError } from '@nzyme/cli-core';
 
 import type { TimeInterval } from './intervals.js';
+import { canonicalTimeZone } from './utils/canonicalTimeZone.js';
+import { machineTimeZone } from './utils/machineTimeZone.js';
+import { startOfDay } from './utils/startOfDay.js';
 import type { WallTime } from './utils/wallTimeAt.js';
 import { wallTimeAt } from './utils/wallTimeAt.js';
 import { zonedTimeToEpoch } from './utils/zonedTimeToEpoch.js';
@@ -45,15 +48,17 @@ export function parseTimeRange(params: ParseTimeRangeParams): TimeInterval {
 }
 
 /**
- * The IANA time zone of `--tz`, in its canonical spelling.
+ * The IANA time zone of `--tz`, in its canonical spelling; the machine's when `--tz` is unset.
  * @__NO_SIDE_EFFECTS__
  */
-export function parseTimeZone(value: string): string {
-    try {
-        return new Intl.DateTimeFormat('en-US', { timeZone: value }).resolvedOptions().timeZone;
-    } catch {
-        throw new UsageError(`--tz must be an IANA time zone such as Europe/Warsaw, got "${value}".`);
+export function parseTimeZone(value: string | undefined): string {
+    const zone = value ?? machineTimeZone();
+    const timeZone = canonicalTimeZone(zone);
+    if (timeZone === undefined) {
+        throw new UsageError(`--tz must be an IANA time zone such as Europe/Warsaw, got "${zone}".`);
     }
+
+    return timeZone;
 }
 
 /**
@@ -107,11 +112,6 @@ function parseCalendarTime(value: string, option: string, timeZone: string): Cal
             ? zonedTimeToEpoch(wall, timeZone)
             : Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second) - offsetMs(offset);
     return { start: instant, end: instant, isDate: false };
-}
-
-function startOfDay(epochMs: number, timeZone: string) {
-    const wall = wallTimeAt(epochMs, timeZone);
-    return zonedTimeToEpoch({ ...wall, hour: 0, minute: 0, second: 0 }, timeZone);
 }
 
 /** Whole days later on the zone's clock, so a DST change does not shift the time of day. */

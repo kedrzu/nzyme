@@ -1,9 +1,12 @@
 import { Option, UsageError } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
+import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
+import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 import type { CalendarPeopleCommandParams } from './CalendarCommandsOptions.js';
 import { createCalendarClient } from './createCalendarClient.js';
+import { machineTimeZone } from './utils/machineTimeZone.js';
 
 /**
  * Defines `<prefix> timezone`: writes the machine's time zone to the signed-in person's entry on the
@@ -15,7 +18,7 @@ export function defineCalendarTimezoneCommand(params: CalendarPeopleCommandParam
     const { prefix } = params;
 
     return class CalendarTimezoneCommand extends Command {
-        static override paths = [[...prefix.split(' '), 'timezone']];
+        static override paths = [commandPath(prefix, 'timezone')];
         static override usage = Command.Usage({
             category: 'Google Calendar',
             description: "Publish the machine's time zone to the people list",
@@ -25,7 +28,7 @@ export function defineCalendarTimezoneCommand(params: CalendarPeopleCommandParam
                 prints that it is current. Others' slot searches read the account's working hours in
                 this zone. Fails when the account has no entry on the list.
             `,
-            examples: [['Publish it', `${prefix} timezone`]],
+            examples: [['Publish it', `$0 ${commandLine(prefix, 'timezone')}`]],
         });
 
         account = Option.String('--account', { description: 'The account to act as; needed when several are usable' });
@@ -38,7 +41,7 @@ export function defineCalendarTimezoneCommand(params: CalendarPeopleCommandParam
                 account: this.account,
             });
             const people = this.container.resolve(params.people);
-            const machineZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            const machineZone = machineTimeZone();
 
             const person = (await people.list()).find(entry => entry.email === email.toLowerCase());
             if (!person) {

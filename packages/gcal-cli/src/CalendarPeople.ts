@@ -1,6 +1,8 @@
 import { immutable } from '@nzyme/utils/immutable.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 
+import { canonicalTimeZone } from './utils/canonicalTimeZone.js';
+
 /** The days of the week, as the keys of {@link WorkingHours}. */
 export const WEEKDAYS = immutable(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const);
 
@@ -119,12 +121,9 @@ export function parseCalendarPerson(value: unknown, source: string): CalendarPer
     }
 
     function parseTimeZone(timeZone: unknown) {
-        if (typeof timeZone === 'string' && timeZone) {
-            try {
-                return new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
-            } catch {
-                // Reported below, as every other bad field.
-            }
+        const canonical = typeof timeZone === 'string' && timeZone ? canonicalTimeZone(timeZone) : undefined;
+        if (canonical !== undefined) {
+            return canonical;
         }
 
         throw invalid('timeZone must be an IANA time zone such as Europe/Warsaw');

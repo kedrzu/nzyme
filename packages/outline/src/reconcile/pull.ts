@@ -2,6 +2,7 @@ import { mkdir, readdir, rename, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 
 import { assert } from '@nzyme/utils/assert.js';
+import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 
 import { discoverFull, discoverIncremental } from '../discover/discover.js';
 import { DRAFTS_FOLDER, assignPaths } from '../discover/tree.js';
@@ -13,7 +14,6 @@ import type { OutlineClient } from '../outline/OutlineClient.js';
 import type { OutlineDocument } from '../outline/OutlineTypes.js';
 import { contentHash } from '../state/contentHash.js';
 import type { DocState, StateStore, SyncState } from '../state/StateStore.js';
-import { isErrorCode } from '../utils/isErrorCode.js';
 import { isInside } from '../utils/isInside.js';
 import { pathDepth } from '../utils/pathDepth.js';
 import { pathExists } from '../utils/pathExists.js';

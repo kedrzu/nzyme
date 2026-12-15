@@ -2,6 +2,7 @@ import { appendFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { assertNever } from '@nzyme/utils/assertNever.js';
+import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 
 import { LoginRequiredError, TokenRequestError, createTokenProvider } from '../auth/tokens.js';
 import type { OutlineTokenStore } from '../auth/tokens.js';
@@ -12,7 +13,6 @@ import type { OutlineUser } from '../outline/OutlineTypes.js';
 import { acquireLock, tryAcquireLock } from '../state/lock.js';
 import type { LockHandle } from '../state/lock.js';
 import type { StateStore, SyncState } from '../state/StateStore.js';
-import { isErrorCode } from '../utils/isErrorCode.js';
 import { resolveWorkspace } from '../sync/resolveWorkspace.js';
 import type { Workspace } from '../sync/resolveWorkspace.js';
 import { syncOnce } from '../sync/syncOnce.js';

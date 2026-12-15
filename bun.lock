@@ -515,6 +515,24 @@
         "clipanion": "^4.0.0-rc.4",
       },
     },
+    "packages/linear-docs": {
+      "name": "@nzyme/linear-docs",
+      "version": "0.22.2",
+      "dependencies": {
+        "@nzyme/cli-core": "workspace:*",
+        "@nzyme/ioc": "workspace:*",
+        "@nzyme/linear": "workspace:*",
+        "@nzyme/utils": "workspace:*",
+        "yaml": "^2.9.1",
+      },
+      "devDependencies": {
+        "@nzyme/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.3",
+        "@types/node": "^26.6.6",
+        "@typescript/native-preview": "^7.0.0-dev.20260707.2",
+        "oxfmt": "0.82.0",
+      },
+    },
     "packages/logging": {
       "name": "@nzyme/logging",
       "version": "0.22.2",
@@ -1948,6 +1966,8 @@
     "@nzyme/lastfm-cli": ["@nzyme/lastfm-cli@workspace:packages/lastfm-cli"],
 
     "@nzyme/linear": ["@nzyme/linear@workspace:packages/linear"],
+
+    "@nzyme/linear-docs": ["@nzyme/linear-docs@workspace:packages/linear-docs"],
 
     "@nzyme/logging": ["@nzyme/logging@workspace:packages/logging"],
 

@@ -17,6 +17,7 @@ import type { TimeInterval } from './intervals.js';
 import { formatInterval } from './intervals.js';
 import { parseDateTime, parseTimeZone } from './parseTimeRange.js';
 import { eventConferenceLink } from './utils/eventConferenceLink.js';
+import { parseAttendees } from './utils/parseAttendees.js';
 import { parseDurationOption } from './utils/parseDurationOption.js';
 
 /** What makes two `create` runs the same event, and so its id. */
@@ -91,7 +92,7 @@ export function defineCalendarCreateCommand(params: GoogleCommandParams): Comman
                 account: client.email.toLowerCase(),
                 title,
                 time,
-                attendees: parseAttendees(this.attendees, client.email),
+                attendees: parseAttendees(this.attendees).filter(email => email !== client.email.toLowerCase()),
             };
 
             const id = eventId(identity);
@@ -123,18 +124,6 @@ export function defineCalendarCreateCommand(params: GoogleCommandParams): Comman
             return { start, end };
         }
     };
-}
-
-/** `--with` values, comma-separated lists allowed, as lower-case addresses: each once, never the account. */
-function parseAttendees(values: readonly string[], account: string) {
-    const emails = values.flatMap(value => value.split(',')).map(email => email.trim().toLowerCase());
-    for (const email of emails) {
-        if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
-            throw new UsageError(`--with must be an email address, got "${email}".`);
-        }
-    }
-
-    return [...new Set(emails)].filter(email => email !== account.toLowerCase()).toSorted();
 }
 
 /**

@@ -34,7 +34,8 @@
         "@nzyme/google-auth": "workspace:*",
         "@nzyme/ioc": "workspace:*",
         "@nzyme/node-utils": "workspace:*",
-        "@nzyme/utils": "workspace:*"
+        "@nzyme/utils": "workspace:*",
+        "@nzyme/validation": "workspace:*"
     },
     "devDependencies": {
         "@nzyme/secrets": "workspace:*",

@@ -17,6 +17,7 @@ import { formatInterval, mergeIntervals } from './intervals.js';
 import { parseTimeRange, parseTimeZone } from './parseTimeRange.js';
 import type { CalendarBusyTimes } from './readBusyTimes.js';
 import { readBusyTimes } from './readBusyTimes.js';
+import { parseAttendees } from './utils/parseAttendees.js';
 import { parseDurationOption } from './utils/parseDurationOption.js';
 import { startOfDay } from './utils/startOfDay.js';
 
@@ -108,10 +109,9 @@ export function defineCalendarSlotsCommand(params: CalendarPeopleCommandParams):
                 account: this.account,
             });
             const people = await this.container.resolve(params.people).list();
-            const attendees = [client.email, ...this.attendees.flatMap(value => value.split(','))]
-                .map(email => email.trim().toLowerCase())
-                .filter((email, index, all) => email && all.indexOf(email) === index)
-                .map(email => toAttendee(email, people));
+            const attendees = [...new Set([client.email.toLowerCase(), ...parseAttendees(this.attendees)])].map(email =>
+                toAttendee(email, people),
+            );
 
             const busyTimes = await readAttendeesBusyTimes({ client, attendees, range, timeZone });
             const warnings: string[] = [];

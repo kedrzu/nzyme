@@ -1,5 +1,6 @@
 import { immutable } from '@nzyme/utils/immutable.js';
 import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
+import { isEmailValid } from '@nzyme/validation/validators/email.js';
 
 import { canonicalTimeZone } from './utils/canonicalTimeZone.js';
 
@@ -58,7 +59,7 @@ export function parseCalendarPerson(value: unknown, source: string): CalendarPer
     };
 
     function parseEmail(email: unknown) {
-        if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(email.trim())) {
+        if (typeof email !== 'string' || !isEmailValid(email.trim())) {
             throw invalid('email must be an email address');
         }
 

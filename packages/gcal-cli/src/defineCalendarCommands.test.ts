@@ -416,6 +416,32 @@ test('create refuses to pass off a deleted event with the same details as existi
     expect(calendars.primary?.events).toHaveLength(1);
 });
 
+test('slots and create refuse a --with value that is not an email address, before asking Google anything', async () => {
+    const calendar = fake({ calendars: { [EMAIL]: {} } });
+    const people: CalendarPerson[] = [
+        { email: EMAIL, privateCalendars: [], workingHours: NINE_TO_FIVE, timeZone: 'Europe/Warsaw' },
+    ];
+
+    const slots = await run(calendar, ['calendar', 'slots', '--with', 'ann'], people);
+    const create = await run(calendar, [
+        'calendar',
+        'create',
+        '--title',
+        'Sync',
+        '--start',
+        '2099-01-05T10:00',
+        '--duration',
+        '30m',
+        '--with',
+        'ann',
+    ]);
+
+    expect(slots.exitCode).toBe(1);
+    expect(slots.errors).toContain('--with must be an email address, got "ann".');
+    expect(create.exitCode).toBe(1);
+    expect(create.errors).toContain('--with must be an email address, got "ann".');
+});
+
 test('timezone publishes the machine time zone when the entry holds another, then reports it current', async () => {
     const calendar = fake({});
     const machineZone = machineTimeZone();

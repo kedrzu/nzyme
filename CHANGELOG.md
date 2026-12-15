@@ -1,3 +1,31 @@
+## 0.23.0 (2026-12-15)
+
+### 🚀 Features
+
+- support vite 8 alongside vite 7 ([#408](https://github.com/kedrzu/nzyme/pull/408))
+- **gcal-cli:** google calendar commands for agents ([#403](https://github.com/kedrzu/nzyme/pull/403))
+- **gcal-cli:** secondary calendars, all-day events, locations, search and a write journal ([#411](https://github.com/kedrzu/nzyme/pull/411))
+- **linear-docs:** sync Linear documents with a local Markdown folder ([#402](https://github.com/kedrzu/nzyme/pull/402))
+- ⚠️  **rollup-utils,tsconfig:** remove vueLibConfig and typescript-vue-plugin, update dependencies for the 2026-12-14 run ([#396](https://github.com/kedrzu/nzyme/pull/396))
+- **typography:** add remarkMinHeadingDepth remark plugin ([#400](https://github.com/kedrzu/nzyme/pull/400))
+
+### 🩹 Fixes
+
+- ⚠️  **aws:** replace s3-sync-client with an in-house S3 sync ([#401](https://github.com/kedrzu/nzyme/pull/401))
+- **gcal-cli:** run from source without generated translation files ([#409](https://github.com/kedrzu/nzyme/pull/409))
+- **nuxt-tools:** restore the nuxt ^4.4.8 peer range and compile against nuxt 4.4 and 4.7 alike ([#407](https://github.com/kedrzu/nzyme/pull/407))
+- **nuxt-tools,vite-img,pulumi:** compile against nuxt 4.7 and rollup 4.71 ([#406](https://github.com/kedrzu/nzyme/pull/406))
+- **openapi:** let fetch set the multipart content type, boundary included ([#397](https://github.com/kedrzu/nzyme/pull/397))
+
+### ⚠️  Breaking Changes
+
+- **aws:** replace s3-sync-client with an in-house S3 sync  ([#401](https://github.com/kedrzu/nzyme/pull/401))
+- **rollup-utils,tsconfig:** remove vueLibConfig and typescript-vue-plugin, update dependencies for the 2026-12-14 run  ([#396](https://github.com/kedrzu/nzyme/pull/396))
+
+### ❤️ Thank You
+
+- Michał Kędrzyński
+
 ## 0.22.2 (2026-12-14)
 
 ### 🚀 Features

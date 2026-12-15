@@ -117,7 +117,8 @@ export function defineCalendarSlotsCommand(params: CalendarPeopleCommandParams):
             const busyTimes = await readAttendeesBusyTimes({ client, attendees, range, timeZone });
             const warnings: string[] = [];
             const constraints = attendees.map(attendee => {
-                const calendars = attendee.calendarIds.map(id => busyTimes.get(calendarKey(attendee, id, timeZone)));
+                const zone = attendeeZone(attendee, timeZone);
+                const calendars = attendee.calendarIds.map(id => busyTimes.get(calendarKey(zone, id)));
                 warnings.push(...attendeeWarnings(attendee, calendars, range));
                 return toConstraint(attendee, calendars);
             });
@@ -159,7 +160,7 @@ interface ReadAttendeesBusyTimesParams {
 async function readAttendeesBusyTimes({ client, attendees, range, timeZone }: ReadAttendeesBusyTimesParams) {
     const idsByZone = new Map<string, Set<string>>();
     for (const attendee of attendees) {
-        const zone = attendee.person?.timeZone ?? timeZone;
+        const zone = attendeeZone(attendee, timeZone);
         const ids = idsByZone.get(zone) ?? new Set();
         for (const id of attendee.calendarIds) {
             ids.add(id);
@@ -172,15 +173,21 @@ async function readAttendeesBusyTimes({ client, attendees, range, timeZone }: Re
     for (const [zone, ids] of idsByZone) {
         const calendars = await readBusyTimes({ client, calendarIds: [...ids], range, timeZone: zone });
         for (const calendar of calendars) {
-            busyTimes.set(`${zone} ${calendar.calendarId}`, calendar);
+            busyTimes.set(calendarKey(zone, calendar.calendarId), calendar);
         }
     }
 
     return busyTimes;
 }
 
-function calendarKey(attendee: SlotAttendee, calendarId: string, timeZone: string) {
-    return `${attendee.person?.timeZone ?? timeZone} ${calendarId}`;
+/** The zone an attendee's calendars are read in: their own, or `timeZone` when they have no entry. */
+function attendeeZone(attendee: SlotAttendee, timeZone: string) {
+    return attendee.person?.timeZone ?? timeZone;
+}
+
+/** A calendar as read in one zone: the same calendar read in two zones is two entries. */
+function calendarKey(zone: string, calendarId: string) {
+    return `${zone} ${calendarId}`;
 }
 
 function toAttendee(email: string, people: readonly CalendarPerson[]): SlotAttendee {

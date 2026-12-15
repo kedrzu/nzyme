@@ -92,7 +92,7 @@ export async function readBusyTimes({
             return { calendarId, readable: true, busy, away };
         } catch (error) {
             const status = errorStatus(error);
-            if (status !== undefined && REFUSED_STATUSES.includes(status)) {
+            if (status !== undefined && REFUSED_STATUSES.includes(status) && !isUsageLimit(error)) {
                 return { calendarId, readable: true, busy, away: [], awayRefused: status };
             }
 
@@ -126,6 +126,14 @@ export async function readBusyTimes({
 
         return mergeIntervals(intervals);
     }
+}
+
+/**
+ * Whether the error is Google throttling the account (`Rate Limit Exceeded`, `Calendar usage limits
+ * exceeded.`), which it answers with 403 as well as a refusal.
+ */
+function isUsageLimit(error: unknown): boolean {
+    return error instanceof Error && /quota|rate limit|usage limit/i.test(error.message);
 }
 
 /** An event's span; an all-day event's dates are read in the time zone. Empty when it has no times. */

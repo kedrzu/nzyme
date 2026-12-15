@@ -18,6 +18,8 @@ export interface FakeCalendar {
     freeBusyError?: string;
     /** The status `events.list` refuses with, as Google does for a calendar shared only as free/busy. */
     eventsStatus?: number;
+    /** The message `events.list` refuses with (`Refused` when not given); Google names a rate limit here. */
+    eventsMessage?: string;
 }
 
 /** Options of {@link startFakeCalendar}. */
@@ -93,7 +95,7 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
         }
 
         if (calendar.eventsStatus !== undefined) {
-            return error(calendar.eventsStatus, 'Refused');
+            return error(calendar.eventsStatus, calendar.eventsMessage ?? 'Refused');
         }
 
         const types = query.getAll('eventTypes');

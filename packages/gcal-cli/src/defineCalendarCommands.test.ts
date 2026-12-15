@@ -211,6 +211,26 @@ test('busy splits more calendars than one free/busy query takes', async () => {
     expect(result.stdout.match(/^ {2}free$/gm)).toHaveLength(51);
 });
 
+test('busy fails when Google rate-limits an out-of-office read, instead of calling it not readable', async () => {
+    const calendar = fake({
+        calendars: { 'bob@example.com': { eventsStatus: 403, eventsMessage: 'Rate Limit Exceeded' } },
+    });
+
+    const result = await run(calendar, [
+        'calendar',
+        'busy',
+        'bob@example.com',
+        '--from',
+        '2026-12-15',
+        '--tz',
+        NEW_YORK,
+    ]);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.errors).toContain('Rate Limit Exceeded');
+    expect(result.stdout).not.toContain('not readable');
+});
+
 test("slots avoid busy and away times of every calendar of everyone, within everyone's hours, and warn of what is unknown", async () => {
     const calendar = fake({
         calendars: {

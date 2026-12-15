@@ -322,11 +322,11 @@
         "@nzyme/cli-core": "workspace:*",
         "@nzyme/google-auth": "workspace:*",
         "@nzyme/ioc": "workspace:*",
-        "@nzyme/node-utils": "workspace:*",
         "@nzyme/utils": "workspace:*",
         "@nzyme/validation": "workspace:*",
       },
       "devDependencies": {
+        "@nzyme/node-utils": "workspace:*",
         "@nzyme/secrets": "workspace:*",
         "@nzyme/tsconfig": "workspace:*",
         "@types/bun": "^1.4.5",

@@ -5,20 +5,26 @@ import type { calendar_v3 } from '@googleapis/calendar';
 import { Option, UsageError } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
-import type { GoogleCommandParams } from '@nzyme/google-auth/GoogleCommandParams.js';
 import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
 import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
+import type { CalendarWriteCommandParams } from './CalendarCommandsOptions.js';
 import { createCalendarClient } from './createCalendarClient.js';
+import type { EventSpan } from './EventSpan.js';
 import type { TimeInterval } from './TimeInterval.js';
 import { clockMinutes } from './utils/clockMinutes.js';
 import { formatWrittenEvent } from './utils/formatWrittenEvent.js';
 import { instantAt } from './utils/instantAt.js';
 import { parseAttendees } from './utils/parseAttendees.js';
+import { parseCalendarTime } from './utils/parseCalendarTime.js';
+import { parseDate } from './utils/parseDate.js';
 import { parseDateTime } from './utils/parseDateTime.js';
 import { parseDurationOption } from './utils/parseDurationOption.js';
 import { parseTimeZone } from './utils/parseTimeZone.js';
 import { readOwnEvent } from './utils/readOwnEvent.js';
+import { recordCalendarWrite } from './utils/recordCalendarWrite.js';
+import { resolveCalendarId } from './utils/resolveCalendarId.js';
+import type { WrittenSpan } from './utils/writtenSpan.js';
 import { writtenSpan } from './utils/writtenSpan.js';
 
 /**
@@ -37,14 +43,15 @@ interface TimeOptions {
 }
 
 /**
- * Defines `<prefix> update <id> [--title] [--description] [--start] [--end | --duration]
+ * Defines `<prefix> update <id> [--title] [--description] [--location] [--start] [--end | --duration]
  * [--add-attendee <email…>] [--remove-attendee <email…>] [--meet | --no-meet] [--series] [--no-notify]
- * [--tz]`: changes an event the account organizes, one occurrence or with `--series` the whole series,
- * Google notifying the attendees unless `--no-notify`. Every change sets a value rather than applying a
- * step, so a run repeated after a timeout changes nothing more.
+ * [--calendar] [--tz]`: changes an event the account's calendar organizes, one occurrence or with
+ * `--series` the whole series, Google notifying the attendees unless `--no-notify`. Dates as `--start`
+ * and `--end` make or keep it all day. Every change sets a value rather than applying a step, so a run
+ * repeated after a timeout changes nothing more.
  * @__NO_SIDE_EFFECTS__
  */
-export function defineCalendarUpdateCommand(params: GoogleCommandParams): CommandClass {
+export function defineCalendarUpdateCommand(params: CalendarWriteCommandParams): CommandClass {
     const { prefix } = params;
 
     return class CalendarUpdateCommand extends Command {
@@ -54,9 +61,14 @@ export function defineCalendarUpdateCommand(params: GoogleCommandParams): Comman
             description: 'Change an event the account organizes',
             details: `
                 Changes the event \`<id>\` (as \`events\` or \`create\` print it) on the account's primary
-                calendar, only if the account organizes it. Times are date-times read in \`--tz\` (default
-                the machine's time zone) unless they carry an offset; \`--start\` alone keeps the length,
-                \`--end\` or \`--duration\` alone keeps the start. \`--add-attendee\` invites, and
+                calendar, or on \`--calendar\`, only if that calendar organizes it. Times are date-times
+                read in \`--tz\` (default the machine's time zone) unless they carry an offset;
+                \`--start\` alone keeps the length, \`--end\` or \`--duration\` alone keeps the start.
+                Dates (2026-12-20) as \`--start\` and \`--end\` make the event all day, or move an
+                all-day one, \`--end\` being its last day, included whole: on a timed event \`--start\`
+                alone makes it that one day. Turning an all-day event into a timed one takes a
+                date-time \`--start\` with \`--end\` or \`--duration\`. \`--location\` sets where it
+                takes place, "" clears it. \`--add-attendee\` invites, and
                 \`--remove-attendee\` uninvites, an email (repeatable); the others keep their answers.
                 \`--meet\` adds a Google Meet link, \`--no-meet\` removes it. The id of a recurring event's
                 occurrence changes that occurrence only; \`--series\` changes the whole series instead, and
@@ -78,19 +90,24 @@ export function defineCalendarUpdateCommand(params: GoogleCommandParams): Comman
                     "Move a weekly meeting to 15:00 in the series' time zone, every occurrence",
                     `$0 ${commandLine(prefix, 'update 1a2b3c_20261215T090000Z --series --start 15:00')}`,
                 ],
+                [
+                    'Move an all-day event of a secondary calendar to two other days',
+                    `$0 ${commandLine(prefix, 'update 1a2b3c --start 2026-12-21 --end 2026-12-22 --calendar abc123@group.calendar.google.com')}`,
+                ],
             ],
         });
 
         id = Option.String({ name: 'id' });
         title = Option.String('--title', { description: 'The new title, seen by every attendee' });
         description = Option.String('--description', { description: 'The new description; "" clears it' });
+        location = Option.String('--location', { description: 'Where it takes place, free text; "" clears it' });
         start = Option.String('--start', {
             description:
-                "The new start: a date-time, 2026-12-15T10:00; with --series a time of day in the series' zone",
+                "The new start: a date-time, 2026-12-15T10:00, or a date for all day; with --series a time of day in the series' zone",
         });
         end = Option.String('--end', {
             description:
-                "The new end: a date-time, with --series a time of day in the series' zone; or pass --duration",
+                "The new end: a date-time, or the last day of an all-day event; with --series a time of day in the series' zone; or pass --duration",
         });
         duration = Option.String('--duration', { description: 'The new length: 30m, 1h, 1h30m; or pass --end' });
         addAttendees = Option.Array('--add-attendee', [], { description: 'An email to invite; repeatable' });
@@ -100,6 +117,7 @@ export function defineCalendarUpdateCommand(params: GoogleCommandParams): Comman
         notify = Option.Boolean('--notify', true, {
             description: 'Email the attendees about the change; --no-notify does not',
         });
+        calendarId = Option.String('--calendar', 'primary', { description: 'The calendar id; default primary' });
         timeZone = Option.String('--tz', {
             description: "The time zone to read and print times in; default the machine's",
         });
@@ -124,7 +142,7 @@ export function defineCalendarUpdateCommand(params: GoogleCommandParams): Comman
                 throw new UsageError('An address cannot be both added and removed.');
             }
 
-            const changes = [title, this.description, this.meet].some(value => value !== undefined);
+            const changes = [title, this.description, this.location, this.meet].some(value => value !== undefined);
             if (!changes && !changesTime && !add.length && !remove.length) {
                 throw new UsageError('Nothing to change: pass at least one of the options that change the event.');
             }
@@ -135,7 +153,12 @@ export function defineCalendarUpdateCommand(params: GoogleCommandParams): Comman
                 binaryName: this.cli.binaryName,
                 account: this.account,
             });
-            const event = await readOwnEvent({ client, id: this.id, series: this.series });
+            const event = await readOwnEvent({
+                client,
+                calendarId: this.calendarId,
+                id: this.id,
+                series: this.series,
+            });
             if (!event) {
                 throw new UsageError(`Event ${this.id} has been deleted.`);
             }
@@ -149,10 +172,17 @@ export function defineCalendarUpdateCommand(params: GoogleCommandParams): Comman
                 patch.description = this.description;
             }
 
+            if (this.location !== undefined && this.location !== (event.location ?? '')) {
+                patch.location = this.location;
+            }
+
             if (changesTime) {
                 const span = this.series ? seriesTime(event, time) : eventTime(event, time, timeZone);
-                if (!sameInstant(span.start, event.start) || !sameInstant(span.end, event.end)) {
-                    Object.assign(patch, span);
+                if (!sameTime(span.start, event.start) || !sameTime(span.end, event.end)) {
+                    // Google merges a patched `start` into the stored one: the fields of the other kind
+                    // (`date` of an all-day event, `dateTime` of a timed one) must be cleared.
+                    patch.start = { date: null, dateTime: null, timeZone: null, ...span.start };
+                    patch.end = { date: null, dateTime: null, timeZone: null, ...span.end };
                 }
             }
 
@@ -177,10 +207,11 @@ export function defineCalendarUpdateCommand(params: GoogleCommandParams): Comman
                 return;
             }
 
+            const eventId = event.id ?? this.id;
             const { data } = await client.calendar.events.patch(
                 {
-                    calendarId: 'primary',
-                    eventId: event.id ?? this.id,
+                    calendarId: this.calendarId,
+                    eventId,
                     sendUpdates: this.notify ? 'all' : 'none',
                     // Without it Google ignores `conferenceData`, adding or removing a Meet link.
                     conferenceDataVersion: 1,
@@ -192,27 +223,112 @@ export function defineCalendarUpdateCommand(params: GoogleCommandParams): Comman
 
             this.context.stdout.write('Updated:\n');
             this.context.stdout.write(formatWrittenEvent(data, timeZone));
+            const journal = params.journal && this.container.resolve(params.journal);
+            await recordCalendarWrite(journal, {
+                at: new Date().toISOString(),
+                command: 'update',
+                account: client.email.toLowerCase(),
+                calendarId: resolveCalendarId(this.calendarId, client.email),
+                eventId,
+                before: event,
+                after: data,
+            });
         }
     };
 }
 
-/** The new `start` and `end` of a single event or occurrence, in the time zone. */
-function eventTime(event: calendar_v3.Schema$Event, time: TimeOptions, timeZone: string) {
-    const span = newSpan(currentSpan(event), time, (value, option) => parseDateTime(value, option, timeZone));
-    return writtenSpan(span, timeZone);
+/**
+ * The new `start` and `end` of a single event or occurrence. Dates as `--start` or `--end` make it all
+ * day, date-times timed; with neither (only `--duration`) it stays what it is.
+ */
+function eventTime(event: calendar_v3.Schema$Event, time: TimeOptions, timeZone: string): WrittenSpan {
+    const current = readEventSpan(event);
+    const startIsDate =
+        time.start === undefined ? undefined : parseCalendarTime(time.start, '--start', timeZone).isDate;
+    const endIsDate = time.end === undefined ? undefined : parseCalendarTime(time.end, '--end', timeZone).isDate;
+    if (startIsDate !== undefined && endIsDate !== undefined && startIsDate !== endIsDate) {
+        throw new UsageError('--start and --end must both be dates (an all-day event) or both date-times.');
+    }
+
+    const allDay = startIsDate ?? endIsDate ?? current.allDay;
+    return writtenSpan(
+        allDay ? newDays(event, current, time, timeZone) : newTimes(event, current, time, timeZone),
+        timeZone,
+    );
+}
+
+/**
+ * The days of an all-day event after the time options: `--end` is the last day, included; `--start`
+ * alone keeps the number of days of an all-day event and makes a timed one that one day.
+ */
+function newDays(event: calendar_v3.Schema$Event, current: EventSpan, time: TimeOptions, timeZone: string): EventSpan {
+    if (time.duration !== undefined) {
+        throw new UsageError('--duration does not apply to an all-day event: pass its last day as --end.');
+    }
+
+    let start: Temporal.PlainDate;
+    let end: Temporal.PlainDate;
+    if (current.allDay) {
+        const currentStart = Temporal.PlainDate.from(current.start);
+        const currentEnd = Temporal.PlainDate.from(current.end);
+        start = time.start === undefined ? currentStart : parseDate(time.start, '--start', timeZone);
+        end = time.start === undefined ? currentEnd : start.add(currentStart.until(currentEnd));
+    } else {
+        if (time.start === undefined) {
+            throw new UsageError(`Event ${event.id} has a time: pass --start as a date too to make it all day.`);
+        }
+
+        start = parseDate(time.start, '--start', timeZone);
+        end = start.add({ days: 1 });
+    }
+
+    if (time.end !== undefined) {
+        end = parseDate(time.end, '--end', timeZone).add({ days: 1 });
+    }
+
+    if (Temporal.PlainDate.compare(end, start) <= 0) {
+        throw new UsageError('The event must end after it starts: its last day cannot be before its first.');
+    }
+
+    return { allDay: true, start: start.toString(), end: end.toString() };
+}
+
+/** The span of a timed event after the time options; an all-day event needs both its new edges. */
+function newTimes(event: calendar_v3.Schema$Event, current: EventSpan, time: TimeOptions, timeZone: string): EventSpan {
+    if (current.allDay) {
+        if (time.start === undefined || (time.end === undefined && time.duration === undefined)) {
+            throw new UsageError(
+                `Event ${event.id} is all day: pass --start as a date-time with --end or --duration to give it a time.`,
+            );
+        }
+    }
+
+    // An all-day event as the instants its days start at in the time zone; both edges are given anyway.
+    const span = current.allDay
+        ? { start: dayStart(current.start, timeZone), end: dayStart(current.end, timeZone) }
+        : current;
+    return { allDay: false, ...newSpan(span, time, (value, option) => parseDateTime(value, option, timeZone)) };
+}
+
+function dayStart(date: string, timeZone: string) {
+    return Temporal.PlainDate.from(date).toZonedDateTime(timeZone).epochMilliseconds;
 }
 
 /**
  * The new `start` and `end` of a series: `--start` and `--end` are times of day on its first occurrence's
  * day in its own time zone, so every occurrence keeps its day and its clock time across daylight saving.
  */
-function seriesTime(series: calendar_v3.Schema$Event, time: TimeOptions) {
+function seriesTime(series: calendar_v3.Schema$Event, time: TimeOptions): WrittenSpan {
     const timeZone = series.start?.timeZone;
+    const span = readEventSpan(series);
+    if (span.allDay) {
+        throw new UsageError(`Series ${series.id} is all day; change its days in Google Calendar.`);
+    }
+
     if (!timeZone) {
         throw new UsageError(`Series ${series.id} has no time zone; change its time in Google Calendar.`);
     }
 
-    const span = currentSpan(series);
     const day = Temporal.Instant.fromEpochMilliseconds(span.start).toZonedDateTimeISO(timeZone).toPlainDate();
     const after = newSpan(span, time, (value, option) => {
         const minutes = clockMinutes(value);
@@ -225,7 +341,7 @@ function seriesTime(series: calendar_v3.Schema$Event, time: TimeOptions) {
         return instantAt(day, minutes, timeZone);
     });
 
-    return writtenSpan(after, timeZone);
+    return writtenSpan({ allDay: false, ...after }, timeZone);
 }
 
 /**
@@ -248,18 +364,26 @@ function newSpan(span: TimeInterval, time: TimeOptions, read: (value: string, op
     return { start, end };
 }
 
-function currentSpan(event: calendar_v3.Schema$Event): TimeInterval {
-    const start = event.start?.dateTime;
-    const end = event.end?.dateTime;
-    if (!start || !end) {
-        throw new UsageError(`Event ${event.id} is all day; its time cannot be changed here.`);
+/** When the event takes place, as Google holds it. */
+function readEventSpan(event: calendar_v3.Schema$Event): EventSpan {
+    const { start, end } = event;
+    if (start?.dateTime && end?.dateTime) {
+        return { allDay: false, start: Date.parse(start.dateTime), end: Date.parse(end.dateTime) };
     }
 
-    return { start: Date.parse(start), end: Date.parse(end) };
+    if (start?.date && end?.date) {
+        return { allDay: true, start: start.date, end: end.date };
+    }
+
+    throw new UsageError(`Event ${event.id} has no start or end; change its time in Google Calendar.`);
 }
 
 /** Whether a new time is the one the event has, so a rerun sends no second notice. */
-function sameInstant(time: calendar_v3.Schema$EventDateTime, current: calendar_v3.Schema$EventDateTime | undefined) {
+function sameTime(time: calendar_v3.Schema$EventDateTime, current: calendar_v3.Schema$EventDateTime | undefined) {
+    if (time.date || current?.date) {
+        return time.date === current?.date;
+    }
+
     return Date.parse(time.dateTime ?? '') === Date.parse(current?.dateTime ?? '');
 }
 

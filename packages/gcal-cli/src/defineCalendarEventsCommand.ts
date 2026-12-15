@@ -17,8 +17,9 @@ import { parseTimeZone } from './utils/parseTimeZone.js';
 const MAX_EVENTS = 1000;
 
 /**
- * Defines `<prefix> events [--from] [--to] [--calendar] [--tz]`: the events of the account's calendar
- * in a range, recurring ones expanded, ordered by start, one block each.
+ * Defines `<prefix> events [--from] [--to] [--calendar] [--query] [--tz]`: the events of the account's
+ * calendar in a range, recurring ones expanded, ordered by start, one block each; with `--query`, only
+ * those matching Google's free-text search.
  * @__NO_SIDE_EFFECTS__
  */
 export function defineCalendarEventsCommand(params: GoogleCommandParams): CommandClass {
@@ -33,7 +34,9 @@ export function defineCalendarEventsCommand(params: GoogleCommandParams): Comman
                 Lists the events of the account's primary calendar, or of \`--calendar\`, from \`--from\`
                 (default today 00:00) to \`--to\` (default 7 days later). Either is a date or a
                 date-time read in \`--tz\` (default the machine's time zone) unless it carries an
-                offset; a date as \`--to\` is included whole. Recurring events are expanded. Prints one
+                offset; a date as \`--to\` is included whole. Recurring events are expanded.
+                \`--query\` keeps only events matching Google's free-text search (title, description,
+                location, attendees), to check for one before creating it. Prints one
                 block per event: when, title, type unless default, the account's response, organizer,
                 attendee count, conference link, location and id.
             `,
@@ -43,12 +46,19 @@ export function defineCalendarEventsCommand(params: GoogleCommandParams): Comman
                     'One day, in New York time',
                     `$0 ${commandLine(prefix, 'events --from 2026-12-15 --to 2026-12-15 --tz America/New_York')}`,
                 ],
+                [
+                    'Whether a reminder is there already',
+                    `$0 ${commandLine(prefix, 'events --from 2026-12-20 --to 2026-12-20 --query "car inspection"')}`,
+                ],
             ],
         });
 
         from = Option.String('--from', { description: 'Start: a date or a date-time; default today 00:00' });
         to = Option.String('--to', { description: 'End: a date (included whole) or a date-time; default 7 days on' });
         calendarId = Option.String('--calendar', 'primary', { description: 'The calendar id; default primary' });
+        query = Option.String('--query', {
+            description: "Only events matching this text, Google's free-text search",
+        });
         timeZone = Option.String('--tz', {
             description: "The time zone to read and print times in; default the machine's",
         });
@@ -70,6 +80,7 @@ export function defineCalendarEventsCommand(params: GoogleCommandParams): Comman
                 const response = await calendar.events.list(
                     {
                         calendarId: this.calendarId,
+                        q: this.query,
                         timeMin: new Date(range.start).toISOString(),
                         timeMax: new Date(range.end).toISOString(),
                         singleEvents: true,

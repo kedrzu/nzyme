@@ -104,9 +104,11 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
         }
 
         const types = query.getAll('eventTypes');
+        const text = query.get('q')?.toLowerCase();
         const items = (calendar.events ?? []).filter(
             event =>
                 (!types.length || types.includes(event.eventType ?? 'default')) &&
+                (!text || searchedText(event).includes(text)) &&
                 overlaps(
                     event.start?.dateTime ?? event.start?.date,
                     event.end?.dateTime ?? event.end?.date,
@@ -124,7 +126,8 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
 
     /**
      * As Google: an id the client chose must be base32hex and new to the calendar, a deleted event's
-     * too (409 `duplicate`); a Meet link is created only with `conferenceDataVersion=1`.
+     * too (409 `duplicate`); a Meet link is created only with `conferenceDataVersion=1`. The organizer is
+     * the calendar the event is created on, `self` on that calendar's copy.
      */
     function insertEvent(calendarId: string | undefined, query: URLSearchParams, body: unknown) {
         if (calendarId === undefined || !isEvent(body)) {
@@ -149,7 +152,7 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
             id,
             status: 'confirmed',
             htmlLink: `https://www.google.com/calendar/event?eid=${id}`,
-            organizer: { email: options.email, self: true },
+            organizer: { email: calendarId === 'primary' ? options.email : calendarId, self: true },
             hangoutLink: meet ? meetLink(id) : undefined,
         };
         const calendar = (calendars[calendarId] ??= {});
@@ -158,8 +161,9 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
     }
 
     /**
-     * As Google's patch: the fields given replace the stored ones, arrays whole. With
-     * `conferenceDataVersion=1`, `conferenceData: null` removes the Meet link and a `createRequest` adds one.
+     * As Google's patch: the fields given replace the stored ones, arrays whole, objects merged into the
+     * stored ones with `null` clearing a field. With `conferenceDataVersion=1`, `conferenceData: null`
+     * removes the Meet link and a `createRequest` adds one.
      */
     function patchEvent(calendarId: string | undefined, eventId: string | undefined, query: URLSearchParams, body: unknown) {
         const event = findEvent(calendarId, eventId);
@@ -172,7 +176,11 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
         }
 
         const { conferenceData, ...fields } = body;
-        Object.assign(event, fields);
+        for (const [key, value] of Object.entries(fields)) {
+            const stored: unknown = Reflect.get(event, key);
+            Reflect.set(event, key, isRecord(value) && isRecord(stored) ? merged(stored, value) : value);
+        }
+
         if (query.get('conferenceDataVersion') === '1' && conferenceData !== undefined) {
             event.conferenceData = conferenceData ?? undefined;
             event.hangoutLink = conferenceData?.createRequest ? meetLink(event.id ?? '') : undefined;
@@ -227,6 +235,24 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
 
         return Response.json({ kind: 'calendar#freeBusy', timeMin, timeMax, calendars: answered });
     }
+}
+
+/** `patch` merged into `stored`, a `null` in it removing the field. */
+function merged(stored: Record<string, unknown>, patch: Record<string, unknown>) {
+    const result = { ...stored, ...patch };
+    for (const [key, value] of Object.entries(patch)) {
+        if (value === null) {
+            delete result[key];
+        }
+    }
+
+    return result;
+}
+
+/** What Google's free-text `q` looks in, lower-case. */
+function searchedText(event: calendar_v3.Schema$Event) {
+    const attendees = (event.attendees ?? []).map(attendee => attendee.email ?? '');
+    return [event.summary, event.description, event.location, ...attendees].join('\n').toLowerCase();
 }
 
 function meetLink(id: string) {

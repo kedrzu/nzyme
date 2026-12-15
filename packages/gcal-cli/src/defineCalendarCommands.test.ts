@@ -1,3 +1,7 @@
+import { readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, expect, test } from 'bun:test';
 
 import type { calendar_v3 } from '@googleapis/calendar';
@@ -10,13 +14,16 @@ import {
     tokensValue,
 } from '@nzyme/google-auth/__fixtures__/googleTestCli.js';
 import { createMemoryStore } from '@nzyme/secrets/__fixtures__/createMemoryStore.js';
+import type { Injectable } from '@nzyme/ioc/Injectable.js';
 import { defineService } from '@nzyme/ioc/Service.js';
 import { defineSecret } from '@nzyme/secrets/defineSecret.js';
 
 import type { FakeCalendar, FakeCalendarOptions } from './__fixtures__/fakeCalendar.js';
 import { startFakeCalendar } from './__fixtures__/fakeCalendar.js';
+import type { CalendarJournal, CalendarJournalEntry } from './CalendarJournal.js';
 import type { CalendarPeople, CalendarPerson } from './CalendarPeople.js';
 import { defineCalendarCommands } from './defineCalendarCommands.js';
+import { defineCalendarFileJournal } from './defineCalendarFileJournal.js';
 import { parseTimeZone } from './utils/parseTimeZone.js';
 
 const EMAIL = 'me@example.com';
@@ -24,6 +31,8 @@ const TOKENS = defineSecret('CALENDAR_TOKENS');
 // Not the machine's zone, so a time printed in the machine's zone fails the test.
 const NEW_YORK = 'America/New_York';
 const WARSAW = 'Europe/Warsaw';
+/** A secondary calendar of the account, as Google names a group calendar. */
+const REMINDERS = 'ee74reminders@group.calendar.google.com';
 const NINE_TO_FIVE: CalendarPerson['workingHours'] = {
     mon: [['09:00', '17:00']],
     tue: [['09:00', '17:00']],
@@ -670,18 +679,284 @@ test('delete an occurrence leaves the series; --series on that deleted occurrenc
     expect(events.map(event => event.status)).toEqual(['cancelled', 'cancelled']);
 });
 
+test('create on a secondary calendar: its own event there, located, journaled, apart from the same event on primary', async () => {
+    const calendars: Record<string, FakeCalendar> = {};
+    const calendar = fake({ calendars });
+    const entries: CalendarJournalEntry[] = [];
+    const args = [
+        'calendar',
+        'create',
+        '--title',
+        'Car inspection',
+        '--start',
+        '2026-12-20T10:00Z',
+        '--duration',
+        '1h',
+    ];
+
+    const secondary = await run(
+        calendar,
+        [...args, '--calendar', REMINDERS, '--location', 'Main St 1', '--tz', 'UTC'],
+        undefined,
+        memoryJournal(entries),
+    );
+    const primary = await run(calendar, args, undefined, memoryJournal(entries));
+    const again = await run(calendar, [...args, '--calendar', REMINDERS], undefined, memoryJournal(entries));
+
+    expect([secondary.errors, primary.errors, again.errors]).toEqual(['', '', '']);
+    const [reminder] = calendars[REMINDERS]?.events ?? [];
+    const [own] = calendars.primary?.events ?? [];
+    expect(reminder?.id).not.toBe(own?.id);
+    expect(reminder?.location).toBe('Main St 1');
+    expect(calendars[REMINDERS]?.events).toHaveLength(1);
+    expect(again.stdout).toStartWith('Already exists, created by an earlier run:\n');
+    expect(secondary.stdout).toBe(
+        [
+            'Created:',
+            'when: 2026-12-20 10:00–11:00 (UTC)',
+            'title: Car inspection',
+            'location: Main St 1',
+            `link: ${reminder?.htmlLink}`,
+            `id: ${reminder?.id}`,
+            '',
+        ].join('\n'),
+    );
+    // One entry per event written, none for the rerun; `primary` recorded as the account's address.
+    expect(
+        entries.map(({ command, calendarId, eventId, before, after }): unknown[] => [
+            command,
+            calendarId,
+            eventId,
+            before,
+            after,
+        ]),
+    ).toEqual([
+        ['create', REMINDERS, reminder?.id, null, reminder],
+        ['create', EMAIL, own?.id, null, own],
+    ]);
+    expect(entries[0]?.account).toBe(EMAIL);
+    expect(Date.parse(entries[0]?.at ?? '')).toBeGreaterThan(0);
+});
+
+test('create with a date makes an all-day event, --end its last day; --duration and mixed kinds are refused', async () => {
+    const calendars: Record<string, FakeCalendar> = {};
+    const calendar = fake({ calendars });
+    const create = (...args: string[]) => run(calendar, ['calendar', 'create', '--title', 'Trip', ...args]);
+
+    const oneDay = await create('--start', '2026-12-20', '--tz', NEW_YORK);
+    const days = await create('--start', '2026-12-21', '--end', '2026-12-23');
+    const duration = await create('--start', '2026-12-20', '--duration', '1h');
+    const mixed = await create('--start', '2026-12-20', '--end', '2026-12-21T10:00');
+    const backwards = await create('--start', '2026-12-20', '--end', '2026-12-19');
+
+    expect([oneDay.errors, days.errors]).toEqual(['', '']);
+    expect(calendars.primary?.events?.map(event => [event.start, event.end])).toEqual([
+        [{ date: '2026-12-20' }, { date: '2026-12-21' }],
+        [{ date: '2026-12-21' }, { date: '2026-12-24' }],
+    ]);
+    expect(oneDay.stdout).toStartWith('Created:\nwhen: 2026-12-20 (all day)\ntitle: Trip\n');
+    expect(days.stdout).toContain('when: 2026-12-21 – 2026-12-23 (all day)\n');
+    expect(duration.errors).toContain('--duration does not apply to an all-day event');
+    expect(mixed.errors).toContain('--end must be a date (2026-12-20) for an all-day event');
+    expect(backwards.errors).toContain('--end must not be before --start.');
+});
+
+test('update and delete act on a secondary calendar, journaling the event before and after', async () => {
+    const event = { ...ownEvent('ev1'), organizer: { email: REMINDERS, self: true } };
+    const calendars = { [REMINDERS]: { events: [event] } };
+    const calendar = fake({ calendars });
+    const entries: CalendarJournalEntry[] = [];
+    const journal = memoryJournal(entries);
+    const original = structuredClone(event);
+
+    const update = ['calendar', 'update', 'ev1', '--calendar', REMINDERS, '--location', 'Room 2', '--no-notify'];
+    const updated = await run(calendar, update, undefined, journal);
+    const asAsked = await run(calendar, update, undefined, journal);
+    const changed = structuredClone(event);
+    const deleted = await run(calendar, ['calendar', 'delete', 'ev1', '--calendar', REMINDERS], undefined, journal);
+    const gone = await run(calendar, ['calendar', 'delete', 'ev1', '--calendar', REMINDERS], undefined, journal);
+
+    expect([updated.errors, asAsked.errors, deleted.errors, gone.errors]).toEqual(['', '', '', '']);
+    expect(updated.stdout).toContain('location: Room 2\n');
+    expect(asAsked.stdout).toStartWith('Already as asked');
+    expect(gone.stdout).toBe('Already deleted: ev1\n');
+    expect(writes(calendar).map(request => [request.method, request.path])).toEqual([
+        ['PATCH', `/calendars/${encodeURIComponent(REMINDERS)}/events/ev1`],
+        ['DELETE', `/calendars/${encodeURIComponent(REMINDERS)}/events/ev1`],
+    ]);
+    expect(
+        entries.map(({ command, account, calendarId, eventId, before, after }): unknown[] => [
+            command,
+            account,
+            calendarId,
+            eventId,
+            before,
+            after,
+        ]),
+    ).toEqual([
+        ['update', EMAIL, REMINDERS, 'ev1', original, changed],
+        ['delete', EMAIL, REMINDERS, 'ev1', changed, null],
+    ]);
+});
+
+test('update and delete refuse an invitation copied onto a secondary calendar: the organizer is not that calendar', async () => {
+    // Google sets `organizer.self` only on the copy on the organizer's own calendar.
+    const event = { ...ownEvent('ev1'), organizer: { email: 'ann@example.com' } };
+    const calendar = fake({ calendars: { [REMINDERS]: { events: [event] } } });
+
+    const update = await run(calendar, ['calendar', 'update', 'ev1', '--calendar', REMINDERS, '--title', 'Mine']);
+    const removed = await run(calendar, ['calendar', 'delete', 'ev1', '--calendar', REMINDERS]);
+
+    for (const result of [update, removed]) {
+        expect(result.errors).toContain('Event ev1 is organized by ann@example.com');
+    }
+
+    expect(writes(calendar)).toEqual([]);
+});
+
+test('update turns a timed event all day and back, moves an all-day event keeping its days, and refuses mixed kinds', async () => {
+    const event = ownEvent('ev1');
+    const calendar = fake({ calendars: { primary: { events: [event] } } });
+    const update = (...args: string[]) => run(calendar, ['calendar', 'update', 'ev1', '--no-notify', ...args]);
+
+    const allDay = await update('--start', '2026-12-20', '--end', '2026-12-21');
+    const spans = [[event.start, event.end]];
+    const moved = await update('--start', '2026-12-27');
+    spans.push([event.start, event.end]);
+    const lastDay = await update('--end', '2026-12-27');
+    spans.push([event.start, event.end]);
+    const mixed = await update('--start', '2026-12-27', '--end', '2026-12-27T10:00');
+    const duration = await update('--duration', '1h');
+    const startOnly = await update('--start', '2026-12-27T10:00');
+    const timed = await update('--start', '2026-12-27T10:00Z', '--duration', '1h', '--tz', 'UTC');
+    spans.push([event.start, event.end]);
+
+    expect([allDay.errors, moved.errors, lastDay.errors, timed.errors]).toEqual(['', '', '', '']);
+    expect(spans).toEqual([
+        [{ date: '2026-12-20' }, { date: '2026-12-22' }],
+        [{ date: '2026-12-27' }, { date: '2026-12-29' }],
+        [{ date: '2026-12-27' }, { date: '2026-12-28' }],
+        [
+            { dateTime: '2026-12-27T10:00:00.000Z', timeZone: 'UTC' },
+            { dateTime: '2026-12-27T11:00:00.000Z', timeZone: 'UTC' },
+        ],
+    ]);
+    expect(allDay.stdout).toContain('when: 2026-12-20 – 2026-12-21 (all day)\n');
+    expect(mixed.errors).toContain('--start and --end must both be dates');
+    expect(duration.errors).toContain('--duration does not apply to an all-day event');
+    expect(startOnly.errors).toContain('Event ev1 is all day: pass --start as a date-time with --end or --duration');
+    // Each change cleared the fields of the other kind, which Google would otherwise keep.
+    expect(writes(calendar).map(request => request.body)).toContainEqual(
+        expect.objectContaining({ start: { date: '2026-12-20', dateTime: null, timeZone: null } }),
+    );
+});
+
+test('events --query asks Google for the matching events only', async () => {
+    const calendar = fake({
+        calendars: {
+            [REMINDERS]: {
+                events: [
+                    {
+                        id: 'ev1',
+                        summary: 'Car inspection',
+                        start: { date: '2026-12-20' },
+                        end: { date: '2026-12-21' },
+                    },
+                    { id: 'ev2', summary: 'Dentist', start: { date: '2026-12-20' }, end: { date: '2026-12-21' } },
+                ],
+            },
+        },
+    });
+
+    const result = await run(calendar, [
+        'calendar',
+        'events',
+        '--calendar',
+        REMINDERS,
+        '--from',
+        '2026-12-20',
+        '--to',
+        '2026-12-20',
+        '--query',
+        'inspection',
+        '--tz',
+        'UTC',
+    ]);
+
+    expect(result.errors).toBe('');
+    expect(calendar.requests.at(-1)?.query.get('q')).toBe('inspection');
+    expect(result.stdout).toContain('title: Car inspection\n');
+    expect(result.stdout).not.toContain('Dentist');
+});
+
+test('a journal that fails after the write fails the command, printing the write and the entry not recorded', async () => {
+    const calendars: Record<string, FakeCalendar> = {};
+    const calendar = fake({ calendars });
+
+    const result = await run(
+        calendar,
+        ['calendar', 'create', '--title', 'Sync', '--start', '2026-12-20', '--calendar', REMINDERS],
+        undefined,
+        memoryJournal([], 'disk full'),
+    );
+
+    const [event] = calendars[REMINDERS]?.events ?? [];
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toStartWith('Created:\n');
+    expect(result.errors).toContain(
+        `The create of event ${event?.id} was made in Google Calendar, but recording it in the journal failed (disk full).`,
+    );
+    expect(result.errors).toContain(`"calendarId":"${REMINDERS}"`);
+});
+
+test('the file journal appends one JSON line per write', async () => {
+    const path = join(tmpdir(), `gcal-journal-${crypto.randomUUID()}`, 'journal.jsonl');
+    const calendar = fake({ calendars: {} });
+    const journal = defineCalendarFileJournal({ path });
+
+    try {
+        for (const title of ['One', 'Two']) {
+            const result = await run(
+                calendar,
+                ['calendar', 'create', '--title', title, '--start', '2026-12-20'],
+                undefined,
+                journal,
+            );
+            expect(result.errors).toBe('');
+        }
+
+        const lines = (await readFile(path, 'utf8')).trimEnd().split('\n');
+        const entries = lines.map(line => JSON.parse(line) as CalendarJournalEntry);
+        expect(entries.map(entry => [entry.command, entry.after?.summary])).toEqual([
+            ['create', 'One'],
+            ['create', 'Two'],
+        ]);
+    } finally {
+        await rm(join(path, '..'), { recursive: true, force: true });
+    }
+});
+
 function fake(options: Omit<FakeCalendarOptions, 'email'>) {
     const calendar = startFakeCalendar({ email: EMAIL, ...options });
     fakes.push(calendar);
     return calendar;
 }
 
-/** Runs the commands; with `people`, a people list kept in that array, which `timezone` updates in place. */
-function run(calendar: ReturnType<typeof startFakeCalendar>, args: string[], people?: CalendarPerson[]) {
+/**
+ * Runs the commands; with `people`, a people list kept in that array, which `timezone` updates in place;
+ * with `journal`, that journal.
+ */
+function run(
+    calendar: ReturnType<typeof startFakeCalendar>,
+    args: string[],
+    people?: CalendarPerson[],
+    journal?: Injectable<CalendarJournal>,
+) {
     const store = createMemoryStore({ id: 'only', data: { ...CLIENT_KEYS, [TOKENS.name]: tokensValue(EMAIL) } });
     const commands = defineCalendarCommands({
         auth: testAuthOptions({ store: store.store, tokens: TOKENS, accounts: ['*@example.com'] }),
         people: people && peopleService(people),
+        journal,
     });
 
     return runCommands({ commands, args, endpoints: calendar.endpoints });
@@ -702,6 +977,23 @@ function peopleService(people: CalendarPerson[]) {
                     person.timeZone = timeZone;
                 }
 
+                return Promise.resolve();
+            },
+        }),
+    });
+}
+
+/** A journal keeping its entries in that array; with `failure`, refusing every entry with it. */
+function memoryJournal(entries: CalendarJournalEntry[], failure?: string) {
+    return defineService<CalendarJournal>({
+        name: 'TestCalendarJournal',
+        setup: () => ({
+            record(entry) {
+                if (failure) {
+                    return Promise.reject(new Error(failure));
+                }
+
+                entries.push(entry);
                 return Promise.resolve();
             },
         }),

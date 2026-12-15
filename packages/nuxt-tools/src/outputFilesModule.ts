@@ -13,6 +13,16 @@ type PublicFilesModuleOptions = {
 };
 
 /**
+ * Registers a Nuxt hook by name. `nitro:build:public-assets` is typed in `NuxtHooks` only from Nuxt 4.7; before that
+ * it comes from an augmentation in `@nuxt/nitro-server`, which this package does not load. Registering through this
+ * narrower view (method parameters are checked bivariantly) compiles against either, so the `nuxt` peer range need
+ * not follow the consumer's Nuxt version.
+ */
+interface HookRegistry {
+    hook(name: string, callback: () => Promise<void>): unknown;
+}
+
+/**
  * This module is used to output files to the output directory.
  */
 export function outputFilesModule(options: PublicFilesModuleOptions): NuxtModule {
@@ -29,7 +39,8 @@ export function outputFilesModule(options: PublicFilesModuleOptions): NuxtModule
                 }
             });
 
-            nuxt.hook('nitro:build:public-assets', async () => {
+            const hooks: HookRegistry = nuxt.hooks;
+            hooks.hook('nitro:build:public-assets', async () => {
                 for (const [fileName, fileContent] of Object.entries(options)) {
                     const content = await resolveFileContent(fileContent);
                     const filePath = path.join(publicDir, fileName);

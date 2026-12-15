@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { resolvePackageJSON } from 'pkg-types';
-import type { Plugin } from 'rollup';
+import type { ModuleInfo } from 'rollup';
 
 import { relativeInsidePosixPath } from '@nzyme/project-utils/relativeInsidePosixPath.js';
 import { isStringArray } from '@nzyme/utils/array/isStringArray.js';
@@ -25,7 +25,7 @@ import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
  * In watch mode a map file is watched, and a cached module whose map changed is transformed again: Rollup
  * reuses a cached module whenever its code is unchanged, and a types-only edit changes the map alone.
  */
-export function upstreamSourcemapsPlugin(): Plugin {
+export function upstreamSourcemapsPlugin(): UpstreamSourcemapsPlugin {
     // The map each module was last loaded with (`null`: none), and the modules whose map changed since.
     const loadedMaps = new Map<string, string | null>();
     const changedMaps = new Set<string>();
@@ -35,7 +35,7 @@ export function upstreamSourcemapsPlugin(): Plugin {
         shouldTransformCachedModule({ id }) {
             return changedMaps.has(id);
         },
-        async load(id) {
+        async load(this: UpstreamSourcemapsPluginContext, id: string) {
             if (id.startsWith('\0') || id.includes('?') || !/\.[cm]?js$/.test(id)) {
                 return null;
             }
@@ -72,6 +72,29 @@ export function upstreamSourcemapsPlugin(): Plugin {
             return map == null ? null : { code, map };
         },
     };
+}
+
+/**
+ * {@link upstreamSourcemapsPlugin} typed by the hooks it has and the context they use rather than by
+ * Rollup's `Plugin`, so that both Rollup and Vite, whose plugins Rolldown types, accept it.
+ * `shouldTransformCachedModule` is Rollup's alone; Rolldown never calls it.
+ */
+export interface UpstreamSourcemapsPlugin {
+    name: string;
+    shouldTransformCachedModule(module: Pick<ModuleInfo, 'id'>): boolean;
+    load(this: UpstreamSourcemapsPluginContext, id: string): Promise<UpstreamSourcemapsLoadResult | null>;
+}
+
+/** A module loaded by {@link upstreamSourcemapsPlugin}, with its upstream map as JSON. */
+interface UpstreamSourcemapsLoadResult {
+    code: string;
+    map: string;
+}
+
+/** The part of the bundler's plugin context {@link upstreamSourcemapsPlugin} uses. */
+interface UpstreamSourcemapsPluginContext {
+    addWatchFile(id: string): void;
+    warn(message: string): void;
 }
 
 function findSourceMappingUrl(code: string) {

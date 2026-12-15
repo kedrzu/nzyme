@@ -1,12 +1,10 @@
 import { assert } from '@nzyme/utils/assert.js';
 
-import type { CalendarPerson, Weekday } from './CalendarPeople.js';
-import { clockMinutes } from './CalendarPeople.js';
-import type { TimeInterval } from './intervals.js';
-import { mergeIntervals } from './intervals.js';
-
-/** `Temporal`'s `dayOfWeek` order: Monday is 1. */
-const DAYS_FROM_MONDAY = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const satisfies readonly Weekday[];
+import type { CalendarPerson } from './CalendarPeople.js';
+import { WEEKDAYS } from './CalendarPeople.js';
+import type { TimeInterval } from './TimeInterval.js';
+import { clockMinutes } from './utils/clockMinutes.js';
+import { mergeIntervals } from './utils/mergeIntervals.js';
 
 /** One person a slot must suit. */
 export interface FreeSlotAttendee {
@@ -64,7 +62,7 @@ function workingWindows(hours: Pick<CalendarPerson, 'workingHours' | 'timeZone'>
     const first = Temporal.Instant.fromEpochMilliseconds(range.start).toZonedDateTimeISO(timeZone).toPlainDate();
     const windows: TimeInterval[] = [];
     for (let date = first; instantAt(date, 0) < range.end; date = date.add({ days: 1 })) {
-        const weekday = DAYS_FROM_MONDAY[date.dayOfWeek - 1];
+        const weekday = WEEKDAYS[date.dayOfWeek - 1];
         assert(weekday, 'dayOfWeek is 1 to 7');
         for (const [start, end] of workingHours[weekday] ?? []) {
             windows.push({ start: instantAt(date, minutesOf(start)), end: instantAt(date, minutesOf(end)) });

@@ -13,12 +13,13 @@ import { errorStatus } from '@nzyme/utils/errorStatus.js';
 
 import type { CalendarClient } from './createCalendarClient.js';
 import { createCalendarClient } from './createCalendarClient.js';
-import type { TimeInterval } from './intervals.js';
-import { formatInterval } from './intervals.js';
-import { parseDateTime, parseTimeZone } from './parseTimeRange.js';
+import type { TimeInterval } from './TimeInterval.js';
 import { eventConferenceLink } from './utils/eventConferenceLink.js';
+import { formatEventTime } from './utils/formatEventTime.js';
 import { parseAttendees } from './utils/parseAttendees.js';
+import { parseDateTime } from './utils/parseDateTime.js';
 import { parseDurationOption } from './utils/parseDurationOption.js';
+import { parseTimeZone } from './utils/parseTimeZone.js';
 
 /** What makes two `create` runs the same event, and so its id. */
 interface EventIdentity {
@@ -201,13 +202,11 @@ async function readExistingEvent(client: CalendarClient, id: string) {
 }
 
 function formatCreatedEvent(event: calendar_v3.Schema$Event, timeZone: string) {
-    const start = Date.parse(event.start?.dateTime ?? '');
-    const end = Date.parse(event.end?.dateTime ?? '');
     const attendees = (event.attendees ?? []).filter(attendee => !attendee.self).map(attendee => attendee.email);
     const meetPending = event.conferenceData?.createRequest?.status?.statusCode === 'pending';
 
     return formatHeaderBlock([
-        ['when', `${formatInterval({ start, end }, timeZone)} (${timeZone})`],
+        ['when', `${formatEventTime(event, timeZone)} (${timeZone})`],
         ['title', event.summary ?? ''],
         ['attendees', attendees.join(', ')],
         ['meet', eventConferenceLink(event) || (meetPending ? 'being created, see the event' : '')],

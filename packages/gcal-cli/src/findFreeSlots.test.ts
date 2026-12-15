@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import type { WorkingHours } from './CalendarPeople.js';
 import type { FreeSlotAttendee } from './findFreeSlots.js';
 import { findFreeSlots } from './findFreeSlots.js';
-import type { TimeInterval } from './intervals.js';
+import type { TimeInterval } from './TimeInterval.js';
 
 const WARSAW = 'Europe/Warsaw';
 const NEW_YORK = 'America/New_York';

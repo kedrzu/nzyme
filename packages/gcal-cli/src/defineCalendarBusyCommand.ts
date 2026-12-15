@@ -6,9 +6,10 @@ import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
 import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 import { createCalendarClient } from './createCalendarClient.js';
-import type { TimeInterval } from './intervals.js';
-import { formatInterval } from './intervals.js';
-import { parseTimeRange, parseTimeZone } from './parseTimeRange.js';
+import { parseTimeRange } from './parseTimeRange.js';
+import type { TimeInterval } from './TimeInterval.js';
+import { formatInterval } from './utils/formatInterval.js';
+import { parseTimeZone } from './utils/parseTimeZone.js';
 import type { CalendarBusyTimes } from './readBusyTimes.js';
 import { readBusyTimes } from './readBusyTimes.js';
 

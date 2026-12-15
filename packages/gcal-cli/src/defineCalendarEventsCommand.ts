@@ -9,8 +9,9 @@ import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 import { createCalendarClient } from './createCalendarClient.js';
 import { formatCalendarEvent } from './formatCalendarEvent.js';
-import { formatInterval } from './intervals.js';
-import { parseTimeRange, parseTimeZone } from './parseTimeRange.js';
+import { parseTimeRange } from './parseTimeRange.js';
+import { formatInterval } from './utils/formatInterval.js';
+import { parseTimeZone } from './utils/parseTimeZone.js';
 
 /** Events listed at most; past this the list says it stopped. */
 const MAX_EVENTS = 1000;

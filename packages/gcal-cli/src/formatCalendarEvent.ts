@@ -2,8 +2,8 @@ import type { calendar_v3 } from '@googleapis/calendar';
 
 import { formatHeaderBlock } from '@nzyme/cli-core/utils/formatHeaderBlock.js';
 
-import { formatInterval } from './intervals.js';
 import { eventConferenceLink } from './utils/eventConferenceLink.js';
+import { formatEventTime } from './utils/formatEventTime.js';
 
 /**
  * One event as a `key: value` block: when (in the time zone; an all-day event as its dates), title,
@@ -26,19 +26,4 @@ export function formatCalendarEvent(event: calendar_v3.Schema$Event, timeZone: s
         ['location', event.location ?? ''],
         ['id', event.id ?? ''],
     ]);
-}
-
-/** A timed event as an interval in the time zone; an all-day one as its dates, the last one included. */
-function formatEventTime({ start, end }: calendar_v3.Schema$Event, timeZone: string) {
-    if (start?.dateTime && end?.dateTime) {
-        return formatInterval({ start: Date.parse(start.dateTime), end: Date.parse(end.dateTime) }, timeZone);
-    }
-
-    if (start?.date && end?.date) {
-        // Google's end date is exclusive.
-        const last = Temporal.PlainDate.from(end.date).subtract({ days: 1 }).toString();
-        return last > start.date ? `${start.date} – ${last} (all day)` : `${start.date} (all day)`;
-    }
-
-    return '';
 }

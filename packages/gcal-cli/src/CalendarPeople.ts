@@ -3,8 +3,9 @@ import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 import { isEmailValid } from '@nzyme/validation/validators/email.js';
 
 import { canonicalTimeZone } from './utils/canonicalTimeZone.js';
+import { clockMinutes } from './utils/clockMinutes.js';
 
-/** The days of the week, as the keys of {@link WorkingHours}. */
+/** The days of the week, as the keys of {@link WorkingHours}; Monday first, as `Temporal`'s `dayOfWeek` counts them. */
 export const WEEKDAYS = immutable(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const);
 
 /** A day of the week. */
@@ -36,9 +37,6 @@ export interface CalendarPeople {
     /** Changes only the time zone of the person with the work account `email`. */
     setTimeZone(email: string, timeZone: string): Promise<void>;
 }
-
-/** `HH:MM`, `24:00` included. */
-const CLOCK_TIME = /^(\d{2}):(\d{2})$/;
 
 /**
  * A person as the product stores them (parsed JSON), checked field by field. Throws an error naming
@@ -133,20 +131,6 @@ export function parseCalendarPerson(value: unknown, source: string): CalendarPer
     function invalid(message: string) {
         return new Error(`Invalid calendar person in ${source}: ${message}.`);
     }
-}
-
-/**
- * Minutes since midnight of an `HH:MM` clock time, `24:00` being 1440; `undefined` when it is not one.
- * @__NO_SIDE_EFFECTS__
- */
-export function clockMinutes(value: string): number | undefined {
-    const match = CLOCK_TIME.exec(value);
-    if (!match) {
-        return undefined;
-    }
-
-    const minutes = Number(match[1]) * 60 + Number(match[2]);
-    return Number(match[2]) < 60 && minutes <= 24 * 60 ? minutes : undefined;
 }
 
 function isWeekday(value: string): value is Weekday {

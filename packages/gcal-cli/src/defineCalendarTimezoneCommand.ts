@@ -6,6 +6,7 @@ import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
 
 import type { CalendarPeopleCommandParams } from './CalendarCommandsOptions.js';
 import { createCalendarClient } from './createCalendarClient.js';
+import { parseTimeZone } from './utils/parseTimeZone.js';
 
 /**
  * Defines `<prefix> timezone`: writes the machine's time zone to the signed-in person's entry on the
@@ -40,7 +41,7 @@ export function defineCalendarTimezoneCommand(params: CalendarPeopleCommandParam
                 account: this.account,
             });
             const people = this.container.resolve(params.people);
-            const machineZone = Temporal.Now.timeZoneId();
+            const machineZone = parseTimeZone(undefined);
 
             const person = (await people.list()).find(entry => entry.email === email.toLowerCase());
             if (!person) {

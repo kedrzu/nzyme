@@ -1,13 +1,10 @@
 import { UsageError } from '@nzyme/cli-core';
 
-import type { TimeInterval } from './intervals.js';
-import { canonicalTimeZone } from './utils/canonicalTimeZone.js';
+import type { TimeInterval } from './TimeInterval.js';
+import { parseCalendarTime } from './utils/parseCalendarTime.js';
 
 /** Days a range covers when `--to` is not given. */
 const DEFAULT_DAYS = 7;
-
-/** `YYYY-MM-DD`, optionally `THH:MM[:SS]` and an offset (`Z`, `+01:00`). */
-const CALENDAR_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /** Params of {@link parseTimeRange}. */
 export interface ParseTimeRangeParams {
@@ -40,81 +37,6 @@ export function parseTimeRange(params: ParseTimeRangeParams): TimeInterval {
     }
 
     return { start: start.epochMilliseconds, end: end.epochMilliseconds };
-}
-
-/**
- * The IANA time zone of `--tz`, in its canonical spelling; the machine's when `--tz` is unset.
- * @__NO_SIDE_EFFECTS__
- */
-export function parseTimeZone(value: string | undefined): string {
-    const zone = value ?? Temporal.Now.timeZoneId();
-    const timeZone = canonicalTimeZone(zone);
-    if (timeZone === undefined) {
-        throw new UsageError(`--tz must be an IANA time zone such as Europe/Warsaw, got "${zone}".`);
-    }
-
-    return timeZone;
-}
-
-/**
- * A date-time option (`2026-12-15T09:30`, with an optional offset) as an instant, read in the time zone
- * when it carries no offset. A bare date is refused: it names a day, not a moment.
- * @__NO_SIDE_EFFECTS__
- */
-export function parseDateTime(value: string, option: string, timeZone: string): number {
-    const time = parseCalendarTime(value, option, timeZone);
-    if (time.isDate) {
-        throw new UsageError(`${option} must be a date-time (2026-12-15T09:30), got "${value}".`);
-    }
-
-    return time.start.epochMilliseconds;
-}
-
-/** What {@link parseCalendarTime} read: the span on the zone's clock, and whether the value was a bare date. */
-interface CalendarTime {
-    start: Temporal.ZonedDateTime;
-    end: Temporal.ZonedDateTime;
-    isDate: boolean;
-}
-
-/** A date as the whole day it names; a date-time as the instant, `start` and `end` alike. */
-function parseCalendarTime(value: string, option: string, timeZone: string): CalendarTime {
-    const match = CALENDAR_TIME.exec(value.trim());
-    if (!match) {
-        throw new UsageError(
-            `${option} must be a date (2026-12-15) or a date-time (2026-12-15T09:30), got "${value}".`,
-        );
-    }
-
-    const [, year, month, day, hour, minute, second, offset] = match;
-    let start: Temporal.ZonedDateTime;
-    try {
-        const wall = Temporal.PlainDateTime.from(
-            {
-                year: Number(year),
-                month: Number(month),
-                day: Number(day),
-                hour: Number(hour ?? 0),
-                minute: Number(minute ?? 0),
-                second: Number(second ?? 0),
-            },
-            { overflow: 'reject' },
-        );
-        // A time a DST change skips moves forward by the gap; one it repeats is its first occurrence.
-        start =
-            offset === undefined
-                ? wall.toZonedDateTime(timeZone, { disambiguation: 'compatible' })
-                : Temporal.Instant.from(`${wall.toString()}${offset}`).toZonedDateTimeISO(timeZone);
-    } catch (error) {
-        if (error instanceof RangeError) {
-            throw new UsageError(`${option} is not a real date or time: "${value}".`);
-        }
-
-        throw error;
-    }
-
-    const isDate = hour === undefined;
-    return { start, end: isDate ? start.add({ days: 1 }).startOfDay() : start, isDate };
 }
 
 /** `defaultStart` on the zone's clock; today's midnight there when it is unset. */

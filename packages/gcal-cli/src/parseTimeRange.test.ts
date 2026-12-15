@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 
-import type { TimeInterval } from './intervals.js';
-import { parseTimeRange, parseTimeZone } from './parseTimeRange.js';
+import { parseTimeRange } from './parseTimeRange.js';
+import type { TimeInterval } from './TimeInterval.js';
+import { parseTimeZone } from './utils/parseTimeZone.js';
 
 const WARSAW = 'Europe/Warsaw';
 

@@ -18,6 +18,7 @@ import { bundleStats } from 'rollup-plugin-bundle-stats';
 import { unwrapCjsDefaultImport } from '@nzyme/esm/unwrapCjsDefaultImport.js';
 import { normalizeBuiltinsPlugin } from '@nzyme/rollup-utils/plugins/normalizeBuiltinsPlugin.js';
 import { upstreamSourcemapsPlugin } from '@nzyme/rollup-utils/plugins/upstreamSourcemapsPlugin.js';
+import { assert } from '@nzyme/utils/assert.js';
 import { formatElapsedMs } from '@nzyme/utils/formatElapsedMs.js';
 import { sortBy } from '@nzyme/utils/sortBy.js';
 
@@ -76,7 +77,7 @@ const rollupResult = await rollup({
         // and minified like the rest of the bundle. Plugins that must win module resolution over
         // node-resolve do so with `order: 'pre'` hooks, which position does not affect.
         ...extraPlugins,
-        options.stats && bundleStats({}),
+        options.stats && bundleStatsPlugin(),
         options.sourcemaps && upstreamSourcemapsPlugin(),
         cloudFront &&
             babel({
@@ -222,4 +223,16 @@ function isPluginFactory(value: unknown): value is (options: unknown) => unknown
 
 function isRollupPlugin(value: unknown): value is Plugin {
     return typeof value === 'object' && value !== null && 'name' in value && typeof value.name === 'string';
+}
+
+/**
+ * `rollup-plugin-bundle-stats`, typed against the installed rollup. The plugin pins `rollup-plugin-stats`, which
+ * declares its own copy of rollup's output types; once rollup made `SourceMap.file` optional (4.71) that copy no
+ * longer matches, though the plugin only reads the bundle and runs unchanged. Narrowing through `isRollupPlugin`
+ * instead of a cast compiles against rollup on either side of that change.
+ */
+function bundleStatsPlugin(): Plugin {
+    const plugin: unknown = bundleStats({});
+    assert(isRollupPlugin(plugin), 'rollup-plugin-bundle-stats did not return a rollup plugin');
+    return plugin;
 }

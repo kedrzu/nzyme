@@ -5,7 +5,6 @@ import type { calendar_v3 } from '@googleapis/calendar';
 import { Option, UsageError } from '@nzyme/cli-core';
 import type { CommandClass } from '@nzyme/cli-core/Command.js';
 import { Command } from '@nzyme/cli-core/Command.js';
-import { formatHeaderBlock } from '@nzyme/cli-core/utils/formatHeaderBlock.js';
 import type { GoogleCommandParams } from '@nzyme/google-auth/GoogleCommandParams.js';
 import { commandLine } from '@nzyme/google-auth/utils/commandLine.js';
 import { commandPath } from '@nzyme/google-auth/utils/commandPath.js';
@@ -14,8 +13,7 @@ import { errorStatus } from '@nzyme/utils/errorStatus.js';
 import type { CalendarClient } from './createCalendarClient.js';
 import { createCalendarClient } from './createCalendarClient.js';
 import type { TimeInterval } from './TimeInterval.js';
-import { eventConferenceLink } from './utils/eventConferenceLink.js';
-import { formatEventTime } from './utils/formatEventTime.js';
+import { formatWrittenEvent } from './utils/formatWrittenEvent.js';
 import { parseAttendees } from './utils/parseAttendees.js';
 import { parseDateTime } from './utils/parseDateTime.js';
 import { parseDurationOption } from './utils/parseDurationOption.js';
@@ -104,7 +102,7 @@ export function defineCalendarCreateCommand(params: GoogleCommandParams): Comman
             const event = created ?? (await readExistingEvent(client, id));
 
             this.context.stdout.write(created ? 'Created:\n' : 'Already exists, created by an earlier run:\n');
-            this.context.stdout.write(formatCreatedEvent(event, timeZone));
+            this.context.stdout.write(formatWrittenEvent(event, timeZone));
         }
 
         /** `--start` and `--duration` or `--end` as the event's span. */
@@ -199,18 +197,4 @@ async function readExistingEvent(client: CalendarClient, id: string) {
     }
 
     return data;
-}
-
-function formatCreatedEvent(event: calendar_v3.Schema$Event, timeZone: string) {
-    const attendees = (event.attendees ?? []).filter(attendee => !attendee.self).map(attendee => attendee.email);
-    const meetPending = event.conferenceData?.createRequest?.status?.statusCode === 'pending';
-
-    return formatHeaderBlock([
-        ['when', `${formatEventTime(event, timeZone)} (${timeZone})`],
-        ['title', event.summary ?? ''],
-        ['attendees', attendees.join(', ')],
-        ['meet', eventConferenceLink(event) || (meetPending ? 'being created, see the event' : '')],
-        ['link', event.htmlLink ?? ''],
-        ['id', event.id ?? ''],
-    ]);
 }

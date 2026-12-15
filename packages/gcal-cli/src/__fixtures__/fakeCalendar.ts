@@ -46,7 +46,8 @@ const CLIENT_EVENT_ID = /^[a-v0-9]{5,1024}$/;
 
 /**
  * Starts the fake. `requests` records every Calendar API call, and `violations` every call no command
- * may make: anything but reading a calendar, listing, reading and inserting its events and `freeBusy`.
+ * may make: anything but reading a calendar, listing, reading, inserting, patching and deleting its
+ * events and `freeBusy`.
  */
 export function startFakeCalendar(options: FakeCalendarOptions) {
     const requests: FakeCalendarRequest[] = [];
@@ -78,6 +79,10 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
                 return getEvent(id, rest[0]);
             case 'POST calendars/events':
                 return insertEvent(id, url.searchParams, body);
+            case 'PATCH calendars/events/…':
+                return patchEvent(id, rest[0], url.searchParams, body);
+            case 'DELETE calendars/events/…':
+                return deleteEvent(id, rest[0]);
             case 'POST freeBusy':
                 return queryFreeBusy(body);
             default: {
@@ -145,11 +150,55 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
             status: 'confirmed',
             htmlLink: `https://www.google.com/calendar/event?eid=${id}`,
             organizer: { email: options.email, self: true },
-            hangoutLink: meet ? `https://meet.google.com/${id.slice(0, 3)}-${id.slice(3, 7)}-${id.slice(7, 10)}` : undefined,
+            hangoutLink: meet ? meetLink(id) : undefined,
         };
         const calendar = (calendars[calendarId] ??= {});
         calendar.events = [...(calendar.events ?? []), event];
         return Response.json(event);
+    }
+
+    /**
+     * As Google's patch: the fields given replace the stored ones, arrays whole. With
+     * `conferenceDataVersion=1`, `conferenceData: null` removes the Meet link and a `createRequest` adds one.
+     */
+    function patchEvent(calendarId: string | undefined, eventId: string | undefined, query: URLSearchParams, body: unknown) {
+        const event = findEvent(calendarId, eventId);
+        if (!event) {
+            return error(404, 'Not Found');
+        }
+
+        if (!isEvent(body) || event.status === 'cancelled') {
+            return error(400, 'Bad Request');
+        }
+
+        const { conferenceData, ...fields } = body;
+        Object.assign(event, fields);
+        if (query.get('conferenceDataVersion') === '1' && conferenceData !== undefined) {
+            event.conferenceData = conferenceData ?? undefined;
+            event.hangoutLink = conferenceData?.createRequest ? meetLink(event.id ?? '') : undefined;
+        }
+
+        return Response.json(event);
+    }
+
+    /** As Google: a deleted event stays, `cancelled`, a series with its occurrences; deleting it again is 410 Gone. */
+    function deleteEvent(calendarId: string | undefined, eventId: string | undefined) {
+        const event = findEvent(calendarId, eventId);
+        if (!event) {
+            return error(404, 'Not Found');
+        }
+
+        if (event.status === 'cancelled') {
+            return error(410, 'Resource has been deleted');
+        }
+
+        for (const each of calendars[calendarId ?? '']?.events ?? []) {
+            if (each === event || each.recurringEventId === eventId) {
+                each.status = 'cancelled';
+            }
+        }
+
+        return new Response(null, { status: 204 });
     }
 
     function findEvent(calendarId: string | undefined, eventId: string | undefined) {
@@ -178,6 +227,10 @@ export function startFakeCalendar(options: FakeCalendarOptions) {
 
         return Response.json({ kind: 'calendar#freeBusy', timeMin, timeMax, calendars: answered });
     }
+}
+
+function meetLink(id: string) {
+    return `https://meet.google.com/${id.slice(0, 3)}-${id.slice(3, 7)}-${id.slice(7, 10)}`;
 }
 
 /** Whether a span reaches into `[timeMin, timeMax)`; a date parses as midnight UTC. */

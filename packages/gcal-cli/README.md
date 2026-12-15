@@ -2,8 +2,8 @@
 
 Google Calendar commands for agents: the signed-in account's events, when other people's calendars are
 busy or their owners away, and the times several people could meet, without ever learning what they are
-doing; and creating an event on the account's calendar that invites its attendees. No command changes or
-deletes an event, or touches a calendar or its sharing. An agent calls a CLI command, so no tool schema
+doing; and creating, changing and deleting events the account organizes, which Google tells their
+attendees about. No command touches another organizer's event, a calendar or its sharing. An agent calls a CLI command, so no tool schema
 sits in its context in every session.
 
 Sign-in, token storage and the Google Cloud app are in [`@nzyme/google-auth`](../google-auth). Why the
@@ -63,7 +63,7 @@ await execute({
 |`prefix`|`calendar`|The command path prefix, space-separated|
 |`people`|unset|The product's `CalendarPeople` service (below); registers `slots` and `timezone`, which do not exist without it|
 
-The token's scopes are `calendar.events` (reading and creating events), `calendar.events.freebusy` (busy times) and
+The token's scopes are `calendar.events` (reading, creating, changing and deleting events), `calendar.events.freebusy` (busy times) and
 `calendar.calendars.readonly` (a calendar's properties, the primary calendar's id as the account's address).
 None of them reaches sharing settings or the calendars themselves.
 
@@ -82,6 +82,8 @@ offset are read, and every time is printed, in `--tz`: an IANA time zone, by def
 |`calendar busy <calendar…>`|For each calendar (an email address or a calendar id): its busy intervals merged, its out-of-office intervals marked `away`, or `free`|
 |`calendar slots [--with <email>…]`|The earliest times the account and every `--with` attendee are all free: `--duration` (default `30m`) on a `--step` grid (default `15m`), at most `--limit` (default 10), from now to 14 days on unless `--from`/`--to` say otherwise. Each slot in `--tz`, then each attendee's own time for it|
 |`calendar create --title <t> --start <date-time> (--duration <len> \| --end <date-time>)`|An event on the account's primary calendar; Google emails an invitation to each `--with <email>` (repeatable) and nobody else. `--meet` adds a Google Meet link, `--description` the event's text. Prints when (in `--tz`), title, attendees, Meet link, the event's link and its id|
+|`calendar update <id>`|Changes an event the account organizes: `--title`, `--description`, `--start` with `--end` or `--duration` (either alone keeps the other edge), `--add-attendee`/`--remove-attendee <email>` (repeatable; the others keep their answers), `--meet`/`--no-meet`. Prints the event as changed|
+|`calendar delete <id>`|Deletes an event the account organizes; prints it, or `Already deleted`|
 |`calendar timezone`|Writes the machine's time zone to the account's entry on the people list when it differs, printing the old and the new one|
 
 ## People
@@ -119,12 +121,20 @@ out-of-office time of their work calendar or of any of their private calendars.
   of out-of-office events: an out-of-office title is its owner's own text and is never fetched or printed.
 - A calendar Google reports an error for is printed as `<id>: not readable (<reason>)`, never as free. An
   out-of-office read Google refuses is a note under the calendar; its busy times still stand.
-- Only `create` creates an event, and no command changes or deletes one or touches a calendar or its sharing,
-  though the `calendar.events` scope would allow editing events. The guarantee is held by tests: a scan of the
-  sources for the forbidden calls and for `events.insert` outside `create`, and a recording fake API that
-  fails on any other request.
-- `create` sends invitations at once, so the product's agent runs it only after the person agreed to that
-  exact event: the CLI cannot know whether they did. Its event id is a hash of the account, title, start,
+- Only `create` creates, `update` changes and `delete` deletes an event, and no command moves an event to
+  another calendar or touches a calendar or its sharing, though the `calendar.events` scope would allow
+  more. The guarantee is held by tests: a scan of the sources for the forbidden calls and for each write
+  outside its command, and a recording fake API that fails on any other request.
+- `update` and `delete` read the event first and refuse one another account organizes: a change made
+  there would reach only the account's own copy, never the attendees. The id of a recurring event's
+  occurrence (`events` marks it `recurring: yes`) acts on that occurrence; `--series` on the whole series,
+  and a series id without `--series` is refused. A series moves only within its day, since its rule
+  repeats on weekdays or month days. Google emails the attendees about every change unless `--no-notify`.
+  Each sets values rather than applying steps, so a run repeated after a timeout changes nothing more
+  (`Already as asked`, `Already deleted`); after a series' time changed its occurrence ids may no longer
+  exist, and the error says to list the events again.
+- `create`, `update` and `delete` reach other people at once, so the product's agent runs them only after
+  the person agreed to that exact change: the CLI cannot know whether they did. Its event id is a hash of the account, title, start,
   end and attendees, so running it again, after a timeout say, finds the event Google already has instead
   of creating a second one and inviting everyone twice; it prints `Already exists`. A description or
   `--meet` added on a rerun is not applied to that event. If the event was deleted, Google keeps its id:

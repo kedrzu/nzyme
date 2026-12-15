@@ -24,7 +24,7 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   for AI agents: launch, proxy, CLI), `google-auth` (Google OAuth sign-in with refresh tokens in a `secrets` store),
   `gmail-cli` (Gmail for agents: search, read, drafts, labels, opt-in label-only filters; never sends or permanently deletes), `gdrive-cli` (Google Drive
   for agents behind per-project permissions), `gcal-cli` (Google Calendar for agents: the account's events, when
-  shared calendars are busy, when people could meet, and creating an event that invites its attendees; never changes or deletes one), `fireflies-cli` (Fireflies meetings for agents: list, write one to a
+  shared calendars are busy, when people could meet, and creating, changing and deleting events the account organizes), `fireflies-cli` (Fireflies meetings for agents: list, write one to a
   Markdown file, delete), `ticketmaster-cli` (the Ticketmaster Discovery API: a typed client and
   commands to find events, attractions and venues), `todoist-cli` (Todoist for agents: list, add, edit, reschedule, move,
   close and comment on tasks; never deletes), `lastfm-cli` (a typed read-only Last.fm client and music-discovery

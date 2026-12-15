@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 
+import type { calendar_v3 } from '@googleapis/calendar';
+
 import type { CommandRunResult } from '@nzyme/cli-core/__fixtures__/runCommands.js';
 import {
     CLIENT_KEYS,
@@ -35,7 +37,7 @@ const fakes: ReturnType<typeof startFakeCalendar>[] = [];
 afterEach(async () => {
     const stopped = fakes.splice(0);
     await Promise.all(stopped.map(calendar => calendar.stop()));
-    // No command, in any test, may create, change or delete anything.
+    // No command, in any test, may make a call outside reading, writing events and free/busy.
     expect(stopped.flatMap(calendar => calendar.violations)).toEqual([]);
 });
 
@@ -45,8 +47,18 @@ test('--help lists the Calendar commands, slots and timezone only with a people 
     const without = await run(calendar, ['--help']);
     const withPeople = await run(calendar, ['--help'], []);
 
-    expect(listedCommands(without)).toEqual(['accounts', 'auth', 'busy', 'create', 'events']);
-    expect(listedCommands(withPeople)).toEqual(['accounts', 'auth', 'busy', 'create', 'events', 'slots', 'timezone']);
+    expect(listedCommands(without)).toEqual(['accounts', 'auth', 'busy', 'create', 'delete', 'events', 'update']);
+    expect(listedCommands(withPeople)).toEqual([
+        'accounts',
+        'auth',
+        'busy',
+        'create',
+        'delete',
+        'events',
+        'slots',
+        'timezone',
+        'update',
+    ]);
 });
 
 test('events lists the range of the account calendar in --tz, all-day events as dates', async () => {
@@ -480,6 +492,191 @@ test('timezone publishes the machine time zone when the entry holds another, the
     expect(people.map(person => person.timeZone)).toEqual([machineZone, NEW_YORK]);
 });
 
+test('update moves an own event keeping its length, invites and uninvites keeping the others answers, adds Meet, notifies', async () => {
+    const calendars = { primary: { events: [ownEvent('ev1')] } };
+    const calendar = fake({ calendars });
+
+    const result = await run(calendar, [
+        'calendar',
+        'update',
+        'ev1',
+        '--start',
+        '2026-12-15T11:00',
+        '--add-attendee',
+        'Carol@example.com',
+        '--add-attendee',
+        'ann@example.com',
+        '--remove-attendee',
+        'bob@example.com',
+        '--meet',
+        '--tz',
+        NEW_YORK,
+    ]);
+
+    expect(result.errors).toBe('');
+    const [event] = calendars.primary.events;
+    expect(event?.start).toEqual({ dateTime: '2026-12-15T16:00:00.000Z', timeZone: NEW_YORK });
+    expect(event?.end).toEqual({ dateTime: '2026-12-15T16:30:00.000Z', timeZone: NEW_YORK });
+    expect(event?.attendees).toEqual([
+        { email: EMAIL, self: true, responseStatus: 'accepted' },
+        { email: 'ann@example.com', responseStatus: 'accepted' },
+        { email: 'carol@example.com' },
+    ]);
+    expect(event?.hangoutLink).toStartWith('https://meet.google.com/');
+    expect(writes(calendar).map(request => request.query.get('sendUpdates'))).toEqual(['all']);
+    expect(result.stdout).toBe(
+        [
+            'Updated:',
+            'when: 2026-12-15 11:00–11:30 (America/New_York)',
+            'title: Sync',
+            'attendees: ann@example.com, carol@example.com',
+            `meet: ${event?.hangoutLink}`,
+            `link: ${event?.htmlLink}`,
+            'id: ev1',
+            '',
+        ].join('\n'),
+    );
+});
+
+test('update run again changes and notifies nothing more; --no-notify and --no-meet', async () => {
+    const calendars = {
+        primary: { events: [{ ...ownEvent('ev1'), hangoutLink: 'https://meet.google.com/abc', conferenceData: {} }] },
+    };
+    const calendar = fake({ calendars });
+    const args = [
+        'calendar',
+        'update',
+        'ev1',
+        '--title',
+        'Retro',
+        '--end',
+        '2026-12-15T10:00Z',
+        '--no-meet',
+        '--no-notify',
+    ];
+
+    const first = await run(calendar, args);
+    const retry = await run(calendar, args);
+
+    expect([first.errors, retry.errors]).toEqual(['', '']);
+    const [event] = calendars.primary.events;
+    expect(event?.summary).toBe('Retro');
+    expect(event?.end?.dateTime).toBe('2026-12-15T10:00:00.000Z');
+    expect(event?.hangoutLink).toBeUndefined();
+    expect(writes(calendar).map(request => request.query.get('sendUpdates'))).toEqual(['none']);
+    expect(retry.stdout).toStartWith('Already as asked, nothing changed:\n');
+});
+
+test('update and delete refuse an event someone else organizes, before writing anything', async () => {
+    const event = { ...ownEvent('ev1'), organizer: { email: 'ann@example.com' } };
+    const calendar = fake({ calendars: { primary: { events: [event] } } });
+
+    const update = await run(calendar, ['calendar', 'update', 'ev1', '--title', 'Mine now']);
+    const removed = await run(calendar, ['calendar', 'delete', 'ev1']);
+
+    for (const result of [update, removed]) {
+        expect(result.exitCode).toBe(1);
+        expect(result.errors).toContain('Event ev1 is organized by ann@example.com');
+    }
+
+    expect(writes(calendar)).toEqual([]);
+    expect(event.status).toBe('confirmed');
+});
+
+test('update refuses before asking Google when nothing would change or an address is both added and removed', async () => {
+    const calendar = fake({ calendars: { primary: { events: [ownEvent('ev1')] } } });
+
+    const nothing = await run(calendar, ['calendar', 'update', 'ev1']);
+    const both = await run(calendar, [
+        'calendar',
+        'update',
+        'ev1',
+        '--add-attendee',
+        'a@example.com',
+        '--remove-attendee',
+        'A@example.com',
+    ]);
+    const invalid = await run(calendar, ['calendar', 'update', 'ev1', '--add-attendee', 'ann']);
+
+    expect(nothing.errors).toContain('Nothing to change');
+    expect(both.errors).toContain('both added and removed');
+    expect(invalid.errors).toContain('--add-attendee must be an email address, got "ann"');
+    expect(calendar.requests).toEqual([]);
+});
+
+test('an occurrence id changes that occurrence, --series the series, and a series id alone is refused', async () => {
+    const calendars = { primary: { events: weeklySeries() } };
+    const calendar = fake({ calendars });
+
+    const occurrence = await run(calendar, ['calendar', 'update', OCCURRENCE, '--title', 'Just this once']);
+    const series = await run(calendar, ['calendar', 'update', OCCURRENCE, '--series', '--title', 'Team sync']);
+    const bare = await run(calendar, ['calendar', 'update', SERIES, '--title', 'Oops']);
+
+    expect([occurrence.errors, series.errors]).toEqual(['', '']);
+    expect(writes(calendar).map(request => request.path)).toEqual([
+        `/calendars/primary/events/${OCCURRENCE}`,
+        `/calendars/primary/events/${SERIES}`,
+    ]);
+    expect(bare.errors).toContain(`Event ${SERIES} is a recurring series: pass --series`);
+});
+
+test('update --series moves the series by the wall-clock shift of the occurrence named, from its original start, across DST', async () => {
+    const calendars = { primary: { events: weeklySeries() } };
+    const calendar = fake({ calendars });
+    // The occurrence was moved alone from 10:00 to 14:00 Warsaw time; the series is moved to 15:00.
+    const args = ['calendar', 'update', OCCURRENCE, '--series', '--start', '2026-12-15T15:00', '--tz', WARSAW];
+
+    const moved = await run(calendar, args);
+    const otherDay = await run(calendar, [
+        'calendar',
+        'update',
+        SERIES,
+        '--series',
+        '--start',
+        '2026-10-21T10:00',
+        '--tz',
+        WARSAW,
+    ]);
+
+    expect(moved.errors).toBe('');
+    const [series] = calendars.primary.events;
+    // 15:00 in summer time on the series' first day; an hour long as before.
+    expect(series?.start).toEqual({ dateTime: '2026-10-20T13:00:00Z', timeZone: WARSAW });
+    expect(series?.end).toEqual({ dateTime: '2026-10-20T14:00:00Z', timeZone: WARSAW });
+    expect(otherDay.errors).toContain('A series moves only within its day');
+});
+
+test('delete cancels an own event and tells the attendees, run again it reports it deleted', async () => {
+    const event = ownEvent('ev1');
+    const calendar = fake({ calendars: { primary: { events: [event] } } });
+
+    const first = await run(calendar, ['calendar', 'delete', 'ev1', '--tz', NEW_YORK]);
+    const retry = await run(calendar, ['calendar', 'delete', 'ev1']);
+
+    expect([first.errors, retry.errors]).toEqual(['', '']);
+    expect(event.status).toBe('cancelled');
+    expect(writes(calendar).map(request => [request.method, request.query.get('sendUpdates')])).toEqual([
+        ['DELETE', 'all'],
+    ]);
+    expect(first.stdout).toStartWith('Deleted:\nwhen: 2026-12-15 04:00–04:30 (America/New_York)\ntitle: Sync\n');
+    expect(retry.stdout).toBe('Already deleted: ev1\n');
+});
+
+test('delete an occurrence leaves the series; --series on that deleted occurrence deletes the series', async () => {
+    const events = weeklySeries();
+    const calendar = fake({ calendars: { primary: { events } } });
+
+    const occurrence = await run(calendar, ['calendar', 'delete', OCCURRENCE, '--no-notify']);
+    const series = await run(calendar, ['calendar', 'delete', OCCURRENCE, '--series']);
+
+    expect([occurrence.errors, series.errors]).toEqual(['', '']);
+    expect(writes(calendar).map(request => [request.path, request.query.get('sendUpdates')])).toEqual([
+        [`/calendars/primary/events/${OCCURRENCE}`, 'none'],
+        [`/calendars/primary/events/${SERIES}`, 'all'],
+    ]);
+    expect(events.map(event => event.status)).toEqual(['cancelled', 'cancelled']);
+});
+
 function fake(options: Omit<FakeCalendarOptions, 'email'>) {
     const calendar = startFakeCalendar({ email: EMAIL, ...options });
     fakes.push(calendar);
@@ -516,4 +713,59 @@ function peopleService(people: CalendarPerson[]) {
             },
         }),
     });
+}
+
+const SERIES = 'weekly1';
+const OCCURRENCE = 'weekly1_20261215T090000Z';
+
+/** A half-hour event the account organizes, with two attendees who answered. */
+function ownEvent(id: string): calendar_v3.Schema$Event {
+    return {
+        id,
+        status: 'confirmed',
+        summary: 'Sync',
+        start: { dateTime: '2026-12-15T09:00:00.000Z', timeZone: 'UTC' },
+        end: { dateTime: '2026-12-15T09:30:00.000Z', timeZone: 'UTC' },
+        organizer: { email: EMAIL, self: true },
+        attendees: [
+            { email: EMAIL, self: true, responseStatus: 'accepted' },
+            { email: 'ann@example.com', responseStatus: 'accepted' },
+            { email: 'bob@example.com', responseStatus: 'declined' },
+        ],
+        htmlLink: `https://www.google.com/calendar/event?eid=${id}`,
+    };
+}
+
+/**
+ * A weekly hour at 10:00 Warsaw time from a summer Tuesday, and its winter occurrence of 2026-12-15, moved
+ * alone to 14:00.
+ */
+function weeklySeries(): calendar_v3.Schema$Event[] {
+    const organizer = { email: EMAIL, self: true };
+    return [
+        {
+            id: SERIES,
+            status: 'confirmed',
+            summary: 'Weekly',
+            start: { dateTime: '2026-10-20T08:00:00Z', timeZone: WARSAW },
+            end: { dateTime: '2026-10-20T09:00:00Z', timeZone: WARSAW },
+            recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=TU'],
+            organizer,
+        },
+        {
+            id: OCCURRENCE,
+            status: 'confirmed',
+            summary: 'Weekly',
+            recurringEventId: SERIES,
+            originalStartTime: { dateTime: '2026-12-15T09:00:00Z', timeZone: WARSAW },
+            start: { dateTime: '2026-12-15T13:00:00Z', timeZone: WARSAW },
+            end: { dateTime: '2026-12-15T14:00:00Z', timeZone: WARSAW },
+            organizer,
+        },
+    ];
+}
+
+/** The requests that changed an event. */
+function writes(calendar: ReturnType<typeof startFakeCalendar>) {
+    return calendar.requests.filter(request => request.method === 'PATCH' || request.method === 'DELETE');
 }

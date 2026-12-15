@@ -19,7 +19,6 @@ import type { CalendarBusyTimes } from './readBusyTimes.js';
 import { readBusyTimes } from './readBusyTimes.js';
 import { parseAttendees } from './utils/parseAttendees.js';
 import { parseDurationOption } from './utils/parseDurationOption.js';
-import { startOfDay } from './utils/startOfDay.js';
 
 /** Days searched when `--to` is not given. */
 const DEFAULT_DAYS = 14;
@@ -240,6 +239,8 @@ function formatSlot(slot: TimeInterval, attendees: readonly SlotAttendee[], time
 
 /** The first start at or after the instant on the step grid counted from that day's midnight in the zone. */
 function roundUp(epochMs: number, stepMs: number, timeZone: string) {
-    const midnight = startOfDay(epochMs, timeZone);
+    const midnight = Temporal.Instant.fromEpochMilliseconds(epochMs)
+        .toZonedDateTimeISO(timeZone)
+        .startOfDay().epochMilliseconds;
     return midnight + Math.ceil((epochMs - midnight) / stepMs) * stepMs;
 }

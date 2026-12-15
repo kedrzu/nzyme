@@ -5,8 +5,6 @@ import { formatHeaderBlock } from '@nzyme/cli-core/utils/formatHeaderBlock.js';
 import { formatInterval } from './intervals.js';
 import { eventConferenceLink } from './utils/eventConferenceLink.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
  * One event as a `key: value` block: when (in the time zone; an all-day event as its dates), title,
  * type unless `default`, the account's response, organizer, attendee count, conference link,
@@ -38,7 +36,7 @@ function formatEventTime({ start, end }: calendar_v3.Schema$Event, timeZone: str
 
     if (start?.date && end?.date) {
         // Google's end date is exclusive.
-        const last = new Date(Date.parse(end.date) - DAY_MS).toISOString().slice(0, 10);
+        const last = Temporal.PlainDate.from(end.date).subtract({ days: 1 }).toString();
         return last > start.date ? `${start.date} – ${last} (all day)` : `${start.date} (all day)`;
     }
 

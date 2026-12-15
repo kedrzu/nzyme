@@ -4,7 +4,6 @@ import type { WorkingHours } from './CalendarPeople.js';
 import type { FreeSlotAttendee } from './findFreeSlots.js';
 import { findFreeSlots } from './findFreeSlots.js';
 import type { TimeInterval } from './intervals.js';
-import { wallTimeAt } from './utils/wallTimeAt.js';
 
 const WARSAW = 'Europe/Warsaw';
 const NEW_YORK = 'America/New_York';
@@ -114,8 +113,8 @@ interface DstCase {
 
 /** The zone's offset from UTC at an instant, in minutes. */
 function offsetMinutes(epochMs: number, timeZone: string) {
-    const wall = wallTimeAt(epochMs, timeZone);
-    return (Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute) - epochMs) / 60_000;
+    const { offsetNanoseconds } = Temporal.Instant.fromEpochMilliseconds(epochMs).toZonedDateTimeISO(timeZone);
+    return offsetNanoseconds / 60_000_000_000;
 }
 
 function onMarch15(time: string) {

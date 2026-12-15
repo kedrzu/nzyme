@@ -15,7 +15,6 @@ import type { FakeCalendar, FakeCalendarOptions } from './__fixtures__/fakeCalen
 import { startFakeCalendar } from './__fixtures__/fakeCalendar.js';
 import type { CalendarPeople, CalendarPerson } from './CalendarPeople.js';
 import { defineCalendarCommands } from './defineCalendarCommands.js';
-import { machineTimeZone } from './utils/machineTimeZone.js';
 
 const EMAIL = 'me@example.com';
 const TOKENS = defineSecret('CALENDAR_TOKENS');
@@ -444,7 +443,7 @@ test('slots and create refuse a --with value that is not an email address, befor
 
 test('timezone publishes the machine time zone when the entry holds another, then reports it current', async () => {
     const calendar = fake({});
-    const machineZone = machineTimeZone();
+    const machineZone = Temporal.Now.timeZoneId();
     const oldZone = machineZone === 'Pacific/Kiritimati' ? 'Pacific/Pago_Pago' : 'Pacific/Kiritimati';
     const people: CalendarPerson[] = [
         { email: EMAIL, privateCalendars: [], workingHours: NINE_TO_FIVE, timeZone: oldZone },

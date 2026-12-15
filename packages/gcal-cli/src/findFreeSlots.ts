@@ -4,11 +4,9 @@ import type { CalendarPerson, Weekday } from './CalendarPeople.js';
 import { clockMinutes } from './CalendarPeople.js';
 import type { TimeInterval } from './intervals.js';
 import { mergeIntervals } from './intervals.js';
-import { wallTimeAt } from './utils/wallTimeAt.js';
-import { zonedTimeToEpoch } from './utils/zonedTimeToEpoch.js';
 
-/** `Date.getUTCDay()` order: Sunday first. */
-const DAYS_FROM_SUNDAY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const satisfies readonly Weekday[];
+/** `Temporal`'s `dayOfWeek` order: Monday is 1. */
+const DAYS_FROM_MONDAY = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const satisfies readonly Weekday[];
 
 /** One person a slot must suit. */
 export interface FreeSlotAttendee {
@@ -63,22 +61,23 @@ export function findFreeSlots({ attendees, range, durationMs, stepMs, limit }: F
 /** The working hours as instants, every day of the range on the attendee's clock, touching ones joined. */
 function workingWindows(hours: Pick<CalendarPerson, 'workingHours' | 'timeZone'>, range: TimeInterval) {
     const { workingHours, timeZone } = hours;
-    const first = wallTimeAt(range.start, timeZone);
+    const first = Temporal.Instant.fromEpochMilliseconds(range.start).toZonedDateTimeISO(timeZone).toPlainDate();
     const windows: TimeInterval[] = [];
-    for (let day = first.day; instantAt(day, 0) < range.end; day++) {
-        // Date.UTC rolls the day over into the next month as zonedTimeToEpoch does.
-        const weekday = DAYS_FROM_SUNDAY[new Date(Date.UTC(first.year, first.month - 1, day)).getUTCDay()];
-        assert(weekday, 'getUTCDay() is 0 to 6');
+    for (let date = first; instantAt(date, 0) < range.end; date = date.add({ days: 1 })) {
+        const weekday = DAYS_FROM_MONDAY[date.dayOfWeek - 1];
+        assert(weekday, 'dayOfWeek is 1 to 7');
         for (const [start, end] of workingHours[weekday] ?? []) {
-            windows.push({ start: instantAt(day, minutesOf(start)), end: instantAt(day, minutesOf(end)) });
+            windows.push({ start: instantAt(date, minutesOf(start)), end: instantAt(date, minutesOf(end)) });
         }
     }
 
     return mergeIntervals(windows);
 
-    function instantAt(day: number, minutes: number) {
-        const hour = Math.floor(minutes / 60);
-        return zonedTimeToEpoch({ ...first, day, hour, minute: minutes % 60, second: 0 }, timeZone);
+    // Minutes are added to the clock, so `24:00` is the next midnight and a DST change on that day
+    // does not shift the hours; a time the change skips moves forward by the gap.
+    function instantAt(date: Temporal.PlainDate, minutes: number) {
+        return date.toPlainDateTime().add({ minutes }).toZonedDateTime(timeZone, { disambiguation: 'compatible' })
+            .epochMilliseconds;
     }
 }
 

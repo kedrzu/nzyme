@@ -6,7 +6,6 @@ import { immutable } from '@nzyme/utils/immutable.js';
 import type { CalendarClient } from './createCalendarClient.js';
 import type { TimeInterval } from './intervals.js';
 import { mergeIntervals } from './intervals.js';
-import { zonedTimeToEpoch } from './utils/zonedTimeToEpoch.js';
 
 /** Calendars one `freebusy.query` may name (Google's `calendarExpansionMax`). */
 const FREEBUSY_BATCH = 50;
@@ -143,21 +142,9 @@ function eventInterval(event: calendar_v3.Schema$Event, timeZone: string): TimeI
     return [];
 }
 
-/** `YYYY-MM-DD` as that day's midnight in the time zone. */
+/** `YYYY-MM-DD` as the instant that day starts in the time zone. */
 function dateToEpoch(date: string, timeZone: string) {
-    // An ISO date parses as midnight UTC, whose UTC fields are the date's.
-    const utc = new Date(Date.parse(date));
-    return zonedTimeToEpoch(
-        {
-            year: utc.getUTCFullYear(),
-            month: utc.getUTCMonth() + 1,
-            day: utc.getUTCDate(),
-            hour: 0,
-            minute: 0,
-            second: 0,
-        },
-        timeZone,
-    );
+    return Temporal.PlainDate.from(date).toZonedDateTime(timeZone).epochMilliseconds;
 }
 
 function toInterval(start: string | null | undefined, end: string | null | undefined): TimeInterval[] {

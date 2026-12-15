@@ -2,11 +2,6 @@ import { UsageError } from '@nzyme/cli-core';
 
 import type { TimeInterval } from './intervals.js';
 import { canonicalTimeZone } from './utils/canonicalTimeZone.js';
-import { machineTimeZone } from './utils/machineTimeZone.js';
-import { startOfDay } from './utils/startOfDay.js';
-import type { WallTime } from './utils/wallTimeAt.js';
-import { wallTimeAt } from './utils/wallTimeAt.js';
-import { zonedTimeToEpoch } from './utils/zonedTimeToEpoch.js';
 
 /** Days a range covers when `--to` is not given. */
 const DEFAULT_DAYS = 7;
@@ -37,14 +32,14 @@ export interface ParseTimeRangeParams {
  * @__NO_SIDE_EFFECTS__
  */
 export function parseTimeRange(params: ParseTimeRangeParams): TimeInterval {
-    const { from, to, timeZone, now, defaultStart = startOfDay(now, timeZone), defaultDays = DEFAULT_DAYS } = params;
-    const start = from === undefined ? defaultStart : parseCalendarTime(from, '--from', timeZone).start;
-    const end = to === undefined ? addDays(start, defaultDays, timeZone) : parseCalendarTime(to, '--to', timeZone).end;
-    if (end <= start) {
+    const { from, to, timeZone, defaultDays = DEFAULT_DAYS } = params;
+    const start = from === undefined ? defaultStartTime(params) : parseCalendarTime(from, '--from', timeZone).start;
+    const end = to === undefined ? start.add({ days: defaultDays }) : parseCalendarTime(to, '--to', timeZone).end;
+    if (Temporal.ZonedDateTime.compare(end, start) <= 0) {
         throw new UsageError('--to must be after --from.');
     }
 
-    return { start, end };
+    return { start: start.epochMilliseconds, end: end.epochMilliseconds };
 }
 
 /**
@@ -52,7 +47,7 @@ export function parseTimeRange(params: ParseTimeRangeParams): TimeInterval {
  * @__NO_SIDE_EFFECTS__
  */
 export function parseTimeZone(value: string | undefined): string {
-    const zone = value ?? machineTimeZone();
+    const zone = value ?? Temporal.Now.timeZoneId();
     const timeZone = canonicalTimeZone(zone);
     if (timeZone === undefined) {
         throw new UsageError(`--tz must be an IANA time zone such as Europe/Warsaw, got "${zone}".`);
@@ -72,11 +67,13 @@ export function parseDateTime(value: string, option: string, timeZone: string): 
         throw new UsageError(`${option} must be a date-time (2026-12-15T09:30), got "${value}".`);
     }
 
-    return time.start;
+    return time.start.epochMilliseconds;
 }
 
-/** What {@link parseCalendarTime} read: the span, and whether the value was a bare date. */
-interface CalendarTime extends TimeInterval {
+/** What {@link parseCalendarTime} read: the span on the zone's clock, and whether the value was a bare date. */
+interface CalendarTime {
+    start: Temporal.ZonedDateTime;
+    end: Temporal.ZonedDateTime;
     isDate: boolean;
 }
 
@@ -90,56 +87,38 @@ function parseCalendarTime(value: string, option: string, timeZone: string): Cal
     }
 
     const [, year, month, day, hour, minute, second, offset] = match;
-    const wall: WallTime = {
-        year: Number(year),
-        month: Number(month),
-        day: Number(day),
-        hour: Number(hour ?? 0),
-        minute: Number(minute ?? 0),
-        second: Number(second ?? 0),
-    };
-    if (!isValidWallTime(wall)) {
-        throw new UsageError(`${option} is not a real date or time: "${value}".`);
+    let start: Temporal.ZonedDateTime;
+    try {
+        const wall = Temporal.PlainDateTime.from(
+            {
+                year: Number(year),
+                month: Number(month),
+                day: Number(day),
+                hour: Number(hour ?? 0),
+                minute: Number(minute ?? 0),
+                second: Number(second ?? 0),
+            },
+            { overflow: 'reject' },
+        );
+        // A time a DST change skips moves forward by the gap; one it repeats is its first occurrence.
+        start =
+            offset === undefined
+                ? wall.toZonedDateTime(timeZone, { disambiguation: 'compatible' })
+                : Temporal.Instant.from(`${wall.toString()}${offset}`).toZonedDateTimeISO(timeZone);
+    } catch (error) {
+        if (error instanceof RangeError) {
+            throw new UsageError(`${option} is not a real date or time: "${value}".`);
+        }
+
+        throw error;
     }
 
-    if (hour === undefined) {
-        const start = zonedTimeToEpoch(wall, timeZone);
-        return { start, end: addDays(start, 1, timeZone), isDate: true };
-    }
-
-    const instant =
-        offset === undefined
-            ? zonedTimeToEpoch(wall, timeZone)
-            : Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second) - offsetMs(offset);
-    return { start: instant, end: instant, isDate: false };
+    const isDate = hour === undefined;
+    return { start, end: isDate ? start.add({ days: 1 }).startOfDay() : start, isDate };
 }
 
-/** Whole days later on the zone's clock, so a DST change does not shift the time of day. */
-function addDays(epochMs: number, days: number, timeZone: string) {
-    const wall = wallTimeAt(epochMs, timeZone);
-    return zonedTimeToEpoch({ ...wall, day: wall.day + days }, timeZone);
-}
-
-/** Rejects `2026-02-30` and `25:00`, which `Date.UTC` would roll over. */
-function isValidWallTime(wall: WallTime) {
-    const date = new Date(Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second));
-    return (
-        date.getUTCFullYear() === wall.year &&
-        date.getUTCMonth() === wall.month - 1 &&
-        date.getUTCDate() === wall.day &&
-        date.getUTCHours() === wall.hour &&
-        date.getUTCMinutes() === wall.minute &&
-        date.getUTCSeconds() === wall.second
-    );
-}
-
-/** `Z`, `+01:00` or `-0500` in milliseconds east of UTC. */
-function offsetMs(offset: string) {
-    if (offset === 'Z') {
-        return 0;
-    }
-
-    const sign = offset.startsWith('-') ? -1 : 1;
-    const digits = offset.slice(1).replace(':', '');
-    return sign * (Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2))) * 60_000;
+/** `defaultStart` on the zone's clock; today's midnight there when it is unset. */
+function defaultStartTime({ now, defaultStart, timeZone }: ParseTimeRangeParams) {
+    const time = Temporal.Instant.fromEpochMilliseconds(defaultStart ?? now).toZonedDateTimeISO(timeZone);
+    return defaultStart === undefined ? time.startOfDay() : time;
 }

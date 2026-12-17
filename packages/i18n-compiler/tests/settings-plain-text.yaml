@@ -1,0 +1,5 @@
+$settings:
+  typography: false
+
+signInCode:
+  en: 'It is {code}. Valid in 3_min, sign--in at a_b.example \{today\}'

@@ -7,9 +7,12 @@ import { fixOrphans } from '@nzyme/typography/fixOrphans.js';
 import { capitalizeFirstLetter } from '@nzyme/utils/string/caseUtils.js';
 import { immutable } from '@nzyme/utils/immutable.js';
 
-import type { TranslationError } from './types.js';
+import type { TranslationError, TranslationFileSettings } from './types.js';
 
 const KEY_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]+$/;
+// `$` cannot start a translation key, so the settings never collide with one.
+const SETTINGS_KEY = '$settings';
+const DEFAULT_SETTINGS: TranslationFileSettings = immutable({ typography: true });
 const SLOT_REGEX = /\{\s*(\w*)\s*\}/gm;
 const ESCAPE_REGEX = /\\([{}])/gm;
 const LANG_TAG_REGEX = /^([a-zA-Z_][a-zA-Z0-9_-]*)\[([^\]]+)\]$/;
@@ -99,6 +102,11 @@ export type TranslationResult = {
      * Export aliases for reserved word keys (varName -> originalKey)
      */
     exportAliases: Map<string, string>;
+
+    /**
+     * Settings of the file, from its `$settings` key
+     */
+    settings: TranslationFileSettings;
 };
 
 /**
@@ -115,6 +123,7 @@ export function compileTranslations(yaml: string): TranslationResult {
         yaml,
         pluralizations: new Set(),
         exportAliases: new Map(),
+        settings: DEFAULT_SETTINGS,
     };
 
     if (!root) {
@@ -134,8 +143,20 @@ export function compileTranslations(yaml: string): TranslationResult {
         return createEmptyResult(yaml);
     }
 
+    // Read first: the settings apply to the whole file, wherever the key stands.
+    const settingsItem = root.items.find(isSettingsItem);
+    if (settingsItem) {
+        result.settings = parseSettings(settingsItem, result);
+    }
+
     for (const item of root.items) {
-        compileSingleTranslation(item, result);
+        if (!isSettingsItem(item)) {
+            compileSingleTranslation(item, result);
+        }
+    }
+
+    if (!result.code && result.errors.length === 0) {
+        return { ...createEmptyResult(yaml), settings: result.settings };
     }
 
     if (result.code) {
@@ -180,7 +201,55 @@ function createEmptyResult(yaml: string): TranslationResult {
         yaml,
         pluralizations: new Set(),
         exportAliases: new Map(),
+        settings: DEFAULT_SETTINGS,
     };
+}
+
+function isSettingsItem(item: Pair<ParsedNode, ParsedNode | null>) {
+    return item.key.toString() === SETTINGS_KEY;
+}
+
+function parseSettings(item: Pair<ParsedNode, ParsedNode | null>, result: TranslationResult): TranslationFileSettings {
+    if (!isMap(item.value)) {
+        result.errors.push({
+            key: SETTINGS_KEY,
+            message: 'Settings must be an object',
+            ...rangeToLineColumn(item.key.range, result),
+        });
+
+        return DEFAULT_SETTINGS;
+    }
+
+    const settings = { ...DEFAULT_SETTINGS };
+
+    for (const setting of item.value.items) {
+        const name = setting.key.toString();
+
+        switch (name) {
+            case 'typography': {
+                const value = isScalar(setting.value) ? setting.value.value : undefined;
+                if (typeof value !== 'boolean') {
+                    result.errors.push({
+                        key: SETTINGS_KEY,
+                        message: `Setting '${name}' must be true or false`,
+                        ...rangeToLineColumn(setting.key.range, result),
+                    });
+                    break;
+                }
+
+                settings.typography = value;
+                break;
+            }
+            default:
+                result.errors.push({
+                    key: SETTINGS_KEY,
+                    message: `Unknown setting '${name}'. Available: ${Object.keys(DEFAULT_SETTINGS).join(', ')}`,
+                    ...rangeToLineColumn(setting.key.range, result),
+                });
+        }
+    }
+
+    return settings;
 }
 
 function compileSingleTranslation(item: Pair<ParsedNode, ParsedNode | null>, result: TranslationResult) {
@@ -432,7 +501,9 @@ function parseTranslationValue(key: string, lang: string, item: ParsedNode, resu
         return null;
     }
 
-    const value = fixOrphans(item.toString().trim());
+    const { typography } = result.settings;
+    const text = item.toString().trim();
+    const value = typography ? fixOrphans(text) : text;
     const params: string[] = [];
     const translation: string[] = [];
 
@@ -442,8 +513,7 @@ function parseTranslationValue(key: string, lang: string, item: ParsedNode, resu
     while ((match = SLOT_REGEX.exec(value))) {
         if (match.index && match.index > index) {
             // handle a piece of text
-            const text = escapeCharacters(value.substring(index, match.index));
-            translation.push(JSON.stringify(text));
+            translation.push(compileText(value.substring(index, match.index), typography));
             index = match.index;
         }
 
@@ -456,8 +526,7 @@ function parseTranslationValue(key: string, lang: string, item: ParsedNode, resu
 
     // Add the rest of the text
     if (index < value.length) {
-        const text = escapeCharacters(value.substring(index));
-        translation.push(JSON.stringify(text));
+        translation.push(compileText(value.substring(index), typography));
     }
 
     return {
@@ -466,9 +535,14 @@ function parseTranslationValue(key: string, lang: string, item: ParsedNode, resu
     };
 }
 
-function escapeCharacters(text: string) {
+/** Compiles a piece of text between params into a string literal. */
+function compileText(text: string, typography: boolean) {
+    const unescaped = text.replace(ESCAPE_REGEX, '$1');
+    return JSON.stringify(typography ? replaceTypographyMarkers(unescaped) : unescaped);
+}
+
+function replaceTypographyMarkers(text: string) {
     return text
-        .replace(ESCAPE_REGEX, '$1')
         .replace(/__/g, '\u00A0') // Replace __ with normal unbreakable space
         .replace(/_/g, '\u202F')
         .replace(/--/g, '\u2011'); // Replace -- with narrow unbreakable hyphen

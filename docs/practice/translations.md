@@ -89,9 +89,27 @@ The compiler rewrites these sequences in every value:
 |`__`|no-break space (U+00A0)|a normal-width space that must not wrap|
 |`--`|non-breaking hyphen (U+2011)|a hyphen that must not wrap|
 
-A literal underscore in visible text is therefore impossible — there is no escape for `_`. Orphans are
+A literal underscore in visible text is therefore impossible here — there is no escape for `_`. Orphans are
 fixed automatically: one- and two-letter words are glued to the following word with a no-break space
 (unless that word has 12+ characters), so don't hand-place `__` after short words.
+
+### Text that is not for a screen
+
+Set `typography: false` in a file whose texts leave the app as plain text — an SMS, a push notification, a
+value another system compares. It turns off all of the above, the automatic orphan fixing included, for
+every text in the file:
+
+```yaml
+$settings:
+  typography: false
+
+signInCode:
+  en: 'Your sign-in code is {code}.'
+```
+
+An SMS needs it: the non-breaking characters are outside the GSM-7 alphabet, and one of them cuts the
+message from 160 characters to 70. `$settings` holds settings of the whole file, not a translation; an
+unknown setting is a compile error.
 
 ## Consuming translations
 
@@ -163,7 +181,8 @@ termsConsent:
 |A user-facing string hardcoded in `.vue`/`.ts`|Untranslatable and invisible to translators|
 |Editing a `.loc.ts` file|Generated — the next `localise` run overwrites it|
 |A key missing one of the project's languages|That language renders an empty string — no error, no fallback|
-|Expecting a literal `_` in output|Always replaced with U+202F; there is no escape|
+|Expecting a literal `_` in output|Replaced with U+202F, with no escape, unless the file sets `typography: false`|
+|An SMS text in a file without `typography: false`|Its short words carry no-break spaces, so it is sent in 70-character parts|
 |CLDR plural forms (`other`, `two`) or a missing `few` for `pl`/`cs`|Compile error: unknown or missing plural form|
 |An unquoted value starting with `{`|Parsed as a YAML map — compile error|
 |A `Record<Enum, Translation>` label map|Redundant — name the keys after the enum values and index the namespace (`l[status]`) behind a type guard|

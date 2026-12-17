@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/vue-utils",
-    "version": "0.23.0",
+    "version": "0.24.0",
     "description": "Vue composition utilities (classProp, navigateToUrl, …)",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

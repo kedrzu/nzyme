@@ -1,3 +1,18 @@
+## 0.24.0 (2026-12-17)
+
+### 🚀 Features
+
+- **assistant,gmail-cli:** skip Gmail mail by a hook, as filtered, and refilter new items ([#405](https://github.com/kedrzu/nzyme/pull/405))
+- ⚠️  **gmail-cli:** let filters move mail to the Trash ([#404](https://github.com/kedrzu/nzyme/pull/404))
+
+### ⚠️  Breaking Changes
+
+- **gmail-cli:** let filters move mail to the Trash  ([#404](https://github.com/kedrzu/nzyme/pull/404))
+
+### ❤️ Thank You
+
+- Michał Kędrzyński
+
 ## 0.23.0 (2026-12-15)
 
 ### 🚀 Features

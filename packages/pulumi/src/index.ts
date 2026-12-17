@@ -12,6 +12,7 @@ export * from './getStackOutputs.js';
 export * from './installStack.js';
 export * from './login.js';
 export * from './mapStacks.js';
+export * from './previewDestroyStack.js';
 export * from './previewStack.js';
 export * from './PulumiConfig.js';
 export * from './refAll.js';

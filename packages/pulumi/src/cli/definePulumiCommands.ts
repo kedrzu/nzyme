@@ -19,6 +19,7 @@ import { deployStack } from '../deployStack.js';
 import { destroyStack } from '../destroyStack.js';
 import { installStack } from '../installStack.js';
 import { logSyncStackOutputsReport } from '../logSyncStackOutputsReport.js';
+import { previewDestroyStack } from '../previewDestroyStack.js';
 import { previewStack } from '../previewStack.js';
 import { printStackOutputs } from '../printStackOutputs.js';
 import type { PulumiConfig } from '../PulumiConfig.js';
@@ -733,6 +734,7 @@ function defineDestroyCommand(options: PulumiCommandsOptions) {
                 ['Cancel previous and destroy', 'destroy --cancel core'],
                 ['Preview destruction plan', 'destroy --preview'],
                 ['Preview specific stacks', 'destroy --preview core api'],
+                ['Preview the resources a forced destroy would delete', 'destroy --preview --force core'],
             ],
         });
 
@@ -749,7 +751,8 @@ function defineDestroyCommand(options: PulumiCommandsOptions) {
         });
 
         preview = Option.Boolean('--preview,-p', {
-            description: 'Show which stacks would be destroyed without actually destroying them',
+            description:
+                'Show which stacks (with --force, also which resources) would be destroyed without actually destroying them',
         });
 
         cancel = Option.Boolean('--cancel,-c', {
@@ -781,18 +784,33 @@ function defineDestroyCommand(options: PulumiCommandsOptions) {
                     throw new UsageError('No stacks to destroy after applying skip filters.');
                 }
 
+                if (this.preview) {
+                    this.logger.info(
+                        `🔍 Previewing forced destruction of stacks: ${stacksToForceDestroy.map(s => chalk.red(s)).join(', ')}`,
+                    );
+
+                    for (const stack of stacksToForceDestroy) {
+                        const stackResolved = this.container.resolve(defineForceDestroyedStack(stack));
+                        const preview = await previewDestroyStack(stackResolved, {
+                            config: pulumiConfig,
+                            refresh: this.refresh,
+                        });
+
+                        if (!preview) {
+                            stackResolved.logger.warn(`Stack ${chalk.yellow(stack)} does not exist.`);
+                        }
+                    }
+
+                    console.log(chalk.blue('Preview mode - no stacks will actually be destroyed.'));
+                    process.exit(0);
+                }
+
                 this.logger.info(
                     `💥 Force destroying stacks: ${stacksToForceDestroy.map(s => chalk.red(s)).join(', ')}`,
                 );
 
                 for (const stack of stacksToForceDestroy) {
-                    const stackDefinition = defineStack({
-                        name: stack,
-                        resources() {
-                            return {};
-                        },
-                    });
-
+                    const stackDefinition = defineForceDestroyedStack(stack);
                     const stackResolved = this.container.resolve(stackDefinition);
                     const stackName = chalk.bold(chalk.red(stack));
 
@@ -944,6 +962,18 @@ function defineDestroyCommand(options: PulumiCommandsOptions) {
             process.exit(0);
         }
     };
+}
+
+/**
+ * A stack known only by name: `destroy --force` also takes orphaned stacks, which have no definition left.
+ */
+function defineForceDestroyedStack(name: string) {
+    return defineStack({
+        name,
+        resources() {
+            return {};
+        },
+    });
 }
 
 function defineOutputCommand(options: PulumiCommandsOptions) {

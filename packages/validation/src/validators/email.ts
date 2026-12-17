@@ -1,11 +1,12 @@
 import { translateToString } from '@nzyme/i18n/translateToString.js';
+import { isEmailValid } from '@nzyme/utils/isEmailValid.js';
 
 import type { ValidatorOptions } from '../types.js';
 import type { Validator } from '../Validator.js';
 import * as l from './validators.loc.js';
 
-const EMAIL_REGEX =
-    /^(([^<>()[\].,;:\s@"]+(\.[^<>()[\].,;:\s@"]+)*)|(".+"))@(([^<>()[\].,;:\s@"]+\.)+[^<>()[\].,;:\s@"]{2,})$/i;
+// Kept here as well: callers import it from this file.
+export { isEmailValid };
 
 /**
  * Creates a validator that checks the value is a valid email address.
@@ -29,13 +30,4 @@ export function email(options: ValidatorOptions<string> = {}): Validator<string 
 
         return translateToString(l.invalidEmail, ctx.lang ?? 'en');
     };
-}
-
-/**
- * Checks whether a string matches a valid email address format.
- * @util
- * @__NO_SIDE_EFFECTS__
- */
-export function isEmailValid(value: string): boolean {
-    return EMAIL_REGEX.test(value);
 }

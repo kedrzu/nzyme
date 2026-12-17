@@ -23,14 +23,16 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   workspace with a local Markdown folder, run from Claude Code hooks), `stealth-browser` (a stealth Chrome over CDP
   for AI agents: launch, proxy, CLI), `google-auth` (Google OAuth sign-in with refresh tokens in a `secrets` store),
   `gmail-cli` (Gmail for agents: search, read, drafts, labels, opt-in filters that set labels or move to the Trash; never sends or permanently deletes), `gdrive-cli` (Google Drive
-  for agents behind per-project permissions), `fireflies-cli` (Fireflies meetings for agents: list, write one to a
+  for agents behind per-project permissions), `gcal-cli` (Google Calendar for agents: the account's events, when
+  shared calendars are busy, when people could meet, and creating, changing and deleting events the account organizes), `fireflies-cli` (Fireflies meetings for agents: list, write one to a
   Markdown file, delete), `ticketmaster-cli` (the Ticketmaster Discovery API: a typed client and
   commands to find events, attractions and venues), `todoist-cli` (Todoist for agents: list, add, edit, reschedule, move,
   close and comment on tasks; never deletes), `lastfm-cli` (a typed read-only Last.fm client and music-discovery
   commands), `spotify-cli` (Spotify for agents: taste profile, search, playlists and the queue; never removes
   anything), `whatsapp-cli` (read-only WhatsApp from the macOS desktop app's database: chats, messages,
   attachments; a typed library and a `whatsapp` binary that runs on Node, for `npx`)
-- **Private, never published:** `github-cli`, `linear`, `sentry-cli`
+- **Private, never published:** `github-cli`, `linear`, `linear-docs` (a two-way sync of Linear documents and
+  project overviews with a local Markdown folder, run from Claude Code hooks), `sentry-cli`
 
 `bun run index` (also run by setup) generates a gitignored code map:
 

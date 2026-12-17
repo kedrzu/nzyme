@@ -11,6 +11,8 @@ export interface RequestLinearGraphqlParams {
     authorization: string;
     query: string;
     variables?: Record<string, unknown>;
+    /** Aborts the request, e.g. `AbortSignal.timeout(…)` for a caller with a time budget. */
+    signal?: AbortSignal;
 }
 
 /** What Linear answered, before anyone decides whether it counts as success. */
@@ -27,7 +29,7 @@ export interface LinearGraphqlResponse {
 
 /**
  * Sends one GraphQL document to the Linear API. Rejects only when the request itself fails (network,
- * DNS); an HTTP error or GraphQL errors come back in the response, because callers treat partial
+ * DNS, an aborted `signal`); an HTTP error or GraphQL errors come back in the response, because callers treat partial
  * data differently.
  */
 export async function requestLinearGraphql(params: RequestLinearGraphqlParams): Promise<LinearGraphqlResponse> {
@@ -35,6 +37,7 @@ export async function requestLinearGraphql(params: RequestLinearGraphqlParams): 
         method: 'POST',
         headers: { Authorization: params.authorization, 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: params.query, variables: params.variables }),
+        signal: params.signal,
     });
 
     const body = await readJson(response);

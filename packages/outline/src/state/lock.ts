@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { link, open, rename, rm, stat } from 'node:fs/promises';
 
+import { isErrorCode } from '@nzyme/utils/isErrorCode.js';
 import { waitFor } from '@nzyme/utils/waitFor.js';
 
-import { isErrorCode } from '../utils/isErrorCode.js';
 import { readTextIfExists } from '../utils/readTextIfExists.js';
 
 /**

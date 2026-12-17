@@ -1,15 +1,15 @@
 # @nzyme/google-auth
 
 Google sign-in shared by the nzyme Google CLIs ([`@nzyme/gmail-cli`](../gmail-cli),
-[`@nzyme/gdrive-cli`](../gdrive-cli)): the browser sign-in, refresh tokens kept in a declared
+[`@nzyme/gdrive-cli`](../gdrive-cli), [`@nzyme/gcal-cli`](../gcal-cli)): the browser sign-in, refresh tokens kept in a declared
 secret, the product's `GoogleClientProvider` for the OAuth client, and the `auth` and `accounts` commands. Most repos never import
-it: they configure it through the `auth` option of `defineGmailCommands` or `defineDriveCommands`.
+it: they configure it through the `auth` option of `defineGmailCommands`, `defineDriveCommands` or `defineCalendarCommands`.
 
 Why it works this way: `docs/decisions/google-clis-on-official-sdks-with-tokens-in-secret-stores.md`.
 
 ## Installation
 
-It is a dependency of the two CLIs. Install it directly only to build another Google CLI on it.
+It is a dependency of the Google CLIs. Install it directly only to build another Google CLI on it.
 
 ```bash
 bun add @nzyme/google-auth
@@ -23,7 +23,7 @@ token secret, so a repo registering two sets (different `prefix`) declares two t
 |Option|Default|Meaning|
 |-|-|-|
 |`store`|required|The product's service resolving to the `SecretStore` (`@nzyme/secrets`) the token secret is read from and written to|
-|`tokens`|required|The `defineSecret` declaration holding every signed-in account of the service (`GMAIL_TOKENS`, `GDRIVE_TOKENS`)|
+|`tokens`|required|The `defineSecret` declaration holding every signed-in account of the service (`GMAIL_TOKENS`, `GDRIVE_TOKENS`, `CALENDAR_TOKENS`)|
 |`client`|required|The product's service implementing `GoogleClientProvider`: the OAuth client of an account|
 |`accounts`|every signed-in one|Emails or `*` globs (case-insensitive) the project may use; an empty list allows none; others are visible but untouchable|
 
@@ -53,7 +53,7 @@ by the lower-cased email, each entry the refresh token and the granted scopes:
 
 The secret is read from `store` and written to it by `auth`, which refuses a stored value that is not
 the dictionary before the browser opens. **`store` is a per-developer store** (the keychain), never the
-shared team store. A refresh token is the mailbox or the Drive of its owner: whoever reads the shared
+shared team store. A refresh token is the mailbox, the Drive or the calendar of its owner: whoever reads the shared
 store could act as every account that signed in.
 
 Access tokens are never stored: each command refreshes once.
@@ -79,7 +79,7 @@ of accounts and projects.
 1. In the [Cloud console](https://console.cloud.google.com), create a project. For a company, create it
    under the Workspace organisation.
 
-2. In *APIs & Services > Library*, enable the **Gmail API** and the **Google Drive API**, whichever CLIs
+2. In *APIs & Services > Library*, enable the **Gmail API**, the **Google Drive API** and the **Google Calendar API**, whichever CLIs
    you use.
 
 3. In *Google Auth Platform*, set the app name and support email and choose the audience:
@@ -134,7 +134,7 @@ of accounts and projects.
    bun secrets set GOOGLE_CLIENT_SECRET --prompt="Google OAuth client secret: same page"
    ```
 
-7. Declare the token secret of each CLI (`GMAIL_TOKENS`, `GDRIVE_TOKENS`, [above](#options)). `auth`
+7. Declare the token secret of each CLI (`GMAIL_TOKENS`, `GDRIVE_TOKENS`, `CALENDAR_TOKENS`, [above](#options)). `auth`
    writes it to `store` itself, so no `secrets set` is needed.
 
 |Message|Cause|Fix|

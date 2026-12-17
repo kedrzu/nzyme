@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/nuxt-tools",
-    "version": "0.22.2",
+    "version": "0.23.0",
     "description": "Nuxt build tools and modules",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
@@ -47,10 +47,10 @@
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "nuxt": "^4.4.8",
         "oxfmt": "0.82.0",
-        "vite": "^7.3.6"
+        "vite": "^7.3.6 || ^8.4.4"
     },
     "peerDependencies": {
         "nuxt": "^4.4.8",
-        "vite": "^7.3.6"
+        "vite": "^7.3.6 || ^8.4.4"
     }
 }

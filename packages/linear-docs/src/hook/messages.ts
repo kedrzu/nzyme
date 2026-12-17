@@ -1,0 +1,161 @@
+import type { SyncRun } from '../sync/syncOnce.js';
+
+/** How many paths a list names before "and N more". */
+const LISTED = 10;
+/** The phrase telling the agent how to word what it says to the user. */
+const PLAIN = "in plain words, in the user's language";
+
+export interface RenderReportParams {
+    run: SyncRun;
+    /** Put before a path in the documents folder, e.g. `documents/`. */
+    documents: string;
+    /** Whether to list the files sent; the post-edit hook leaves out what the agent just did. */
+    listSent: boolean;
+    /** How the agent runs the commands, e.g. `bun docs`. */
+    commandHint: string;
+}
+
+/**
+ * The agent's context after a sync run: what came from Linear, what was sent, what was not and why, then the open
+ * conflicts: the files the push found holding conflict markers, told on every run until the agent resolves them.
+ * Empty when there is nothing to say.
+ */
+export function renderReport(params: RenderReportParams): string {
+    const { run, documents } = params;
+    const docs = (paths: string[]) => listed(paths.map(path => `${documents}${path}`));
+    const notes = (title: string, items: { path: string; reason: string }[]) =>
+        [
+            title,
+            ...items.slice(0, LISTED).map(item => `- ${documents}${item.path}: ${item.reason}`),
+            ...more(items.length),
+        ].join('\n');
+    const paragraphs: string[] = [];
+
+    if (run.folderMissing) {
+        paragraphs.push(
+            `Linear sync: the documents folder ${documents} is missing, so nothing synced. If it was not removed on ` +
+                `purpose, run \`${params.commandHint} pull\` to download it again; otherwise tell the user ${PLAIN}.`,
+        );
+    }
+
+    const conflicts = unique(run.push?.conflicts ?? []).toSorted();
+    const conflicted = new Set(conflicts);
+
+    const pull = run.pull;
+    if (pull) {
+        const cameIn = unique([...pull.written, ...pull.moved.map(move => move.to)]).filter(
+            path => !conflicted.has(path),
+        );
+        if (pull.mirrorCreated) {
+            paragraphs.push(
+                `Linear sync: made the mirror of Linear in ${documents}: ${cameIn.length} ` +
+                    `${cameIn.length === 1 ? 'file' : 'files'}. ` +
+                    `${documents}INDEX.md lists each with its title and place in Linear.`,
+            );
+        } else if (cameIn.length > 0) {
+            paragraphs.push(
+                `Linear sync: these files changed from Linear (other people's edits, renames or moves): ${docs(cameIn)}. ` +
+                    `Re-read a file before editing it. Tell the user ${PLAIN} only what matters to their work.`,
+            );
+        }
+        if (pull.restored.length > 0) {
+            paragraphs.push(
+                `Linear sync: put back as Linear has them: ${docs(pull.restored)}. A file deleted, moved or renamed ` +
+                    'here comes back, and a read-only file is regenerated: deleting, moving or sharing a document is ' +
+                    'done in Linear itself, never through the folder.',
+            );
+        }
+        if (pull.removed.length > 0) {
+            paragraphs.push(
+                `Linear sync: removed locally, because they were archived in Linear or are no longer visible to the user: ${docs(pull.removed)}.`,
+            );
+        }
+        const kept = pull.kept.filter(note => !conflicted.has(note.path));
+        if (kept.length > 0) {
+            paragraphs.push(notes('Linear sync: left as they are, as they hold edits not sent yet:', kept));
+        }
+        if (pull.other.length > 0) {
+            paragraphs.push(
+                `Linear sync: these documents live in a kind of Linear place the sync does not know, so they are in ` +
+                    `${documents}other/: ${docs(pull.other)}. Their path changes once the sync knows the place.`,
+            );
+        }
+    }
+
+    const push = run.push;
+    if (push) {
+        const sent = unique([...push.created, ...push.updated]);
+        if (params.listSent && sent.length > 0) {
+            paragraphs.push(`Linear sync: sent to Linear: ${docs(sent)}.`);
+        }
+        const rewritten = push.rewritten.filter(path => !conflicted.has(path));
+        if (rewritten.length > 0) {
+            paragraphs.push(
+                `Linear sync: rewrote ${docs(rewritten)} after sending it (its new \`linear:\` id, or the text as ` +
+                    'Linear stores it, merged with changes made in Linear). Re-read it before editing it again.',
+            );
+        }
+        if (push.skipped.length > 0) {
+            paragraphs.push(notes('Linear sync: not sent:', push.skipped));
+        }
+    }
+
+    if (conflicts.length > 0) {
+        paragraphs.push(conflictInstructions(docs(conflicts)));
+    }
+    return paragraphs.join('\n\n');
+}
+
+/** The Stop hook's `reason`: conflicts the push just merged, which the agent resolves before ending its turn. */
+export function renderStopBlock(conflicts: string[], documents: string): string {
+    return [
+        conflictInstructions(listed(conflicts.map(path => `${documents}${path}`))),
+        'Do it now, then end your turn the way you were about to: if your last message asked the user something, ask it again briefly.',
+    ].join('\n\n');
+}
+
+/** The user has no usable Linear sign-in; `message` names the sign-in command. */
+export function renderSignInNeeded(message: string): string {
+    return (
+        `Linear sync: documents are not syncing: ${message}. Run that command yourself now: it opens the user's ` +
+        `browser, where they only approve the access. Tell them ${PLAIN} what the browser window is for.`
+    );
+}
+
+/** Linear cannot be reached or is rate-limiting; local work is kept and sent later. */
+export function renderOffline(): string {
+    return (
+        'Linear sync: Linear cannot be reached right now (no network, Linear down, or too many requests), so documents ' +
+        'are not syncing; local edits are kept and sent once it is back. Mention it to the user only when it matters.'
+    );
+}
+
+/** Any other failure: one line, the details in the log. */
+export function renderFailure(logPath: string): string {
+    return `Linear sync failed; details in ${logPath}. If it keeps failing, tell the user documents are not syncing with Linear.`;
+}
+
+function conflictInstructions(files: string): string {
+    return (
+        `Linear sync: conflict in ${files}: the same paragraph was changed here and in Linear. ` +
+        'The file holds both versions between `<<<<<<< local` and `>>>>>>> Linear (name)` markers, and is not sent until they are gone. ' +
+        `Resolve it: when both changes can stand together, keep both intents; when they contradict, show the user both versions ${PLAIN} and ask which to keep. ` +
+        'Then remove every marker line.'
+    );
+}
+
+function listed(paths: string[]): string {
+    const shown = paths
+        .slice(0, LISTED)
+        .map(path => `\`${path}\``)
+        .join(', ');
+    return paths.length > LISTED ? `${shown} and ${paths.length - LISTED} more` : shown;
+}
+
+function more(total: number): string[] {
+    return total > LISTED ? [`- and ${total - LISTED} more`] : [];
+}
+
+function unique(paths: string[]): string[] {
+    return [...new Set(paths)];
+}

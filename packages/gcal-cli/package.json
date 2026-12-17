@@ -1,0 +1,47 @@
+{
+    "name": "@nzyme/gcal-cli",
+    "version": "0.23.0",
+    "description": "Agent-facing Google Calendar commands: list events, read busy times of shared calendars, find times several people could meet, and create, change and delete events on calendars the account organizes, optionally journaling every write",
+    "license": "MIT",
+    "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/kedrzu/nzyme.git"
+    },
+    "files": [
+        "dist"
+    ],
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        "./*.js": {
+            "types": "./dist/*.d.ts",
+            "source": "./src/*.ts",
+            "import": "./dist/*.js",
+            "default": "./dist/*.js"
+        }
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "tsgo --build tsconfig.esm.json",
+        "format": "oxfmt ./src > /dev/null"
+    },
+    "dependencies": {
+        "@googleapis/calendar": "^20.2.0",
+        "@nzyme/cli-core": "workspace:*",
+        "@nzyme/google-auth": "workspace:*",
+        "@nzyme/ioc": "workspace:*",
+        "@nzyme/utils": "workspace:*"
+    },
+    "devDependencies": {
+        "@nzyme/node-utils": "workspace:*",
+        "@nzyme/secrets": "workspace:*",
+        "@nzyme/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.5",
+        "@types/node": "^26.6.6",
+        "@typescript/native-preview": "^7.0.0-dev.20260707.2",
+        "oxfmt": "0.82.0"
+    }
+}

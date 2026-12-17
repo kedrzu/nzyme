@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, jest, test } from 'bun:test';
 import { CliBinaryName } from '@nzyme/cli-core/CliBinaryName.js';
 import { CommandScope } from '@nzyme/cli-core/Command.js';
 import { defineGmailClient } from '@nzyme/gmail-cli/defineGmailClient.js';
+import type { GmailMessageSummary } from '@nzyme/gmail-cli/GmailMessageSummary.js';
 import { gmailService } from '@nzyme/gmail-cli/gmailService.js';
 import {
     CLIENT_KEYS,
@@ -21,8 +22,10 @@ import { GoogleEndpoints } from '@nzyme/google-auth/GoogleEndpoints.js';
 import { EnvVariables } from '@nzyme/ioc/helpers/EnvVariables.js';
 import { createTestContainer } from '@nzyme/ioc-testing/createTestContainer.js';
 import { createMemoryStore } from '@nzyme/secrets/__fixtures__/createMemoryStore.js';
+import { assert } from '@nzyme/utils/assert.js';
 
 import { LedgerDatabasePath } from '../../LedgerDatabase.js';
+import type { LedgerItemFilter, LedgerProcessingResult } from '../../LedgerItems.js';
 import { LedgerItems } from '../../LedgerItems.js';
 import type { GmailLedgerSourceOptions } from './defineGmailLedgerSource.js';
 import { defineGmailLedgerSource } from './defineGmailLedgerSource.js';
@@ -30,6 +33,7 @@ import { defineGmailLedgerSource } from './defineGmailLedgerSource.js';
 const EMAIL = 'me@example.com';
 const NOW = new Date(Date.UTC(2026, 11, 11, 8));
 const DONE_LABEL_ID = 'Label_7';
+const SKIP_LABEL_ID = 'Label_9';
 
 /** One message as the fake mailbox holds it. */
 interface MailboxMessage {
@@ -200,6 +204,101 @@ test("an item's link is the one the source makes from its thread", async () => {
     expect(ledger.items()[0]?.link).toBe('https://mail.google.com/mail/u/1/#all/t1');
 });
 
+test('skip is asked of every message read: true goes in filtered and told, false new', async () => {
+    mailbox.push(message('m9', 't8', ['INBOX', SKIP_LABEL_ID], 'Weekly digest', 'News <news@acme.test>'));
+    const seen: GmailMessageSummary[] = [];
+    const skip = (summary: GmailMessageSummary) => {
+        seen.push(summary);
+        return summary.labels.includes('AI/Skip');
+    };
+    const ledger = createLedger();
+
+    const first = await ledger.sync({ skip });
+    mailbox.push(
+        message('m10', 't9', ['INBOX', SKIP_LABEL_ID], 'Build passed'),
+        message('m11', 't10', ['INBOX'], 'Hi'),
+    );
+    const next = await ledger.sync({ skip });
+
+    expect(first.lines).toEqual(['5 new items of 5 messages read (the whole mailbox listed)', '1 of them filtered']);
+    expect(next.lines).toEqual(['2 new items of 2 messages read', '1 of them filtered']);
+    expect(
+        ledger.items().map(item => [item.sourceId, item.outcome, item.processedAt != null, item.toldAt != null]),
+    ).toEqual([
+        ['m1', null, false, false],
+        ['m3', null, false, false],
+        ['m4', null, false, false],
+        ['m8', null, false, false],
+        ['m9', 'filtered', true, true],
+        ['m10', 'filtered', true, true],
+        ['m11', null, false, false],
+    ]);
+    // Labels by name, Gmail's own too; an id with no label stays the id.
+    expect(seen.find(summary => summary.id === 'm9')).toEqual({
+        id: 'm9',
+        threadId: 't8',
+        from: { name: 'News', address: 'news@acme.test' },
+        to: [{ name: 'Me', address: 'me@example.com' }],
+        subject: 'Weekly digest',
+        labels: ['INBOX', 'AI/Skip'],
+        receivedAt: new Date(mailbox.find(m => m.id === 'm9')?.receivedAt ?? 0),
+    });
+    expect(seen.find(summary => summary.id === 'm3')?.labels).toEqual(['AI/Done']);
+    // Never asked of what did not reach the person.
+    expect(seen.map(summary => summary.id)).not.toContain('m5');
+    expect(ledger.list({ state: 'new' }).map(item => item.sourceId)).toEqual(['m1', 'm3', 'm4', 'm8', 'm11']);
+    expect(ledger.list({ state: 'untold' })).toEqual([]);
+    expect(ledger.list({ outcome: 'filtered' }).map(item => item.sourceId)).toEqual(['m9', 'm10']);
+});
+
+test('an async skip is awaited, and the handled label wins over it at the first sync', async () => {
+    const ledger = createLedger();
+
+    await ledger.sync({
+        handledLabel: 'AI/Done',
+        skip: async summary => {
+            await Promise.resolve();
+            return summary.from.address.endsWith('vendor.test') || summary.subject === 'Archived news';
+        },
+    });
+
+    expect(ledger.items().map(item => [item.sourceId, item.outcome])).toEqual([
+        ['m1', null],
+        ['m3', 'handled'],
+        ['m4', 'filtered'],
+        ['m8', null],
+    ]);
+});
+
+test('refilter asks skip again of the items still new, and leaves processed ones as they are', async () => {
+    const ledger = createLedger();
+    await ledger.sync({});
+    const [m1, m3] = ledger.items();
+    assert(m1 && m3);
+    ledger.markProcessed([m3.id], { outcome: 'task', outcomeLink: null, told: false, at: NOW });
+    for (const labelled of mailbox.filter(m => m.id === 'm1' || m.id === 'm3' || m.id === 'm4')) {
+        labelled.labelIds.push(SKIP_LABEL_ID);
+    }
+    reads = [];
+
+    const report = await ledger.refilter({ skip: summary => summary.labels.includes('AI/Skip') });
+
+    expect(report.lines).toEqual(['2 of 3 new items filtered']);
+    // Only the new items are read again.
+    expect(reads).toEqual(['m1', 'm4', 'm8']);
+    expect(ledger.items().map(item => [item.sourceId, item.outcome, item.toldAt != null])).toEqual([
+        ['m1', 'filtered', true],
+        ['m3', 'task', false],
+        ['m4', 'filtered', true],
+        ['m8', null, false],
+    ]);
+});
+
+test('only a source with skip refilters', () => {
+    expect(defineGmailLedgerSource({ gmail: createLedger().gmail }).refilters).toBe(false);
+    expect(defineGmailLedgerSource({ gmail: createLedger().gmail, skip: () => false }).refilters).toBe(true);
+});
+
 /**
  * The ledger in this test's file and a Gmail source on the fake mailbox, signed in as {@link EMAIL}: the real sign-in
  * and client, pointed at the fake through `GoogleEndpoints`. One per command run, as the CLI makes them.
@@ -223,6 +322,16 @@ function createLedger() {
             scope.set(CliBinaryName, 'nzyme');
             return onFakeTime(scope.resolve(defineGmailLedgerSource({ ...options, gmail: Gmail })).sync(NOW));
         },
+        refilter(options: Omit<GmailLedgerSourceOptions, 'gmail'>) {
+            const scope = container.createChild(CommandScope);
+            scope.set(CliBinaryName, 'nzyme');
+            return onFakeTime(scope.resolve(defineGmailLedgerSource({ ...options, gmail: Gmail })).refilter!(NOW));
+        },
+        gmail: Gmail,
+        list: (filter: Omit<LedgerItemFilter, 'limit'>) =>
+            container.resolve(LedgerItems).list({ ...filter, limit: 1000 }).items,
+        markProcessed: (ids: number[], result: LedgerProcessingResult) =>
+            container.resolve(LedgerItems).markProcessed(ids, result),
         items: () => container.resolve(LedgerItems).list({ source: 'gmail', limit: 1000 }).items,
         total: () => container.resolve(LedgerItems).list({ limit: 1 }).total,
     };
@@ -257,6 +366,7 @@ function answerGmail(request: Request): Response {
                 labels: [
                     { id: 'INBOX', name: 'INBOX' },
                     { id: DONE_LABEL_ID, name: 'AI/Done' },
+                    { id: SKIP_LABEL_ID, name: 'AI/Skip' },
                 ],
             });
         case 'history':
@@ -326,6 +436,7 @@ function answerMessage(id: string) {
         payload: {
             headers: [
                 { name: 'From', value: found.from },
+                { name: 'To', value: 'Me <me@example.com>' },
                 { name: 'Subject', value: found.subject },
             ],
         },

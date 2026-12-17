@@ -197,6 +197,19 @@ test('a marked item leaves the new list and waits untold until it is told', asyn
     expect((await ledger('show', '1')).stdout).toContain('outcome link: https://linear.app/x/OPS-1\n');
 });
 
+test('filtered, the source verdict, is not an outcome mark or note give, but list finds it', async () => {
+    const marked = await ledger('mark', '1', '--outcome', 'filtered', '--told');
+    const noted = await ledger('note', 'Filtered by hand', '--outcome', 'filtered');
+
+    expect(marked.exitCode).toBe(1);
+    expect(marked.stderr).toBe(
+        'Invalid --outcome "filtered": one of task, comment, archived, nothing, triage, handled\n',
+    );
+    expect(noted.exitCode).toBe(1);
+    expect(ids((await ledger('list', '--new')).stdout)).toEqual([1, 2, 3]);
+    expect((await ledger('list', '--outcome', 'filtered')).stdout).toBe('No items.\n');
+});
+
 test('marking with an id that names no item changes nothing', async () => {
     const result = await ledger('mark', '1', '99', '--outcome', 'nothing');
 
@@ -438,5 +451,42 @@ test('two sources of one name, or one named agent, are refused when the commands
     expect(() => defineLedgerCommands({ sources: [source('agent')] })).toThrow(
         'A ledger source cannot be named "agent"',
     );
-    expect(defineLedgerCommands({ sources: [source('gmail'), source('gmail-work')] })).toHaveLength(9);
+    expect(defineLedgerCommands({ sources: [source('gmail'), source('gmail-work')] })).toHaveLength(10);
+});
+
+test('refilter runs the sources that filter, and refuses one that does not', async () => {
+    const refiltered: string[] = [];
+    const commands = defineLedgerCommands({
+        sources: [
+            ...SOURCES,
+            defineLedgerSource({
+                name: 'mail',
+                refilters: true,
+                deps: {},
+                setup: () => ({
+                    sync: () => Promise.resolve({ lines: [] }),
+                    refilter: now => {
+                        refiltered.push(now.toISOString());
+                        return Promise.resolve({ lines: ['2 of 5 new items filtered'] });
+                    },
+                }),
+            }),
+        ],
+    });
+    const run = (...args: string[]) => {
+        const { container } = createTestContainer();
+        container.set(LedgerDatabasePath, path);
+        return runCommands({ commands, args: ['ledger', ...args], container });
+    };
+
+    const all = await run('refilter');
+    const one = await run('refilter', 'mail');
+    const slack = await run('refilter', 'slack');
+    const none = await ledger('refilter');
+
+    expect([all.exitCode, all.stdout]).toEqual([0, 'mail: 2 of 5 new items filtered\n']);
+    expect([one.exitCode, one.stdout]).toEqual([0, 'mail: 2 of 5 new items filtered\n']);
+    expect(refiltered).toHaveLength(2);
+    expect([slack.exitCode, slack.stderr]).toEqual([1, 'Cannot refilter "slack": one of mail\n']);
+    expect([none.exitCode, none.stderr]).toEqual([1, 'No source of this ledger filters what it brings in.\n']);
 });

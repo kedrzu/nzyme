@@ -78,21 +78,28 @@ migrations ship in the package (`migrations/ledger/`).
 |Command|Does|
 |-|-|
 |`sync [<source>]`|Brings in what is new from every source, or one: one line per source, `<name>: NOT SYNCED: …` for what it could not read, `<name>: FAILED: …` when it failed (the others still sync).|
+|`refilter [<source>]`|Asks the filter of every source that has one (Gmail's `skip`), or of one, again about its items still new, after it changed: those it filters now are marked `filtered`, processed and told. Items already processed keep their outcome.|
 |`status`|Counts new, untold and triage items per source and place.|
 |`list`|Lists items, oldest first, one tab-separated line each; filters by state, source, place, author, time, matter, outcome and words.|
 |`show <id>`|One item: where it is, its state, its matters.|
-|`mark <ids…>` / `mark --place/--author --through <id>`|Marks items processed with an outcome (`task`, `comment`, `archived`, `nothing`, `triage`, `handled`) and the link it led to.|
+|`mark <ids…>` / `mark --place/--author --through <id>`|Marks items processed with an outcome (`task`, `comment`, `archived`, `nothing`, `triage`, `handled`) and the link it led to. `filtered` is a source's verdict alone: `mark` and `note` refuse it, `list --outcome filtered` finds it.|
 |`told <ids…>`|Marks items brought up with the person.|
 |`link` / `unlink <ids…> --matter <url>`|Ties items to a matter, or undoes a wrong tie.|
 |`note <title> --link <url>`|Records something the agent did, for the person to be told.|
 
 ## Built-in sources
 
-- **Gmail** — `defineGmailLedgerSource({ gmail, account?, handledLabel?, link? })`, the source `gmail`: every message
+- **Gmail** — `defineGmailLedgerSource({ gmail, account?, handledLabel?, skip?, link? })`, the source `gmail`: every message
   that reached the person, its thread the place, goes on from Gmail's `historyId`. `gmail` is the client
   from `defineGmailClient` (`@nzyme/gmail-cli`), so the source signs in as the project's `gmail` commands do
   and its errors name their sign-in command. `handledLabel` takes mail with that label in as `handled` at
-  the first sync (work done before the ledger).
+  the first sync (work done before the ledger). `skip` is asked of every message a sync reads, with its
+  `GmailMessageSummary` (`@nzyme/gmail-cli`: sender, recipients, subject, label names, time; no body), and
+  may be async; `true` takes it in processed and told as `filtered`, so mail the agent need not read (accepted
+  newsletters, tool notifications) stays in the ledger but never lists as new or untold:
+  `skip: message => message.labels.includes('AI/Skip')`. The handled label wins over it at the first sync.
+  After changing `skip`, `ledger refilter gmail` asks it again of the items still new, reading their metadata
+  at the pace of a sync.
 - **WhatsApp** — `defineWhatsAppLedgerSource({ chats })`, the source `whatsapp`, read in-process from the macOS
   desktop app's database through `@nzyme/whatsapp-cli`, opened by `OpenWhatsAppDatabaseCommand` (a test sets a
   fake database in its place): `chats: 'all'` reads every chat, or a function returns the only chats read
@@ -113,7 +120,8 @@ migrations ship in the package (`migrations/ledger/`).
 
 `defineLedgerSource` defines one: a service scoped to the command, with a `name` (stored on its items and
 cursors), `countedWhole` when `status` should count it in one row (its places are too many to list), its
-`deps` and a `setup` returning `sync(now)`. It stores through `LedgerItems` and keeps its cursor in
+`deps` and a `setup` returning `sync(now)`; with `refilters: true`, also `refilter(now)`, which
+`ledger refilter` runs. It stores through `LedgerItems` and keeps its cursor in
 `LedgerCursors`, written only after everything it covers is stored; what cannot be read any more is a gap.
 A task tracker's activity feed, with the vendor's client from its own package:
 

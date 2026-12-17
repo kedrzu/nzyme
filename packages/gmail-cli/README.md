@@ -124,6 +124,11 @@ const labels = await gmail.users.labels.list({ userId: 'me' }, call);
 
 Tests point the client at a fake through `GoogleEndpoints` (`@nzyme/google-auth`), as this package's own tests do.
 
+`toGmailMessageSummary(message, labelNames)` (`GmailMessageSummary.js`) turns a `users.messages.get` response in
+the `metadata` format, asked with `GMAIL_MESSAGE_SUMMARY_HEADERS`, into a `GmailMessageSummary`: `id`, `threadId`,
+`from` and `to` as `{ name, address }`, `subject`, `labels` by name (`labelNames` maps ids to names, from one
+`labels.list`) and `receivedAt`. No body, so no further call: what a hook judging mail by its metadata takes.
+
 ## Before the first use
 
 1. Create the Google Cloud app, and declare and store `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`

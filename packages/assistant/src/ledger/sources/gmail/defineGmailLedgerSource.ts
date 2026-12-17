@@ -1,6 +1,7 @@
 import type { GmailClientShape } from '@nzyme/gmail-cli/defineGmailClient.js';
+import type { GmailMessageSummary } from '@nzyme/gmail-cli/GmailMessageSummary.js';
+import { GMAIL_MESSAGE_SUMMARY_HEADERS, toGmailMessageSummary } from '@nzyme/gmail-cli/GmailMessageSummary.js';
 import { findLabel } from '@nzyme/gmail-cli/utils/findLabel.js';
-import { getHeader } from '@nzyme/gmail-cli/utils/getHeader.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
 import { filterNotNull } from '@nzyme/utils/array/filterNotNull.js';
 import { splitIntoChunks } from '@nzyme/utils/array/splitIntoChunks.js';
@@ -11,7 +12,7 @@ import { waitFor } from '@nzyme/utils/waitFor.js';
 
 import { LedgerCursors } from '../../LedgerCursors.js';
 import { LedgerItems } from '../../LedgerItems.js';
-import type { NewLedgerItem } from '../../ledgerSchema.js';
+import type { LedgerOutcome, NewLedgerItem } from '../../ledgerSchema.js';
 import type { LedgerSource, LedgerSourceShape, LedgerSyncReport } from '../../LedgerSource.js';
 import { defineLedgerSource } from '../../LedgerSource.js';
 import { shortenTitle } from '../../utils/shortenTitle.js';
@@ -24,20 +25,21 @@ export interface GmailLedgerSourceOptions {
     account?: string;
     /** A label whose mail the first sync takes in as `handled` (processed and told); unset, all mail comes in new. */
     handledLabel?: string;
+    /**
+     * Whether a message is mail the agent need not read (an accepted newsletter, a tool's notification), judged by its
+     * metadata alone. Asked of every message a sync reads; `true` takes it in processed and told, `filtered`, so it
+     * stays in the ledger but never lists as new or untold. `ledger refilter gmail` asks it again of the items still
+     * new, after it changed.
+     */
+    skip?: (message: GmailMessageSummary) => boolean | Promise<boolean>;
     /** An item's link from its thread id; Gmail's web link of the first signed-in account by default. */
     link?: (threadId: string) => string;
 }
 
-/** One message as the sync reads it: what finds it and the labels that say whether it reached the person. */
+/** One message as the sync reads it: its summary, and the label ids that say whether it reached the person. */
 interface MailMessage {
-    id: string;
-    threadId: string;
+    summary: GmailMessageSummary;
     labelIds: string[];
-    /** When Gmail received it, in epoch milliseconds. */
-    receivedAt: number;
-    /** The `From` header as written: `Anna Kowalska <anna@example.com>`. */
-    from: string;
-    subject: string;
 }
 
 const SOURCE = 'gmail';
@@ -64,61 +66,65 @@ const NOT_RECEIVED_LABELS = immutable(new Set(['DRAFT', 'SPAM', 'TRASH', 'CHAT']
  * stored, or when Gmail no longer keeps history that far back, lists the whole mailbox, archived mail included. Spam,
  * trash and drafts are left out, and so is the person's own sent mail unless it reached their inbox (a mail to
  * themselves): it is context for the thread, not news. At the first sync, a message carrying `handledLabel` goes in
- * processed and told, `handled`: it was dealt with before the ledger existed.
+ * processed and told, `handled`: it was dealt with before the ledger existed. Otherwise a message `skip` is true for
+ * goes in processed and told, `filtered`.
  * @__NO_SIDE_EFFECTS__
  */
 export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): LedgerSource {
     return defineLedgerSource({
         name: SOURCE,
         countedWhole: true,
+        refilters: options.skip != null,
         deps: { gmail: options.gmail, items: LedgerItems, cursors: LedgerCursors },
         setup({ gmail, items, cursors }): LedgerSourceShape {
-            return { sync };
+            const skip = options.skip;
+            return skip ? { sync, refilter: now => refilter(now, skip) } : { sync };
 
             async function sync(now: Date): Promise<LedgerSyncReport> {
-                const client = await gmail.authorize(options.account);
-                // A server error is retried a few times with backoff by the API client.
-                const call = { ...client.call, retryConfig: { retry: 5, statusCodesToRetry: [[500, 599]] } };
-                let nextCallAt = 0;
+                const mailbox = await openMailbox();
+                const storedHistoryId = cursors.read(SOURCE, HISTORY_ID_KEY);
+                const handledLabel = options.handledLabel;
+                // One labels.list a sync: label names for `skip`, and the handled label at the first sync.
+                const firstHandled = storedHistoryId == null && handledLabel != null;
+                const labels = skip != null || firstHandled ? await mailbox.listLabels() : [];
+                const labelNames = namesById(labels);
+                const doneLabelId = firstHandled ? (findLabel(labels, handledLabel)?.id ?? null) : null;
+
                 const synced = await syncMailbox();
-                return {
-                    lines: [
-                        `${synced.added} new items of ${synced.read} messages read` +
-                            (synced.full ? ' (the whole mailbox listed)' : ''),
-                    ],
-                };
+                const lines = [
+                    `${synced.added} new items of ${synced.read} messages read` +
+                        (synced.full ? ' (the whole mailbox listed)' : ''),
+                ];
+                if (skip) {
+                    lines.push(`${synced.filtered} of them filtered`);
+                }
+                return { lines };
 
                 async function syncMailbox() {
-                    const storedHistoryId = cursors.read(SOURCE, HISTORY_ID_KEY);
-                    const changes = storedHistoryId == null ? null : await readHistory(storedHistoryId);
+                    const changes = storedHistoryId == null ? null : await mailbox.readHistory(storedHistoryId);
                     if (changes) {
-                        const added = await storeMessages(changes.messageIds, null);
+                        const stored = await storeMessages(changes.messageIds);
                         cursors.write({ source: SOURCE, key: HISTORY_ID_KEY, value: changes.historyId, at: now });
-                        return { read: changes.messageIds.length, added, full: false };
+                        return { read: changes.messageIds.length, ...stored, full: false };
                     }
 
                     // Read before listing: whatever arrives while the listing runs comes again in the next sync's history.
-                    const historyId = await currentHistoryId();
-                    const handledLabel = options.handledLabel;
-                    const doneLabel =
-                        storedHistoryId == null && handledLabel != null
-                            ? findLabel(await listLabels(), handledLabel)
-                            : undefined;
-
-                    const sentOnly = new Set(await listAllIds('in:sent -in:inbox'));
-                    const ids = (await listAllIds('-in:drafts -in:chats')).filter(id => !sentOnly.has(id));
-                    const added = await storeMessages(ids, doneLabel?.id ?? null);
+                    const historyId = await mailbox.currentHistoryId();
+                    const sentOnly = new Set(await mailbox.listAllIds('in:sent -in:inbox'));
+                    const ids = (await mailbox.listAllIds('-in:drafts -in:chats')).filter(id => !sentOnly.has(id));
+                    const stored = await storeMessages(ids);
                     cursors.write({ source: SOURCE, key: HISTORY_ID_KEY, value: historyId, at: now });
-                    return { read: ids.length, added, full: true };
+                    return { read: ids.length, ...stored, full: true };
                 }
 
                 /**
-                 * Reads and stores the messages not stored yet, a batch at a time. Returns how many were new. The messages
-                 * are read one after another at the pace Gmail's quota allows, so a read that fails is the last call sent:
+                 * Reads and stores the messages not stored yet, a batch at a time. Returns how many were new, and how many of
+                 * them went in `filtered`. The messages are read one after another at the pace Gmail's quota allows, so a read that fails is the last call sent:
                  * the batch it was in is not stored, those before it are.
                  */
-                async function storeMessages(messageIds: string[], doneLabelId: string | null): Promise<number> {
-                    let inserted = 0;
+                async function storeMessages(messageIds: string[]) {
+                    let added = 0;
+                    let filtered = 0;
                     for (const batch of splitIntoChunks(messageIds, BATCH_SIZE)) {
                         const stored = items.findStoredSourceIds(SOURCE, batch);
                         const newItems: NewLedgerItem[] = [];
@@ -126,34 +132,82 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                             if (stored.has(id)) {
                                 continue;
                             }
-                            const message = await getMessage(id);
+                            const message = await mailbox.getMessage(id, labelNames);
                             if (message && reachedPerson(message)) {
-                                newItems.push(toItem(message, doneLabelId));
+                                newItems.push(toItem(message.summary, await processedOutcome(message)));
                             }
                         }
-                        inserted += items.insert(newItems);
+                        added += items.insert(newItems);
+                        filtered += newItems.filter(item => item.outcome === 'filtered').length;
                     }
-                    return inserted;
+                    return { added, filtered };
                 }
 
-                function toItem(message: MailMessage, doneLabelId: string | null): NewLedgerItem {
+                /** `handled` for the handled label at the first sync, else `filtered` when `skip` says so; `null`: new. */
+                async function processedOutcome(message: MailMessage): Promise<LedgerOutcome | null> {
+                    if (doneLabelId != null && message.labelIds.includes(doneLabelId)) {
+                        return 'handled';
+                    }
+                    return skip && (await skip(message.summary)) ? 'filtered' : null;
+                }
+
+                function toItem(message: GmailMessageSummary, outcome: LedgerOutcome | null): NewLedgerItem {
                     const subject = message.subject.trim() || '(no subject)';
-                    const handled = doneLabelId != null && message.labelIds.includes(doneLabelId);
                     return {
                         source: SOURCE,
                         sourceId: message.id,
                         place: message.threadId,
                         placeName: subject,
-                        author: senderName(message.from),
+                        author: message.from.name || message.from.address || null,
                         title: shortenTitle(subject),
                         link: options.link
                             ? options.link(message.threadId)
                             : `https://mail.google.com/mail/u/0/#all/${message.threadId}`,
-                        happenedAt: new Date(message.receivedAt),
+                        happenedAt: message.receivedAt,
                         syncedAt: now,
-                        ...(handled ? { processedAt: now, outcome: 'handled', toldAt: now } : {}),
+                        ...(outcome ? { processedAt: now, outcome, toldAt: now } : {}),
                     };
                 }
+            }
+
+            /**
+             * Asks `skip` again of the items still new, reading each one's metadata at the pace Gmail's quota allows, and
+             * marks those it is true for `filtered`, processed and told. A message gone from the mailbox stays as it is.
+             */
+            async function refilter(
+                now: Date,
+                judge: NonNullable<GmailLedgerSourceOptions['skip']>,
+            ): Promise<LedgerSyncReport> {
+                const mailbox = await openMailbox();
+                const ids = items.findNewSourceIds(SOURCE);
+                const labelNames = ids.length > 0 ? namesById(await mailbox.listLabels()) : new Map<string, string>();
+                let filtered = 0;
+                for (const batch of splitIntoChunks(ids, BATCH_SIZE)) {
+                    const matched: string[] = [];
+                    for (const id of batch) {
+                        const message = await mailbox.getMessage(id, labelNames);
+                        if (message && (await judge(message.summary))) {
+                            matched.push(id);
+                        }
+                    }
+                    // Stored a batch at a time, as a sync stores: a refilter cut short keeps what it judged.
+                    filtered += items.markNewSourceItemsProcessed(SOURCE, matched, {
+                        outcome: 'filtered',
+                        outcomeLink: null,
+                        told: true,
+                        at: now,
+                    });
+                }
+                return { lines: [`${filtered} of ${ids.length} new items filtered`] };
+            }
+
+            /** The person's mailbox, signed in, its calls paced to Gmail's quota. */
+            async function openMailbox() {
+                const client = await gmail.authorize(options.account);
+                // A server error is retried a few times with backoff by the API client.
+                const call = { ...client.call, retryConfig: { retry: 5, statusCodesToRetry: [[500, 599]] } };
+                let nextCallAt = 0;
+                return { readHistory, currentHistoryId, listAllIds, getMessage, listLabels };
 
                 /** Every change since the history id, or `null` when Gmail no longer keeps history that far back. */
                 async function readHistory(startHistoryId: string) {
@@ -247,22 +301,25 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                 }
 
                 /** `null` when the message is gone. */
-                async function getMessage(id: string): Promise<MailMessage | null> {
+                async function getMessage(
+                    id: string,
+                    labelNames: ReadonlyMap<string, string>,
+                ): Promise<MailMessage | null> {
                     try {
                         const { data } = await paced(() =>
                             client.gmail.users.messages.get(
-                                { userId: 'me', id, format: 'metadata', metadataHeaders: ['From', 'Subject'] },
+                                {
+                                    userId: 'me',
+                                    id,
+                                    format: 'metadata',
+                                    metadataHeaders: [...GMAIL_MESSAGE_SUMMARY_HEADERS],
+                                },
                                 call,
                             ),
                         );
-                        assert(data.threadId, 'A Gmail message came without its thread');
                         return {
-                            id,
-                            threadId: data.threadId,
+                            summary: toGmailMessageSummary({ ...data, id }, labelNames),
                             labelIds: data.labelIds ?? [],
-                            receivedAt: Number(data.internalDate),
-                            from: getHeader(data.payload?.headers, 'From'),
-                            subject: getHeader(data.payload?.headers, 'Subject'),
                         };
                     } catch (error) {
                         if (isNotFound(error)) {
@@ -311,13 +368,15 @@ function reachedPerson(message: MailMessage): boolean {
     return !labels.has('SENT') || labels.has('INBOX');
 }
 
-/** The sender's name as written in `From`, or their address when it has none. */
-function senderName(from: string): string | null {
-    const match = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(from);
-    if (match) {
-        return match[1] || match[2] || null;
+/** Label names by id, from `labels.list`. */
+function namesById(labels: { id?: string | null; name?: string | null }[]): Map<string, string> {
+    const names = new Map<string, string>();
+    for (const label of labels) {
+        if (label.id && label.name) {
+            names.set(label.id, label.name);
+        }
     }
-    return from.trim() || null;
+    return names;
 }
 
 /** Gmail's per-minute quota: 429, or 403 naming a rate limit or the quota, as it answers both. */

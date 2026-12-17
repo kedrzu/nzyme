@@ -160,6 +160,13 @@ export interface LedgerItemsShape {
      * were marked.
      */
     markStretchProcessed(stretch: LedgerStretchThrough, result: LedgerProcessingResult): number;
+    /**
+     * Marks processed the items of a source still new, by source id; items already processed keep their outcome, and
+     * ids not stored are passed over. Returns how many were marked.
+     */
+    markNewSourceItemsProcessed(source: string, sourceIds: string[], result: LedgerProcessingResult): number;
+    /** The source ids of the source's items still new, oldest first. */
+    findNewSourceIds(source: string): string[];
     /** Marks items brought up with the person. */
     markTold(ids: number[], at: Date): void;
     /** Links items to a matter; a link that exists already stays as it is. */
@@ -191,6 +198,8 @@ export const LedgerItems = defineService({
             markProcessed,
             isInStretch,
             markStretchProcessed,
+            markNewSourceItemsProcessed,
+            findNewSourceIds,
             markTold,
             link,
             unlink,
@@ -393,6 +402,37 @@ export const LedgerItems = defineService({
                 .where(and(...stretchConditions(stretch), stateCondition('new'), upToThrough))
                 .returning({ id: ledgerItems.id })
                 .all().length;
+        }
+
+        function markNewSourceItemsProcessed(source: string, sourceIds: string[], result: LedgerProcessingResult) {
+            return db.transaction(tx => {
+                let marked = 0;
+                for (const chunk of splitIntoChunks(sourceIds, CHUNK_SIZE)) {
+                    marked += tx
+                        .update(ledgerItems)
+                        .set(processedValues(result))
+                        .where(
+                            and(
+                                eq(ledgerItems.source, source),
+                                inArray(ledgerItems.sourceId, chunk),
+                                stateCondition('new'),
+                            ),
+                        )
+                        .returning({ id: ledgerItems.id })
+                        .all().length;
+                }
+                return marked;
+            });
+        }
+
+        function findNewSourceIds(source: string) {
+            return db
+                .select({ sourceId: ledgerItems.sourceId })
+                .from(ledgerItems)
+                .where(and(eq(ledgerItems.source, source), stateCondition('new')))
+                .orderBy(asc(ledgerItems.happenedAt), asc(ledgerItems.id))
+                .all()
+                .map(row => row.sourceId);
         }
 
         function markTold(ids: number[], at: Date) {

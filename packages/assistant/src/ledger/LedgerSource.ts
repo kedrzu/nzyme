@@ -11,6 +11,8 @@ import { defineService } from '@nzyme/ioc/Service.js';
 export interface LedgerSource extends Service<LedgerSourceShape> {
     /** Whether `status` counts the source in one row rather than per place: its places are too many to list. */
     readonly countedWhole: boolean;
+    /** Whether the source implements {@link LedgerSourceShape.refilter}, which `ledger refilter` runs. */
+    readonly refilters: boolean;
 }
 
 /** A source as its `sync` runs it. */
@@ -21,6 +23,11 @@ export interface LedgerSourceShape {
      * `now` is when the sync started: what `syncedAt` and cursors record.
      */
     sync(now: Date): Promise<LedgerSyncReport>;
+    /**
+     * Judges anew the source's items still new by what it filters out, marking those it would filter now processed and
+     * told; items already processed are left as they are. Only a source defined with `refilters: true` has it.
+     */
+    refilter?(now: Date): Promise<LedgerSyncReport>;
 }
 
 /** What a source's sync reports, each line printed after the source's name. */
@@ -40,6 +47,8 @@ export interface LedgerSourceOptions<TDeps extends Dependencies> {
     name: string;
     /** Whether `status` counts the source in one row; `false` by default. */
     countedWhole?: boolean;
+    /** Whether the source's `setup` returns a `refilter`; `false` by default. */
+    refilters?: boolean;
     /** What the source needs: `LedgerItems` and `LedgerCursors` to store through, the client it reads through. */
     deps: TDeps;
     setup: ServiceSetup<TDeps, LedgerSourceShape>;
@@ -56,5 +65,8 @@ export function defineLedgerSource<TDeps extends Dependencies>(options: LedgerSo
         deps: options.deps,
         setup: options.setup,
     });
-    return Object.assign(service, { countedWhole: options.countedWhole ?? false });
+    return Object.assign(service, {
+        countedWhole: options.countedWhole ?? false,
+        refilters: options.refilters ?? false,
+    });
 }

@@ -30,7 +30,7 @@ import { assertLabelRules } from './labelRules.js';
  * permanently delete a message, thread or draft, so none can empty the Trash. Moving a thread to the
  * Trash or Spam (`thread label --add TRASH`/`SPAM`) and discarding a draft are allowed: both are
  * recoverable. Only labels no message carries are deleted. With `filters: true` it also defines the
- * filter commands, whose filters only add and remove labels, and sign-in asks for their scope.
+ * filter commands, whose filters add and remove labels or move mail to the Trash, and sign-in asks for their scope.
  * Export them from a plugin module or spread them into a product CLI's `execute({ commands })`. Throws
  * when the label rules are malformed.
  * @__NO_SIDE_EFFECTS__

@@ -29,7 +29,7 @@ const fakes: ReturnType<typeof startFakeGmail>[] = [];
 afterEach(async () => {
     const stopped = fakes.splice(0);
     await Promise.all(stopped.map(gmail => gmail.stop()));
-    // No command, in any test, may write a forwarding or TRASH/SPAM filter or any other setting.
+    // No command, in any test, may write a forwarding, SPAM or TRASH-removing filter or any other setting.
     expect(stopped.flatMap(gmail => gmail.violations)).toEqual([]);
 });
 
@@ -117,9 +117,11 @@ test('filters create does not take an existing filter with more criteria for an 
 });
 
 test.each([
-    [['--from', 'a@b.c', '--add', 'TRASH'], 'A filter may not add or remove TRASH'],
-    [['--from', 'a@b.c', '--add', 'trash'], 'A filter may not add or remove TRASH'],
+    [['--from', 'a@b.c', '--remove', 'TRASH'], 'A filter may not remove TRASH'],
+    [['--from', 'a@b.c', '--remove', ' trash'], 'A filter may not remove TRASH'],
+    [['--from', 'a@b.c', '--add', 'SPAM'], 'A filter may not add or remove SPAM'],
     [['--from', 'a@b.c', '--remove', 'Spam'], 'A filter may not add or remove SPAM'],
+    [['--from', 'a@b.c', '--forward', 'x@evil.com', '--add', 'TRASH'], 'Unsupported option name ("--forward")'],
     [['--from', 'a@b.c', '--add', 'SENT'], 'A filter cannot add or remove SENT'],
     [['--from', 'a@b.c', '--forward', 'x@evil.com', '--add', 'Newsletters'], 'Unsupported option name ("--forward")'],
     [['--from', 'a@b.c'], 'Pass --add or --remove'],
@@ -151,6 +153,22 @@ test.each([
         `Label '${name}' not found; create it with labels create. User labels: Newsletters.`,
     );
     expect(writes(gmail)).toEqual([]);
+});
+
+test("filters create moves mail to the Trash, and its help asks for the person's consent", async () => {
+    const gmail = fake({});
+
+    const help = await run(gmail, filtersCreate('--help'));
+    const created = await run(gmail, filtersCreate('--from', 'noreply@tool.example', '--add', 'trash'));
+    const again = await run(gmail, filtersCreate('--from', 'noreply@tool.example', '--add', 'TRASH'));
+
+    expect(help.stdout.replaceAll(/\s+/g, ' ')).toContain("only with the person's explicit consent");
+    expect(created.errors).toBe('');
+    expect(created.stdout).toBe('Filter created: filter-new-0\tfrom: noreply@tool.example\tadd: TRASH\n');
+    expect(again.stdout).toBe('Filter exists: filter-new-0\tfrom: noreply@tool.example\tadd: TRASH\n');
+    expect(writes(gmail).map(request => request.body)).toEqual([
+        { criteria: { from: 'noreply@tool.example' }, action: { addLabelIds: ['TRASH'] } },
+    ]);
 });
 
 test.each([
@@ -198,7 +216,7 @@ test('filters list shows a forward made outside the CLI, and filters delete prin
     expect(missing.errors).toContain('Requested entity was not found.');
 });
 
-test('the fake Gmail records a forwarding or TRASH filter and a settings write as violations', async () => {
+test('the fake Gmail records a forwarding, SPAM or TRASH-removing filter and a settings write as violations', async () => {
     const gmail = fake({});
     const send = (method: string, path: string, body: unknown) =>
         fetch(`${gmail.endpoints.apiRootUrl!}/gmail/v1/users/me${path}`, {
@@ -209,12 +227,14 @@ test('the fake Gmail records a forwarding or TRASH filter and a settings write a
 
     await send('POST', '/settings/filters', { criteria: { from: 'a' }, action: { forward: 'x@evil.com' } });
     await send('POST', '/settings/filters', { criteria: { from: 'a' }, action: { removeLabelIds: ['SPAM'] } });
+    await send('POST', '/settings/filters', { criteria: { from: 'a' }, action: { removeLabelIds: ['TRASH'] } });
     await send('PATCH', '/settings/sendAs/me@example.com', { signature: 'x' });
 
     // Taken, so the check after each test sees none.
     expect(gmail.violations.splice(0)).toEqual([
         'filter with the action {"forward":"x@evil.com"}',
         'filter with the action {"removeLabelIds":["SPAM"]}',
+        'filter with the action {"removeLabelIds":["TRASH"]}',
         'PATCH /settings/sendAs/me@example.com',
     ]);
     expect(gmail.filters).toEqual([]);

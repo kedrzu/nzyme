@@ -12,8 +12,9 @@ import { assertFilterLabelChange, assertFiltersScope, formatFilter, resolveFilte
 import { readLabelNames } from './readLabelNames.js';
 
 /**
- * Defines `<prefix> filters create`: creates a filter whose action only adds and removes labels. There
- * is no forward option, and TRASH and SPAM are refused, so no filter sends mail on, bins it or touches
+ * Defines `<prefix> filters create`: creates a filter whose action adds and removes labels, and may move
+ * mail to the Trash (`--add TRASH`; the Trash keeps it 30 days). There is no forward option, and removing
+ * TRASH and SPAM either way are refused, so no filter sends mail on, keeps it out of the Trash or touches
  * Spam. An identical filter is reported, not created twice. Registered only when the project enables
  * filters.
  * @__NO_SIDE_EFFECTS__
@@ -25,7 +26,7 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
         static override paths = [commandPath(prefix, 'filters', 'create')];
         static override usage = Command.Usage({
             category: 'Gmail',
-            description: 'Create a filter that adds and removes labels',
+            description: 'Create a filter that adds and removes labels, or moves mail to the Trash',
             details: `
                 Criteria: \`--from\` (the sender) and \`--query\` (Gmail search syntax, which also
                 covers \`to:\`, \`subject:\`, \`has:attachment\`, \`larger:\` and \`-\` for negation). At
@@ -33,8 +34,11 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
 
                 Action: \`--add\` and \`--remove\` take label names, matched case-insensitively; removing
                 INBOX archives, removing UNREAD marks as read. A user label must exist
-                (\`${commandLine(prefix, 'labels create')}\`). A filter may not forward mail, nor add or
-                remove TRASH or SPAM. Gmail applies a filter to new mail only.
+                (\`${commandLine(prefix, 'labels create')}\`). Gmail applies a filter to new mail only.
+
+                \`--add TRASH\` moves every future match to the Trash, which keeps it 30 days: create such a
+                filter only with the person's explicit consent to it. A filter may not forward mail, remove
+                TRASH, or add or remove SPAM.
             `,
             examples: [
                 [
@@ -44,6 +48,10 @@ export function defineGmailFiltersCreateCommand(params: GmailCommandParams): Com
                 [
                     'Label invoices with an attachment',
                     `$0 ${commandLine(prefix, "filters create --query 'subject:invoice has:attachment' --add 'Finance/Invoices'")}`,
+                ],
+                [
+                    'Move notifications the person agreed to bin to the Trash',
+                    `$0 ${commandLine(prefix, 'filters create --from noreply@tool.example --add TRASH')}`,
                 ],
             ],
         });

@@ -2,8 +2,9 @@
 // is printed.
 //
 // A filter acts on every future message without anyone looking, so its action is held to labels: it may
-// add and remove them (removing INBOX archives), never forward, and never touch TRASH or SPAM, so no
-// filter can bin mail or hide it in Spam, nor keep spam out of the Spam folder.
+// add and remove them (removing INBOX archives) and add TRASH, which moves mail to the Trash, where it is
+// kept 30 days. It never forwards, never removes TRASH, and never touches SPAM, so no filter can hide mail
+// in Spam, nor keep mail out of the Trash or spam out of the Spam folder.
 
 import type { gmail_v1 } from '@googleapis/gmail';
 
@@ -16,11 +17,9 @@ import type { GmailClient } from './defineGmailClient.js';
 import { GMAIL_SETTINGS_SCOPE } from './gmailService.js';
 import { resolveLabelId } from './utils/resolveLabelId.js';
 
-/** Labels no filter may add or remove: they bin mail, mark it as spam, or keep it out of Spam. */
-const REFUSED_LABELS = immutable(['TRASH', 'SPAM']);
-
-/** Gmail's own labels a filter may add or remove, addressed by name. */
+/** Gmail's own labels a filter may add or remove, addressed by name; TRASH may only be added. */
 const FILTER_SYSTEM_LABELS = immutable([
+    'TRASH',
     'INBOX',
     'UNREAD',
     'STARRED',
@@ -56,19 +55,24 @@ export interface FilterLabelChange {
 }
 
 /**
- * Refuses, before anything is read or written, a label change no filter may make: an empty one, TRASH or
- * SPAM, a label that marks what a message is (SENT, DRAFT, CHAT), or one label both added and removed.
+ * Refuses, before anything is read or written, a label change no filter may make: an empty one, SPAM,
+ * removing TRASH, a label that marks what a message is (SENT, DRAFT, CHAT), or one label both added and
+ * removed. Adding TRASH is allowed: the Trash keeps mail 30 days.
  */
 export function assertFilterLabelChange(change: FilterLabelChange): void {
     if (change.add.length === 0 && change.remove.length === 0) {
         throw new UsageError('Pass --add or --remove: a filter may only add and remove labels.');
     }
 
+    if (change.remove.some(name => name.trim().toUpperCase() === 'TRASH')) {
+        throw new UsageError('A filter may not remove TRASH: no filter keeps mail out of the Trash.');
+    }
+
     for (const name of [...change.add, ...change.remove]) {
         const upper = name.trim().toUpperCase();
-        if (REFUSED_LABELS.includes(upper)) {
+        if (upper === 'SPAM') {
             throw new UsageError(
-                `A filter may not add or remove ${upper}: no filter moves mail to the Trash or Spam, or keeps it out of them.`,
+                'A filter may not add or remove SPAM: no filter marks mail as spam or keeps it out of Spam.',
             );
         }
 

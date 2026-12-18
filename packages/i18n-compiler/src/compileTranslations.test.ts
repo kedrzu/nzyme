@@ -4,8 +4,8 @@ import { compileTranslations } from './compileTranslations.js';
 import type { TranslationError } from './types.js';
 
 test.each([
-    { key: '$nonBreakingCharacter', value: 'false', message: 'Unrecognized key: "$nonBreakingCharacter"' },
-    { key: '$nonBreakingCharacters', value: 'off', message: 'Invalid input: expected boolean, received string' },
+    { key: '$fixOrphan', value: 'false', message: 'Unrecognized key: "$fixOrphan"' },
+    { key: '$fixOrphans', value: 'off', message: 'Invalid input: expected boolean, received string' },
 ])('rejects the setting $key: $value', ({ key, value, message }) => {
     const { errors } = compileTranslations(`hello:\n  en: Hi\n${key}: ${value}\n`);
 
@@ -14,7 +14,7 @@ test.each([
 });
 
 test('applies a setting wherever it stands in the file', () => {
-    const { code } = compileTranslations('hello:\n  en: It is me\n$nonBreakingCharacters: false\n');
+    const { code } = compileTranslations('hello:\n  en: It is me\n$fixOrphans: false\n');
 
     expect(code).toContain('"It is me"');
 });

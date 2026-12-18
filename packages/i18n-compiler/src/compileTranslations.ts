@@ -77,10 +77,10 @@ const RESERVED_WORDS = immutable(
 /** Settings of a file: its top-level keys starting with `$`, which cannot start a translation key. */
 const SettingsSchema = z.strictObject({
     /**
-     * Whether texts get non-breaking spaces and hyphens: after a short word, so that it does not end a line, and in
-     * place of `_`, `__` and `--`. Turn it off for text that must stay as written, such as an SMS.
+     * Whether a short word is joined to the next one with a no-break space, so that it does not end a line. Turn it
+     * off for text that is not laid out on a screen, such as an SMS.
      */
-    $nonBreakingCharacters: z.boolean().default(true),
+    $fixOrphans: z.boolean().default(true),
 });
 
 /**
@@ -477,9 +477,8 @@ function parseTranslationValue(key: string, lang: string, item: ParsedNode, resu
         return null;
     }
 
-    const { $nonBreakingCharacters } = result.settings;
-    const text = item.toString().trim();
-    const value = $nonBreakingCharacters ? fixOrphans(text) : text;
+    const source = item.toString().trim();
+    const value = result.settings.$fixOrphans ? fixOrphans(source) : source;
     const params: string[] = [];
     const translation: string[] = [];
 
@@ -489,7 +488,8 @@ function parseTranslationValue(key: string, lang: string, item: ParsedNode, resu
     while ((match = SLOT_REGEX.exec(value))) {
         if (match.index && match.index > index) {
             // handle a piece of text
-            translation.push(compileText(value.substring(index, match.index), $nonBreakingCharacters));
+            const text = escapeCharacters(value.substring(index, match.index));
+            translation.push(JSON.stringify(text));
             index = match.index;
         }
 
@@ -502,7 +502,8 @@ function parseTranslationValue(key: string, lang: string, item: ParsedNode, resu
 
     // Add the rest of the text
     if (index < value.length) {
-        translation.push(compileText(value.substring(index), $nonBreakingCharacters));
+        const text = escapeCharacters(value.substring(index));
+        translation.push(JSON.stringify(text));
     }
 
     return {
@@ -511,14 +512,9 @@ function parseTranslationValue(key: string, lang: string, item: ParsedNode, resu
     };
 }
 
-/** Compiles a piece of text between params into a string literal. */
-function compileText(text: string, nonBreakingCharacters: boolean) {
-    const unescaped = text.replace(ESCAPE_REGEX, '$1');
-    return JSON.stringify(nonBreakingCharacters ? replaceMarkers(unescaped) : unescaped);
-}
-
-function replaceMarkers(text: string) {
+function escapeCharacters(text: string) {
     return text
+        .replace(ESCAPE_REGEX, '$1')
         .replace(/__/g, '\u00A0') // Replace __ with normal unbreakable space
         .replace(/_/g, '\u202F')
         .replace(/--/g, '\u2011'); // Replace -- with narrow unbreakable hyphen

@@ -1035,11 +1035,25 @@ function defineOutputCommand(options: PulumiCommandsOptions) {
 }
 
 /**
- * Deployed outputs of a stack, or `null` when the backend has no such stack — never creates one.
+ * Deployed outputs of a stack, or `null` when it is not deployed — never creates one. The backend also
+ * lists stacks with nothing in them: `preview` creates the stack it previews, and so does a deploy that
+ * fails before its first resource. Any deployed stack holds at least its own root resource.
  */
 async function fetchDeployedOutputs(stack: Stack, config: PulumiConfig) {
     const automationStack = await selectStack(stack, config);
-    return automationStack ? await stack.getOutputs(automationStack) : null;
+    if (!automationStack) {
+        return null;
+    }
+
+    const outputs = await stack.getOutputs(automationStack);
+    if (Object.keys(outputs).length > 0) {
+        return outputs;
+    }
+
+    const state = await automationStack.exportStack();
+    const { resources } = state.deployment as Record<string, unknown>;
+
+    return Array.isArray(resources) && resources.length > 0 ? outputs : null;
 }
 
 function defineInstallCommand(options: PulumiCommandsOptions) {

@@ -443,6 +443,7 @@
         "@nzyme/typography": "workspace:*",
         "@nzyme/utils": "workspace:*",
         "yaml": "^2.9.1",
+        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",

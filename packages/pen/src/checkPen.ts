@@ -1,10 +1,11 @@
 import { immutable } from '@nzyme/utils/immutable.js';
+import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
 
 import type { PenDocument, PenIndexEntry, PenNode } from './PenDocument.js';
-import { indexPen, isPenReplacement, parsePen, walkPen } from './PenDocument.js';
+import { indexPen, isPenPage, isPenReplacement, parsePen, walkPen } from './PenDocument.js';
 
 /** Format versions the tooling was written against; another one is reported as a warning. */
-const KNOWN_VERSIONS = immutable(new Set(['2.22']));
+const KNOWN_VERSIONS = immutable(new Set(['2.22', '2.26']));
 
 /**
  * Properties holding free text a person typed, where a leading `$` is text ("$5 off"), not a
@@ -27,8 +28,9 @@ export interface PenProblem {
 
 /**
  * Checks the text of a `.pen` file for what breaks it in Pen or betrays a bad merge: conflict
- * markers, invalid JSON or shape, duplicate ids or ids containing `/`, instances of missing or
- * non-reusable nodes, and references to undefined variables. An unknown format version is a warning.
+ * markers, invalid JSON or shape, duplicate ids or ids containing `/`, pages mixed with other
+ * top-level nodes or nested in them, instances of missing or non-reusable nodes, and references to
+ * undefined variables. An unknown format version is a warning.
  * @__NO_SIDE_EFFECTS__
  */
 export function checkPen(text: string): PenProblem[] {
@@ -54,12 +56,29 @@ export function checkPen(text: string): PenProblem[] {
         });
     }
 
+    const hasPages = doc.children.some(isPenPage);
+    for (const topLevel of doc.children) {
+        if (hasPages && !isPenPage(topLevel)) {
+            problems.push({
+                severity: 'error',
+                nodeId: topLevel.id,
+                message: 'top-level node beside pages: in a document with pages, every top-level node is a page',
+            });
+        }
+    }
+
     const index = indexPen(doc);
     const variables = new Set(Object.keys(doc.variables ?? {}));
     const seenIds = new Set<string>();
 
     for (const { node } of walkPen(doc)) {
-        const messages = checkNode({ node, index, variables, duplicate: seenIds.has(node.id) });
+        const messages = checkNode({
+            node,
+            index,
+            variables,
+            duplicate: seenIds.has(node.id),
+            nested: isPenPage(node) && !doc.children.includes(node),
+        });
         seenIds.add(node.id);
 
         for (const message of messages) {
@@ -98,11 +117,13 @@ interface CheckNodeOptions {
     variables: Set<string>;
     /** Whether a node visited earlier has the same id. */
     duplicate: boolean;
+    /** Whether it is a page below the top level, where Pen has none. */
+    nested: boolean;
 }
 
 /** The errors on one node, as messages. */
 function checkNode(options: CheckNodeOptions): string[] {
-    const { node, index, variables, duplicate } = options;
+    const { node, index, variables, duplicate, nested } = options;
     const messages: string[] = [];
 
     if (duplicate) {
@@ -113,13 +134,17 @@ function checkNode(options: CheckNodeOptions): string[] {
         messages.push('id contains "/", which joins ids into override paths');
     }
 
+    if (nested) {
+        messages.push('page inside another node: pages are only top-level');
+    }
+
     if (node.type === 'ref') {
         const target = typeof node.ref === 'string' ? index.get(node.ref) : undefined;
         if (typeof node.ref !== 'string') {
             messages.push('instance has no string `ref`');
         } else if (!target) {
             messages.push(`instance of missing node "${node.ref}"`);
-        } else if (target.node.reusable !== true) {
+        } else if (!isComponent(target.node)) {
             messages.push(`instance of node "${node.ref}", which is not a component (no \`reusable: true\`)`);
         }
     }
@@ -129,6 +154,14 @@ function checkNode(options: CheckNodeOptions): string[] {
     }
 
     return messages;
+}
+
+/**
+ * Whether instances may reuse a node: `reusable: true`, a `variants` node (an instance picks one of
+ * its variants), or a variant itself (`reusable` holding its axis values).
+ */
+function isComponent(node: PenNode): boolean {
+    return node.type === 'variants' || node.reusable === true || isPlainObject(node.reusable);
 }
 
 function findConflictMarkers(text: string): PenProblem[] {

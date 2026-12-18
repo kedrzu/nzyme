@@ -53,6 +53,11 @@
                 ]
             }
         ],
+        // A Drizzle `update`/`delete` without a `where` rewrites or empties the whole table, and its types
+        // allow it. On in tests too: there it empties the database every other test shares. A delete is
+        // recognised by its receiver's name, so a repo with a client under a name the rule does not know
+        // restates the entry with `databases`.
+        "nzyme/no-unbounded-drizzle-write": "error",
         // Log calls and structured errors: the message a string literal, the payload an object literal
         // of named fields (`logger.info('Order shipped', { orderId })`). A constant message is a stable
         // grouping key, and a transport can only redact or substitute values it sees as payload

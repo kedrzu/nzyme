@@ -80,6 +80,13 @@ LATERAL, row-wise comparison), and even then interpolates schema references, nev
 production data. Select named columns, not `.select()` on a wide table. Independent queries run
 together with `Promise.all`.
 
+**Every `update` and `delete` has a `where`.** Without one it changes the whole table.
+`nzyme/no-unbounded-drizzle-write` (from `@nzyme/oxlint`, on in the shared preset) enforces it. It recognises a
+delete by the receiver's name, so list a client not called `database`, `db` or `tx` in the rule's `databases`
+option. It cannot see a condition that is `undefined` at runtime, which Drizzle silently drops: build a dynamic
+condition so that at least one part is always there. A deliberate whole-table write says so with
+``.where(sql`true`)``.
+
 ## Transactions
 
 A repo provides transaction helpers (contract in [`drizzle/transactions.md`](drizzle/transactions.md)):

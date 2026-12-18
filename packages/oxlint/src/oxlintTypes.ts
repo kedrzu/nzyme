@@ -128,6 +128,7 @@ export interface OxlintNodeTypes {
     JSXIdentifier: OxlintJsxIdentifier;
     JSXMemberExpression: OxlintJsxMemberExpression;
     Literal: OxlintLiteral;
+    LogicalExpression: OxlintLogicalExpression;
     MemberExpression: OxlintMemberExpression;
     ObjectExpression: OxlintObjectExpression;
     Property: OxlintProperty;
@@ -159,6 +160,12 @@ export interface OxlintLiteral {
     type: 'Literal';
     /** A string, number, boolean, `null`, `bigint` or `RegExp`, depending on the literal. */
     value: unknown;
+}
+
+export interface OxlintLogicalExpression {
+    type: 'LogicalExpression';
+    left: OxlintNode;
+    right: OxlintNode;
 }
 
 export interface OxlintTemplateLiteral {

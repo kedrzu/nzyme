@@ -58,6 +58,12 @@ export interface WaitForRequiredChecksParams {
     prs: RequiredChecksPr[];
 
     /**
+     * The branch the pull requests land on — a stack's trunk, not a node's own base. Every check its
+     * rules require has to report on each pull request before that one passes.
+     */
+    trunk: string;
+
+    /**
      * Logger instance.
      */
     logger: Logger;
@@ -102,6 +108,11 @@ interface ChecksState {
      * Total number of check runs + commit statuses observed for the head SHA.
      */
     total: number;
+
+    /**
+     * Names of the check runs and commit statuses observed for the head SHA.
+     */
+    names: Set<string>;
 }
 
 /**
@@ -120,7 +131,12 @@ type PrChecksProgress = { passed: true } | { passed: false; state: string; waiti
  * The gate is driven by the actual check runs and commit statuses on each head SHA (not by
  * `mergeable_state` alone), so it never lets a merge proceed while a check is failing or still
  * pending — including non-required checks that `mergeable_state === 'unstable'` would otherwise wave
- * through. This avoids needing branch-protection admin scope to enumerate "required" checks.
+ * through.
+ *
+ * A check the trunk's rules require but the head SHA does not carry yet counts as pending. A workflow
+ * that skips drafts reports nothing under its required name until the pull request leaves draft, and
+ * the caller may have un-drafted it a moment ago: without this, the checks that do run on drafts
+ * would pass the gate before the real build has even registered.
  *
  * For each pull request, after the conflict/refresh aborts below, all current check runs
  * ({@link GithubClient.rest.checks.listForRef}, minus the superseded ones — see
@@ -128,7 +144,8 @@ type PrChecksProgress = { passed: true } | { passed: false; state: string; waiti
  * ({@link GithubClient.rest.repos.getCombinedStatusForRef}) for the head SHA are enumerated, then:
  * - If ANY check/status has a failing conclusion/state → abort immediately, naming the pull request
  *   and the failed checks with links to their runs.
- * - Else if ANY check/status is still pending/in progress → keep polling (do not proceed).
+ * - Else if ANY check/status is still pending/in progress, or a required one has not reported → keep
+ *   polling (do not proceed).
  * - Else (all present checks completed and none failing) → that pull request has passed.
  *
  * `mergeable_state` short-circuits only for states unrelated to checks:
@@ -150,7 +167,15 @@ type PrChecksProgress = { passed: true } | { passed: false; state: string; waiti
  * a head SHA to match — throws, naming what each unfinished PR was waiting on.
  */
 export async function waitForRequiredChecks(params: WaitForRequiredChecksParams): Promise<void> {
-    const { client, config, prs, logger, intervalMs = DEFAULT_INTERVAL_MS, timeoutMs = DEFAULT_TIMEOUT_MS } = params;
+    const {
+        client,
+        config,
+        prs,
+        trunk,
+        logger,
+        intervalMs = DEFAULT_INTERVAL_MS,
+        timeoutMs = DEFAULT_TIMEOUT_MS,
+    } = params;
 
     // What each unfinished PR was last waiting on, phrased for the timeout. Kept up to date on every
     // poll, so the deadline can explain itself from outside the loop.
@@ -163,6 +188,8 @@ export async function waitForRequiredChecks(params: WaitForRequiredChecksParams)
         // Bounding the whole loop rather than checking `Date.now()` between iterations also covers a
         // GitHub request that stalls: an unresponsive API call can no longer hang the gate forever.
         operation: async signal => {
+            const requiredChecks = await getRequiredChecks(client, config, trunk);
+
             while (!signal.aborted) {
                 const states: string[] = [];
 
@@ -171,7 +198,7 @@ export async function waitForRequiredChecks(params: WaitForRequiredChecksParams)
                         continue;
                     }
 
-                    const progress = await pollPrChecks(client, config, pr);
+                    const progress = await pollPrChecks({ client, config, pr, requiredChecks });
                     if (progress.passed) {
                         waitingOn.delete(pr.number);
                         logger.info(`   ${chalk.green('✓')} Checks passed for ${describePr(pr)}`);
@@ -200,14 +227,25 @@ export async function waitForRequiredChecks(params: WaitForRequiredChecksParams)
 }
 
 /**
+ * Parameters for {@link pollPrChecks}.
+ */
+interface PollPrChecksParams {
+    client: GithubClient;
+    config: GithubConfig;
+    pr: RequiredChecksPr;
+
+    /**
+     * Names of the checks the trunk's rules require.
+     */
+    requiredChecks: string[];
+}
+
+/**
  * Poll one pull request once: throw on a conflict, a stale base or a failing check, otherwise say
  * whether it has passed or what it is still waiting on.
  */
-async function pollPrChecks(
-    client: GithubClient,
-    config: GithubConfig,
-    pr: RequiredChecksPr,
-): Promise<PrChecksProgress> {
+async function pollPrChecks(params: PollPrChecksParams): Promise<PrChecksProgress> {
+    const { client, config, pr, requiredChecks } = params;
     const { expectedHeadSha } = pr;
     const { data } = await client.rest.pulls.get({
         owner: config.owner,
@@ -247,6 +285,15 @@ async function pollPrChecks(
         );
     }
 
+    const missing = requiredChecks.filter(name => !checks.names.has(name));
+    if (missing.length > 0) {
+        return {
+            passed: false,
+            state: `waiting for ${missing.join(', ')} to start`,
+            waitingOn: `${describePr(pr)} required checks that never reported: ${missing.join(', ')}`,
+        };
+    }
+
     // No failures: pass only when nothing is pending. With no checks reported, `clean` means there is
     // genuinely nothing to wait for (e.g. a repo with no CI); anything else keeps polling. For a
     // freshly-pushed commit (expectedHeadSha set) CI is expected, so suppress that escape hatch and
@@ -261,6 +308,34 @@ async function pollPrChecks(
         state: mergeableState,
         waitingOn: `${describePr(pr)} checks (mergeable_state: ${mergeableState})`,
     };
+}
+
+/**
+ * Names of the status checks the rules of a branch require. Reading a branch's rules needs no admin
+ * scope, unlike classic branch protection, which is therefore not covered.
+ */
+async function getRequiredChecks(client: GithubClient, config: GithubConfig, branch: string): Promise<string[]> {
+    try {
+        const { data: rules } = await client.rest.repos.getBranchRules({
+            owner: config.owner,
+            repo: config.repo,
+            branch,
+            per_page: 100,
+        });
+
+        return rules.flatMap(rule =>
+            rule.type === 'required_status_checks'
+                ? (rule.parameters?.required_status_checks.map(check => check.context) ?? [])
+                : [],
+        );
+    } catch (error) {
+        // A private repository on GitHub's free plan has no rules to read. Any other failure, a 403 for
+        // a missing token scope included, must not pass for "nothing is required".
+        if (error instanceof Error && error.message.includes('Upgrade to GitHub')) {
+            return [];
+        }
+        throw error;
+    }
 }
 
 /**
@@ -280,6 +355,7 @@ async function getChecksState(client: GithubClient, config: GithubConfig, ref: s
     const failed: string[] = [];
     let pending = false;
     let total = 0;
+    const names = new Set<string>();
 
     const { data: checks } = await client.rest.checks.listForRef({
         owner: config.owner,
@@ -289,6 +365,7 @@ async function getChecksState(client: GithubClient, config: GithubConfig, ref: s
 
     for (const run of dropSupersededCheckRuns(checks.check_runs)) {
         total++;
+        names.add(run.name);
         if (run.status !== 'completed') {
             pending = true;
         } else if (run.conclusion && FAILING_CONCLUSIONS.has(run.conclusion)) {
@@ -304,6 +381,7 @@ async function getChecksState(client: GithubClient, config: GithubConfig, ref: s
 
     for (const status of combined.statuses) {
         total++;
+        names.add(status.context);
         if (status.state === 'failure' || status.state === 'error') {
             failed.push(describeCheck(status.context, status.target_url));
         } else if (status.state === 'pending') {
@@ -311,7 +389,7 @@ async function getChecksState(client: GithubClient, config: GithubConfig, ref: s
         }
     }
 
-    return { failed, pending, total };
+    return { failed, pending, total, names };
 }
 
 /**

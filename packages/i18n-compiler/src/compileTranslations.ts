@@ -1,5 +1,6 @@
-import type { Pair, ParsedNode, Range } from 'yaml';
+import type { Pair, ParsedNode, Range, YAMLMap } from 'yaml';
 import { isMap, isScalar, parseDocument } from 'yaml';
+import * as z from 'zod';
 
 import type { Pluralization } from '@nzyme/i18n-core/pluralization.js';
 import * as pluralization from '@nzyme/i18n-core/pluralizationRules.js';
@@ -73,6 +74,15 @@ const RESERVED_WORDS = immutable(
     ]),
 );
 
+/** Settings of a file: its top-level keys starting with `$`, which cannot start a translation key. */
+const SettingsSchema = z.strictObject({
+    /**
+     * Whether a short word is joined to the next one with a no-break space, so that it does not end a line. Turn it
+     * off for text that is not laid out on a screen, such as an SMS.
+     */
+    $fixOrphans: z.boolean().default(true),
+});
+
 /**
  * Result of translation compilation
  */
@@ -101,6 +111,11 @@ export type TranslationResult = {
     exportAliases: Map<string, string>;
 };
 
+/** The result being built, with the settings its file is compiled under. */
+interface CompilationContext extends TranslationResult {
+    settings: z.infer<typeof SettingsSchema>;
+}
+
 /**
  * Compiles YAML translation files into TypeScript code
  * @__NO_SIDE_EFFECTS__
@@ -109,12 +124,13 @@ export function compileTranslations(yaml: string): TranslationResult {
     const document = parseDocument(yaml);
     const root = document.contents;
 
-    const result: TranslationResult = {
+    const result: CompilationContext = {
         errors: [],
         code: '',
         yaml,
         pluralizations: new Set(),
         exportAliases: new Map(),
+        settings: SettingsSchema.parse({}),
     };
 
     if (!root) {
@@ -130,12 +146,17 @@ export function compileTranslations(yaml: string): TranslationResult {
         return result;
     }
 
-    if (root.items.length === 0) {
-        return createEmptyResult(yaml);
-    }
+    // Before any translation: a setting applies to the whole file, wherever it stands.
+    applySettings(root, result);
 
     for (const item of root.items) {
-        compileSingleTranslation(item, result);
+        if (!isSetting(item)) {
+            compileSingleTranslation(item, result);
+        }
+    }
+
+    if (!result.code && result.errors.length === 0) {
+        return createEmptyResult(yaml);
     }
 
     if (result.code) {
@@ -183,7 +204,31 @@ function createEmptyResult(yaml: string): TranslationResult {
     };
 }
 
-function compileSingleTranslation(item: Pair<ParsedNode, ParsedNode | null>, result: TranslationResult) {
+function isSetting(item: Pair<ParsedNode, ParsedNode | null>) {
+    return item.key.toString().startsWith('$');
+}
+
+function applySettings(root: YAMLMap.Parsed, result: CompilationContext) {
+    const items = new Map(root.items.filter(isSetting).map(item => [item.key.toString(), item]));
+    const values = Object.fromEntries(Array.from(items, ([name, item]) => [name, item.value?.toJSON() as unknown]));
+    const settings = SettingsSchema.safeParse(values);
+
+    if (settings.success) {
+        result.settings = settings.data;
+        return;
+    }
+
+    for (const issue of settings.error.issues) {
+        const name = String(issue.code === 'unrecognized_keys' ? issue.keys[0] : issue.path[0]);
+        result.errors.push({
+            key: name,
+            message: issue.message,
+            ...rangeToLineColumn(items.get(name)?.key.range ?? root.range, result),
+        });
+    }
+}
+
+function compileSingleTranslation(item: Pair<ParsedNode, ParsedNode | null>, result: CompilationContext) {
     const key = item.key.toString();
 
     if (!KEY_REGEX.test(key)) {
@@ -215,7 +260,7 @@ function compileSingleTranslation(item: Pair<ParsedNode, ParsedNode | null>, res
     }
 }
 
-function compileAsRegularTranslation(key: string, value: ParsedNode, result: TranslationResult) {
+function compileAsRegularTranslation(key: string, value: ParsedNode, result: CompilationContext) {
     if (!isMap(value)) {
         return;
     }
@@ -265,7 +310,7 @@ function compileAsRegularTranslation(key: string, value: ParsedNode, result: Tra
     result.code += code;
 }
 
-function compileAsPluralization(key: string, value: ParsedNode, result: TranslationResult) {
+function compileAsPluralization(key: string, value: ParsedNode, result: CompilationContext) {
     if (!isMap(value)) {
         return;
     }
@@ -420,7 +465,7 @@ function compileAsPluralization(key: string, value: ParsedNode, result: Translat
     result.code += fullCode;
 }
 
-function parseTranslationValue(key: string, lang: string, item: ParsedNode, result: TranslationResult) {
+function parseTranslationValue(key: string, lang: string, item: ParsedNode, result: CompilationContext) {
     if (!isScalar(item)) {
         result.errors.push({
             key,
@@ -432,7 +477,8 @@ function parseTranslationValue(key: string, lang: string, item: ParsedNode, resu
         return null;
     }
 
-    const value = fixOrphans(item.toString().trim());
+    const source = item.toString().trim();
+    const value = result.settings.$fixOrphans ? fixOrphans(source) : source;
     const params: string[] = [];
     const translation: string[] = [];
 

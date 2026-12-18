@@ -93,6 +93,25 @@ A literal underscore in visible text is therefore impossible — there is no esc
 fixed automatically: one- and two-letter words are glued to the following word with a no-break space
 (unless that word has 12+ characters), so don't hand-place `__` after short words.
 
+### Text that is not for a screen
+
+Set `$fixOrphans: false` in a file whose texts are not laid out on a screen — an SMS, a value another system
+compares. Short words then keep their plain spaces, in every text of the file; the markers above still work:
+
+```yaml
+$fixOrphans: false
+
+signInCode:
+  en: 'Your sign-in code is {code}.'
+```
+
+An SMS needs it, and needs its text free of the markers: the characters they all produce are outside the
+GSM-7 alphabet, and one of them cuts the message from 160 characters to 70.
+
+A top-level key starting with `$` is a setting of the whole file, never a translation. An unknown setting or
+a value of the wrong type is a compile error; the settings are `SettingsSchema` in
+`packages/i18n-compiler/src/compileTranslations.ts`.
+
 ## Consuming translations
 
 Import the generated module as a namespace, with the `.js` extension:
@@ -164,6 +183,7 @@ termsConsent:
 |Editing a `.loc.ts` file|Generated — the next `localise` run overwrites it|
 |A key missing one of the project's languages|That language renders an empty string — no error, no fallback|
 |Expecting a literal `_` in output|Always replaced with U+202F; there is no escape|
+|An SMS text in a file without `$fixOrphans: false`|Its short words carry no-break spaces, so it is sent in 70-character parts|
 |CLDR plural forms (`other`, `two`) or a missing `few` for `pl`/`cs`|Compile error: unknown or missing plural form|
 |An unquoted value starting with `{`|Parsed as a YAML map — compile error|
 |A `Record<Enum, Translation>` label map|Redundant — name the keys after the enum values and index the namespace (`l[status]`) behind a type guard|

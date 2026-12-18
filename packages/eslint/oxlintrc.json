@@ -48,7 +48,8 @@
                     "nuxt/kit#defineNuxtModule",
                     "playwright/test",
                     "remark",
-                    "vue#defineComponent"
+                    "vue#defineComponent",
+                    "zod"
                 ]
             }
         ],

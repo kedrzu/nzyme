@@ -31,6 +31,8 @@ interface ClientState {
     checkRuns?: CheckRun[][];
     /** combined.statuses returned by successive getCombinedStatusForRef calls (last one repeats). */
     statuses?: CommitStatus[][];
+    /** Checks the rules of `main` require. */
+    requiredChecks?: string[];
 }
 
 function pick<T>(values: T[] | undefined, call: number, fallback: T): T {
@@ -69,6 +71,18 @@ function createClient(state: ClientState): GithubClient {
                     statusCall++;
                     return Promise.resolve({ data: { statuses } });
                 },
+                getBranchRules({ branch }: { branch: string }) {
+                    const required = branch === 'main' ? (state.requiredChecks ?? []) : [];
+                    return Promise.resolve({
+                        data: [
+                            { type: 'deletion' },
+                            {
+                                type: 'required_status_checks',
+                                parameters: { required_status_checks: required.map(context => ({ context })) },
+                            },
+                        ],
+                    });
+                },
             },
         },
     } as unknown as GithubClient;
@@ -97,6 +111,7 @@ function createMultiClient(states: Record<number, ClientState>): GithubClient {
             },
             repos: {
                 getCombinedStatusForRef: ({ ref }: { ref: string }) => byRef(ref).rest.repos.getCombinedStatusForRef(),
+                getBranchRules: () => Promise.resolve({ data: [] }),
             },
         },
     } as unknown as GithubClient;
@@ -106,7 +121,7 @@ test('resolves immediately when mergeable_state is clean and there are no checks
     const { logger } = createTestLogger('waitForRequiredChecks');
     const client = createClient({ mergeableStates: ['clean'] });
 
-    await waitForRequiredChecks({ client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 });
+    await waitForRequiredChecks({ trunk: 'main', client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 });
 });
 
 test('resolves when all check runs have completed successfully', async () => {
@@ -121,7 +136,7 @@ test('resolves when all check runs have completed successfully', async () => {
         ],
     });
 
-    await waitForRequiredChecks({ client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 });
+    await waitForRequiredChecks({ trunk: 'main', client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 });
 });
 
 test('waits while a check is pending, then resolves once it completes', async () => {
@@ -134,7 +149,7 @@ test('waits while a check is pending, then resolves once it completes', async ()
         ],
     });
 
-    await waitForRequiredChecks({ client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 });
+    await waitForRequiredChecks({ trunk: 'main', client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 });
 });
 
 test('throws when a check run has failed', async () => {
@@ -145,7 +160,7 @@ test('throws when a check run has failed', async () => {
     });
 
     await expect(
-        waitForRequiredChecks({ client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 }),
+        waitForRequiredChecks({ trunk: 'main', client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 }),
     ).rejects.toBeInstanceOf(UsageError);
 });
 
@@ -157,7 +172,7 @@ test('throws when a non-required check fails even though mergeable_state is unst
     });
 
     await expect(
-        waitForRequiredChecks({ client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 }),
+        waitForRequiredChecks({ trunk: 'main', client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 }),
     ).rejects.toBeInstanceOf(UsageError);
 });
 
@@ -169,7 +184,7 @@ test('throws when a commit status reports failure', async () => {
     });
 
     await expect(
-        waitForRequiredChecks({ client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 }),
+        waitForRequiredChecks({ trunk: 'main', client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 }),
     ).rejects.toBeInstanceOf(UsageError);
 });
 
@@ -178,7 +193,7 @@ test('throws when the PR is dirty (conflicts with base)', async () => {
     const client = createClient({ mergeableStates: ['dirty'] });
 
     await expect(
-        waitForRequiredChecks({ client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 }),
+        waitForRequiredChecks({ trunk: 'main', client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 }),
     ).rejects.toBeInstanceOf(UsageError);
 });
 
@@ -190,7 +205,15 @@ test('throws after the timeout while a check is still pending', async () => {
     });
 
     await expect(
-        waitForRequiredChecks({ client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0, timeoutMs: 0 }),
+        waitForRequiredChecks({
+            trunk: 'main',
+            client,
+            config: CONFIG,
+            prs: [{ number: 1 }],
+            logger,
+            intervalMs: 0,
+            timeoutMs: 0,
+        }),
     ).rejects.toBeInstanceOf(UsageError);
 });
 
@@ -205,6 +228,7 @@ test('ignores the stale head SHA and resolves once GitHub reports the expected c
     });
 
     await waitForRequiredChecks({
+        trunk: 'main',
         client,
         config: CONFIG,
         prs: [{ number: 1, expectedHeadSha: 'new-sha' }],
@@ -223,6 +247,7 @@ test('aborts on a failing check once the expected head SHA is reported', async (
 
     await expect(
         waitForRequiredChecks({
+            trunk: 'main',
             client,
             config: CONFIG,
             prs: [{ number: 1, expectedHeadSha: 'new-sha' }],
@@ -241,6 +266,7 @@ test('throws after the timeout when the expected head SHA never registers', asyn
 
     await expect(
         waitForRequiredChecks({
+            trunk: 'main',
             client,
             config: CONFIG,
             prs: [{ number: 1, expectedHeadSha: 'new-sha' }],
@@ -263,6 +289,7 @@ test('with expectedHeadSha set, does not pass on clean + zero checks (suppresses
 
     await expect(
         waitForRequiredChecks({
+            trunk: 'main',
             client,
             config: CONFIG,
             prs: [{ number: 1, expectedHeadSha: 'new-sha' }],
@@ -287,7 +314,7 @@ test('ignores a cancelled check run superseded by a newer suite of the same name
         ],
     });
 
-    await waitForRequiredChecks({ client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 });
+    await waitForRequiredChecks({ trunk: 'main', client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 });
 });
 
 test('keeps waiting when the superseding run of a cancelled check is still in progress', async () => {
@@ -306,7 +333,7 @@ test('keeps waiting when the superseding run of a cancelled check is still in pr
         ],
     });
 
-    await waitForRequiredChecks({ client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 });
+    await waitForRequiredChecks({ trunk: 'main', client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 });
 });
 
 test('throws when the newest suite of a check run is the cancelled one', async () => {
@@ -322,7 +349,7 @@ test('throws when the newest suite of a check run is the cancelled one', async (
     });
 
     await expect(
-        waitForRequiredChecks({ client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 }),
+        waitForRequiredChecks({ trunk: 'main', client, config: CONFIG, prs: [{ number: 1 }], logger, intervalMs: 0 }),
     ).rejects.toBeInstanceOf(UsageError);
 });
 
@@ -348,6 +375,7 @@ test('aborts on a red pull request without waiting for another one that is still
     });
 
     const gate = waitForRequiredChecks({
+        trunk: 'main',
         client,
         config: CONFIG,
         prs: [{ number: 1 }, { number: 2, label: 'task--s2' }],
@@ -375,10 +403,61 @@ test('resolves only once every pull request has passed', async () => {
     });
 
     await waitForRequiredChecks({
+        trunk: 'main',
         client,
         config: CONFIG,
         prs: [{ number: 1 }, { number: 2 }],
         logger,
         intervalMs: 0,
     });
+});
+
+// A PR just taken out of draft: the build skipped the draft under another name, and the run its
+// un-drafting starts has not registered yet. Everything reported so far is green.
+test('waits for a required check that has not reported yet', async () => {
+    const skippedOnDraft = { name: 'Build (skipped on draft)', status: 'completed', conclusion: 'skipped' };
+    const title = { name: 'Title', status: 'completed', conclusion: 'success' };
+    const { logger } = createTestLogger('waitForRequiredChecks');
+    const client = createClient({
+        mergeableStates: ['blocked'],
+        requiredChecks: ['Build', 'Title'],
+        checkRuns: [
+            [skippedOnDraft, title],
+            [skippedOnDraft, title, { name: 'Build', status: 'in_progress', conclusion: null }],
+            [skippedOnDraft, title, { name: 'Build', status: 'completed', conclusion: 'failure' }],
+        ],
+    });
+
+    await expect(
+        waitForRequiredChecks({
+            client,
+            config: CONFIG,
+            prs: [{ number: 7 }],
+            trunk: 'main',
+            logger,
+            intervalMs: 1,
+            timeoutMs: 1000,
+        }),
+    ).rejects.toThrow('has failing checks:\n   Build');
+});
+
+test('names the required check that never reported when it times out', async () => {
+    const { logger } = createTestLogger('waitForRequiredChecks');
+    const client = createClient({
+        mergeableStates: ['blocked'],
+        requiredChecks: ['Build'],
+        checkRuns: [[{ name: 'Title', status: 'completed', conclusion: 'success' }]],
+    });
+
+    await expect(
+        waitForRequiredChecks({
+            client,
+            config: CONFIG,
+            prs: [{ number: 7 }],
+            trunk: 'main',
+            logger,
+            intervalMs: 1,
+            timeoutMs: 30,
+        }),
+    ).rejects.toThrow('required checks that never reported: Build');
 });

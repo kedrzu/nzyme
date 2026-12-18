@@ -412,6 +412,7 @@ function createFakeGithub(params: CreateFakeGithubParams): { client: GithubClien
             },
             repos: {
                 getCombinedStatusForRef: () => Promise.resolve({ data: { statuses: [] } }),
+                getBranchRules: () => Promise.resolve({ data: [] }),
             },
         },
     } as unknown as GithubClient;

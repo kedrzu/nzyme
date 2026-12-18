@@ -8,15 +8,6 @@ export type TranslationDocument = {
     [key: string]: TranslationRaw;
 };
 
-/** Settings of one translation file, set under its `$settings` key. */
-export type TranslationFileSettings = {
-    /**
-     * Whether texts get typography for the screen: short words joined to the next one with a no-break space,
-     * and the `_`, `__` and `--` markers replaced. Turn it off for text that must stay as written, such as an SMS.
-     */
-    typography: boolean;
-};
-
 /** Describes an error encountered during translation file compilation. */
 export type TranslationError = {
     /** Column number where the error occurred. */

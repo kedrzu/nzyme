@@ -4,17 +4,17 @@ import { compileTranslations } from './compileTranslations.js';
 import type { TranslationError } from './types.js';
 
 test.each([
-    { yaml: '$settings:\n  tipography: false\n', message: "Unknown setting 'tipography'. Available: typography" },
-    { yaml: '$settings:\n  typography: off\n', message: "Setting 'typography' must be true or false" },
-])('rejects a setting it cannot apply: $message', ({ yaml, message }) => {
-    const { errors } = compileTranslations(yaml);
+    { key: '$nonBreakingCharacter', value: 'false', message: 'Unrecognized key: "$nonBreakingCharacter"' },
+    { key: '$nonBreakingCharacters', value: 'off', message: 'Invalid input: expected boolean, received string' },
+])('rejects the setting $key: $value', ({ key, value, message }) => {
+    const { errors } = compileTranslations(`hello:\n  en: Hi\n${key}: ${value}\n`);
 
-    const expected: TranslationError[] = [{ key: '$settings', message, line: 2, column: 2 }];
+    const expected: TranslationError[] = [{ key, message, line: 3, column: 0 }];
     expect(errors).toEqual(expected);
 });
 
-test('applies the settings wherever the key stands in the file', () => {
-    const { code } = compileTranslations('hello:\n  en: It is me\n$settings:\n  typography: false\n');
+test('applies a setting wherever it stands in the file', () => {
+    const { code } = compileTranslations('hello:\n  en: It is me\n$nonBreakingCharacters: false\n');
 
     expect(code).toContain('"It is me"');
 });

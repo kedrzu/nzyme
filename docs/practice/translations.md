@@ -95,21 +95,23 @@ fixed automatically: one- and two-letter words are glued to the following word w
 
 ### Text that is not for a screen
 
-Set `typography: false` in a file whose texts leave the app as plain text — an SMS, a push notification, a
-value another system compares. It turns off all of the above, the automatic orphan fixing included, for
-every text in the file:
+Set `$nonBreakingCharacters: false` in a file whose texts leave the app as plain text — an SMS, a push
+notification, a value another system compares. It turns off all of the above, the automatic orphan fixing
+included, for every text in the file:
 
 ```yaml
-$settings:
-  typography: false
+$nonBreakingCharacters: false
 
 signInCode:
   en: 'Your sign-in code is {code}.'
 ```
 
 An SMS needs it: the non-breaking characters are outside the GSM-7 alphabet, and one of them cuts the
-message from 160 characters to 70. `$settings` holds settings of the whole file, not a translation; an
-unknown setting is a compile error.
+message from 160 characters to 70.
+
+A top-level key starting with `$` is a setting of the whole file, never a translation. An unknown setting or
+a value of the wrong type is a compile error; the settings are `SettingsSchema` in
+`packages/i18n-compiler/src/compileTranslations.ts`.
 
 ## Consuming translations
 
@@ -181,8 +183,8 @@ termsConsent:
 |A user-facing string hardcoded in `.vue`/`.ts`|Untranslatable and invisible to translators|
 |Editing a `.loc.ts` file|Generated — the next `localise` run overwrites it|
 |A key missing one of the project's languages|That language renders an empty string — no error, no fallback|
-|Expecting a literal `_` in output|Replaced with U+202F, with no escape, unless the file sets `typography: false`|
-|An SMS text in a file without `typography: false`|Its short words carry no-break spaces, so it is sent in 70-character parts|
+|Expecting a literal `_` in output|Replaced with U+202F, with no escape, unless the file sets `$nonBreakingCharacters: false`|
+|An SMS text in a file without `$nonBreakingCharacters: false`|Its short words carry no-break spaces, so it is sent in 70-character parts|
 |CLDR plural forms (`other`, `two`) or a missing `few` for `pl`/`cs`|Compile error: unknown or missing plural form|
 |An unquoted value starting with `{`|Parsed as a YAML map — compile error|
 |A `Record<Enum, Translation>` label map|Redundant — name the keys after the enum values and index the namespace (`l[status]`) behind a type guard|

@@ -12,8 +12,8 @@ not belong here.
 - **Pinned in**: `package.json` — `packageManager`. CI reads it through `bun-version-file:
   package.json` (`.github/workflows/ci.yml`, `release.yml`).
 - **Latest**: `gh api repos/oven-sh/bun/releases/latest --jq '.tag_name | ltrimstr("bun-v")'`
-- **Bump**: together with `@types/bun` and `bun-types`, as `docs/package_update.md` →
-  "`@types/bun` / `bun-types` / `packageManager` — one version, three places" says; install that
+- **Bump**: together with `@types/bun`, as `docs/package_update.md` →
+  "`@types/bun` / `packageManager` — one version, two places" says; install that
   bun locally first (`curl -fsSL https://bun.sh/install | bash -s "bun-v<version>"`).
 - **Rollout**: nothing to deploy; CI picks the pin up on its next run. A consuming project moves its
   own pin in the same run.

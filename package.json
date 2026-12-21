@@ -42,23 +42,23 @@
         "@nzyme/eslint": "workspace:*",
         "@nzyme/tsconfig": "workspace:*",
         "@swc-node/register": "1.12.1",
-        "@swc/core": "1.16.30",
-        "@types/bun": "1.4.5",
+        "@swc/core": "1.16.32",
+        "@types/bun": "1.5.0",
         "@types/node": "^26.6.12",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "del-cli": "8.0.1",
         "eslint": "10.17.0",
-        "eslint-plugin-package-json": "1.15.0",
-        "knip": "6.56.0",
+        "eslint-plugin-package-json": "1.15.1",
+        "knip": "6.57.0",
         "nx": "^24.1.1",
-        "oxfmt": "0.82.0",
-        "oxlint": "1.97.0",
-        "oxlint-tsgolint": "7.0.2009"
+        "oxfmt": "0.83.0",
+        "oxlint": "1.98.0",
+        "oxlint-tsgolint": "7.1.2000"
     },
     "overrides": {
-        "@types/bun": "1.4.5"
+        "@types/bun": "1.5.0"
     },
-    "packageManager": "bun@1.4.5",
+    "packageManager": "bun@1.5.0",
     "nzyme": {
         "index": {
             "globalUtilPackages": [
@@ -73,8 +73,5 @@
                 "@nzyme/xml-utils"
             ]
         }
-    },
-    "patchedDependencies": {
-        "bun-types@1.4.5": "patches/bun-types@1.4.5.patch"
     }
 }

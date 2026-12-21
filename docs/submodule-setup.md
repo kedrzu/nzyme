@@ -48,14 +48,13 @@ lower that bound in nzyme rather than overriding it.
 ```json
 {
     "workspaces": ["packages/*", "nzyme/packages/*"],
-    "packageManager": "bun@1.4.2",
+    "packageManager": "bun@1.5.0",
     "devDependencies": {
         "@nzyme/cli": "workspace:*",
         "@nzyme/eslint": "workspace:*",
         "@nzyme/tsconfig": "workspace:*"
     },
-    "overrides": { "@types/bun": "1.4.2" },
-    "patchedDependencies": { "bun-types@1.4.2": "patches/bun-types@1.4.2.patch" }
+    "overrides": { "@types/bun": "1.5.0" }
 }
 ```
 
@@ -70,9 +69,6 @@ lower that bound in nzyme rather than overriding it.
   - `@types/bun` (with the override above);
   - `@typescript/native-preview`;
   - `oxlint`, `oxlint-tsgolint`, `oxfmt`, `eslint`, `eslint-plugin-package-json`.
-- **Apply the `bun-types` patch.** Copy `nzyme/patches/bun-types@<version>.patch` into the product and
-  declare it as above. Without it, nzyme's tests type `await expect(…).rejects` as non-awaitable and
-  fail type-aware lint.
 
 ## TypeScript and generated files
 

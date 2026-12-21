@@ -48,7 +48,7 @@
         "@types/mdast": "^4.0.4",
         "@vueuse/core": "^15.0.0",
         "lodash-es": "^4.18.1",
-        "type-fest": "^5.10.0"
+        "type-fest": "^6.0.3"
     },
     "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",
@@ -58,10 +58,10 @@
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "@vitejs/plugin-vue": "^6.0.10",
         "@vitest/browser-playwright": "^4.1.12",
-        "oxfmt": "0.82.0",
+        "oxfmt": "0.83.0",
         "playwright": "^1.64.1",
         "sass": "^1.107.1",
-        "vite": "8.4.4",
+        "vite": "8.4.5",
         "vitest": "^4.1.12",
         "vitest-browser-vue": "^3.1.0",
         "vue": "^3.5.44"

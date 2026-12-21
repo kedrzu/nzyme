@@ -131,6 +131,8 @@ describe('executeLambdaRpcApiV2', () => {
             const headers = new Headers({ 'content-type': 'text/html; charset=utf-8' });
             headers.append('set-cookie', 'a=1; Path=/');
             headers.append('set-cookie', 'b=2; Path=/');
+            // A real `Headers`: bun-types declares `ResponseInit.headers` with undici's class, not its own global.
+            // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment
             return new Response('<!doctype html><p>zażółć</p>', { headers });
         });
 

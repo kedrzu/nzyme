@@ -51,17 +51,9 @@ describe('listRemoteStacks', () => {
         });
         sendImpl = () => Promise.reject(credentialError);
 
-        // bun-types declares `.rejects` matchers as synchronous (`void`), so `await
-        // expect(...).rejects.toBe(...)` trips `@typescript-eslint/await-thenable` even though it
-        // works at runtime. Assert on the caught error directly instead.
-        let caughtError: unknown;
-        try {
-            await listRemoteStacks({ project: 'test-project', backendUrl: 's3://test-bucket' });
-        } catch (error) {
-            caughtError = error;
-        }
+        const listing = listRemoteStacks({ project: 'test-project', backendUrl: 's3://test-bucket' });
 
-        expect(caughtError).toBe(credentialError);
+        await expect(listing).rejects.toBe(credentialError);
     });
 
     test('returns undefined for a non-credential failure, since the remote state is unknown', async () => {

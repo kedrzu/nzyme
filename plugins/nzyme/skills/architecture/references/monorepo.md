@@ -15,12 +15,11 @@ reference adds the files around them.
 |`.gitignore`|`assets/gitignore.tmpl`|the lines for what every nzyme repo produces|
 |`.gitattributes`|`assets/gitattributes.tmpl`|every line|
 |`.editorconfig`|`assets/editorconfig.tmpl`|the whole file|
-|`patches/bun-types@<version>.patch`|copied from `nzyme/patches/`|the file and its `patchedDependencies` entry|
 
 - **Names:** the root package is the product name (`{{name}}`, no scope); every package is
   `{{scope}}/<package>` in `packages/<package>`; the root Nx project is `{{name}}-root`
   (`assets/project.json.tmpl`, `references/nx.md`).
-- **Workspaces, `workspace:*` dependencies, the toolchain versions and the `bun-types` patch:**
+- **Workspaces, `workspace:*` dependencies and the toolchain versions:**
   `docs/submodule-setup.md#workspace-and-dependencies`.
 - **`tsconfig.esm.json` is the only committed root tsconfig.** `nzyme monorepo` generates every
   `tsconfig.json`, which stays gitignored: `docs/submodule-setup.md#typescript-and-generated-files`.
@@ -60,9 +59,7 @@ reference adds the files around them.
 - `{{scope}}` — the npm scope of the product's packages (`@<name>` unless the user says otherwise).
 - `{{bunVersion}}` — `packageManager` in `nzyme/package.json`, without `bun@`.
 - `{{version:<package>}}` — the specifier `nzyme/package.json` gives `<package>` (`devDependencies`,
-  or `overrides` for `@types/bun`), copied as written, range included. The patch file name and its
-  `patchedDependencies` key use the `@types/bun` version; copy the patch from `nzyme/patches/` under
-  that name.
+  or `overrides` for `@types/bun`), copied as written, range included.
 
 ## Compare
 

@@ -71,6 +71,12 @@ it fails and lists them.
 
 Users sign in once per service and account; the token serves every project that reads the same store.
 
+### For one run only
+
+A tool that should keep nothing calls `requestGoogleTokens` with `accessType: 'online'`, uses the access token and ends
+with `revokeGoogleToken`. Google then invalidates every token of that Cloud project for the account, so such a tool
+needs a project of its own.
+
 ## The Google Cloud app
 
 Sign-in goes through an OAuth client that belongs to a Google Cloud project. One client serves any number

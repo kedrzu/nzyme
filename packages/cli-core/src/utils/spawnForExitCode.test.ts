@@ -59,3 +59,27 @@ test('runs the command in the given working directory', async () => {
     expect(await fs.readFile(output, 'utf8')).toBe(dir);
     await fs.rm(dir, { recursive: true, force: true });
 });
+
+test('hands the command text on descriptor 3, and takes the exit code of one that never reads it', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'spawn-fd-'));
+    const output = path.join(dir, 'read.txt');
+
+    const reading = await spawnForExitCode({
+        executable: '/bin/sh',
+        args: ['-c', `cat /dev/fd/3 > '${output}'`],
+        stdio: 'inherit',
+        descriptor3: 'secret text',
+    });
+    const ignoring = await spawnForExitCode({
+        executable: '/bin/sh',
+        args: ['-c', 'exit 3'],
+        stdio: 'inherit',
+        // More than a pipe holds, so the write is still going on when the command ends.
+        descriptor3: 'x'.repeat(1_000_000),
+    });
+
+    expect(reading.exitCode).toBe(0);
+    expect(await fs.readFile(output, 'utf8')).toBe('secret text');
+    expect(ignoring).toEqual({ exitCode: 3 });
+    await fs.rm(dir, { recursive: true, force: true });
+});

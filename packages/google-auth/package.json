@@ -33,6 +33,7 @@
         "@nzyme/ioc": "workspace:*",
         "@nzyme/node-utils": "workspace:*",
         "@nzyme/secrets": "workspace:*",
+        "@nzyme/utils": "workspace:*",
         "google-auth-library": "^11.3.4"
     },
     "devDependencies": {

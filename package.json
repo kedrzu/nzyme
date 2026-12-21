@@ -42,7 +42,7 @@
         "@nzyme/eslint": "workspace:*",
         "@nzyme/tsconfig": "workspace:*",
         "@swc-node/register": "1.12.1",
-        "@swc/core": "1.16.30",
+        "@swc/core": "1.16.32",
         "@types/bun": "1.5.0",
         "@types/node": "^26.6.12",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",

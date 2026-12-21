@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 
-import type { BuildChecker } from './createBuildChecker.js';
+import type { BuildChecker, BuildStatus } from './createBuildChecker.js';
 import { toSourcePath } from './toSourcePath.js';
 
 /** Parameters of {@link createSourceLocator}. */
@@ -27,11 +27,16 @@ export interface SourceLocator {
     sourceAt: (offset: number) => string | undefined;
     /** Every traced source the file was compiled from (root-relative), whether it ran or not. */
     sources: string[];
-    /**
-     * Those of `sources` the build does not reflect: this file, or a built file on the way to the
-     * source, was not built from the current content of its input (see `BuildChecker.isCurrent`).
-     */
-    findStale: (sources: Iterable<string>) => string[];
+    /** Checks this file, and every built file on the way to each source, against its input. */
+    checkBuild: (sources: Iterable<string>) => BuildCheck;
+}
+
+/** The sources a build does not provably reflect, from {@link SourceLocator.checkBuild}. */
+export interface BuildCheck {
+    /** Sources some build on the way was made from other content of. */
+    stale: string[];
+    /** The other sources some build on the way records no content of (see `BuildStatus`). */
+    unverifiable: string[];
 }
 
 /**
@@ -53,7 +58,11 @@ export function createSourceLocator(params: CreateSourceLocatorParams): SourceLo
     const loaded = loadSourceMap(file, code);
     if (loaded === undefined) {
         const own = toTracedPath(file, root);
-        return { sourceAt: () => own, sources: own === undefined ? [] : [own], findStale: () => [] };
+        return {
+            sourceAt: () => own,
+            sources: own === undefined ? [] : [own],
+            checkBuild: () => ({ stale: [], unverifiable: [] }),
+        };
     }
     const map: TraceMap = loaded;
 
@@ -71,7 +80,7 @@ export function createSourceLocator(params: CreateSourceLocatorParams): SourceLo
     const singlePath = singleTraced === undefined ? undefined : followBuild(singleTraced);
     const lineStarts = getLineStarts(code);
 
-    return { sourceAt, sources: [...sources], findStale };
+    return { sourceAt, sources: [...sources], checkBuild };
 
     function sourceAt(offset: number) {
         const { line, start } = findLine(lineStarts, offset);
@@ -83,20 +92,32 @@ export function createSourceLocator(params: CreateSourceLocatorParams): SourceLo
         return traced === undefined ? undefined : followBuild(traced);
     }
 
-    function findStale(candidates: Iterable<string>) {
-        const stale: string[] = [];
+    function checkBuild(candidates: Iterable<string>) {
+        const result: BuildCheck = { stale: [], unverifiable: [] };
         for (const source of candidates) {
-            let builtFile = file;
-            for (const input of [...(buildChains.get(source) ?? []), path.join(root, source)]) {
-                const builtMap = builtFile === file ? map : builtMaps.get(builtFile);
-                if (!buildChecker.isCurrent({ builtFile, map: builtMap, input })) {
-                    stale.push(source);
-                    break;
-                }
-                builtFile = input;
+            const status = checkSource(source);
+            if (status !== 'current') {
+                result[status].push(source);
             }
         }
-        return stale;
+        return result;
+    }
+
+    function checkSource(source: string): BuildStatus {
+        let result: BuildStatus = 'current';
+        let builtFile = file;
+        for (const input of [...(buildChains.get(source) ?? []), path.join(root, source)]) {
+            const builtMap = builtFile === file ? map : builtMaps.get(builtFile);
+            const status = buildChecker.check({ builtFile, map: builtMap, input });
+            if (status === 'stale') {
+                return 'stale';
+            }
+            if (status === 'unverifiable') {
+                result = 'unverifiable';
+            }
+            builtFile = input;
+        }
+        return result;
     }
 
     /** The source a traced path was compiled from, through built JavaScript with a single-source map. */

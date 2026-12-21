@@ -74,17 +74,22 @@ test('a bundle of a tsc-built package maps through it to the source, stale only 
 
     expect(sourceAt(code.indexOf('function fromLib'))).toBe('pkg/src/lib.ts');
     expect(sources.toSorted()).toEqual(['app/main.js', 'pkg/src/lib.ts']);
-    expect((await locate()).findStale(sources)).toEqual([]);
+    expect((await locate()).checkBuild(sources)).toEqual({ stale: [], unverifiable: [] });
 
     // A checkout touches files without changing them.
     await setModified({ 'pkg/src/lib.ts': 4_000_000_000, 'app/main.js': 4_000_000_000 });
-    expect((await locate()).findStale(sources)).toEqual([]);
+    expect((await locate()).checkBuild(sources)).toEqual({ stale: [], unverifiable: [] });
 
     await writeFiles({ 'pkg/src/lib.ts': lib.replace("'lib'", "'changed'") });
-    expect((await locate()).findStale(sources)).toEqual(['pkg/src/lib.ts']);
+    expect((await locate()).checkBuild(sources)).toEqual({ stale: ['pkg/src/lib.ts'], unverifiable: [] });
 
     await writeFiles({ 'pkg/src/lib.ts': lib, 'app/main.js': `// edited\n${main}` });
-    expect((await locate()).findStale(sources)).toEqual(['app/main.js']);
+    expect((await locate()).checkBuild(sources)).toEqual({ stale: ['app/main.js'], unverifiable: [] });
+
+    // Without a build info nothing records what the package was built from.
+    await writeFiles({ 'app/main.js': main });
+    await rm(path.join(root, 'pkg/dist/.tsbuildinfo'));
+    expect((await locate()).checkBuild(sources)).toEqual({ stale: [], unverifiable: ['pkg/src/lib.ts'] });
 });
 
 test('a virtual module of a bundler is not a source, and a query names the file before it', () => {

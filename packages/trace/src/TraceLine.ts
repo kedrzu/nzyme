@@ -2,10 +2,17 @@
  * One line of a trace file. The probe writes one NDJSON file per process and thread,
  * `<pid>-<threadId>.ndjson` in `$NZYME_TRACE_DIR`: a `start` line, then a `flush` line every
  * `bucketMs` (and on exit), a `ready` line when the process calls `markReady()`, a `stale` line for
- * each loaded file not built from the current content of its sources, and an `end` line on a clean exit. A file without `end` belongs to a process that was killed or is still running; its
+ * each loaded file not built from the current content of its sources, an `unverifiable` line for each
+ * whose build does not tell, and an `end` line on a clean exit. A file without `end` belongs to a process that was killed or is still running; its
  * last `flush.at` says until when its hits are complete.
  */
-export type TraceLine = TraceStartLine | TraceFlushLine | TraceReadyLine | TraceStaleLine | TraceEndLine;
+export type TraceLine =
+    | TraceStartLine
+    | TraceFlushLine
+    | TraceReadyLine
+    | TraceStaleLine
+    | TraceUnverifiableLine
+    | TraceEndLine;
 
 /** The first line of a trace file. */
 export interface TraceStartLine {
@@ -57,6 +64,20 @@ export interface TraceStaleLine {
     /** The built file, root-relative. */
     file: string;
     /** Its sources modified after it was built, root-relative. */
+    sources: string[];
+}
+
+/**
+ * Written when the process loads a built file that does not record the content of some of its sources
+ * (its source map has no `sourcesContent` and no build info covers them): whether it is stale cannot
+ * be told, so the run records nothing.
+ */
+export interface TraceUnverifiableLine {
+    type: 'unverifiable';
+    at: number;
+    /** The built file, root-relative. */
+    file: string;
+    /** Its sources whose content it does not record, root-relative. */
     sources: string[];
 }
 

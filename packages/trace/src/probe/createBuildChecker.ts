@@ -7,8 +7,8 @@ import { createBuildInfoReader } from '@nzyme/affected/build/createBuildInfoRead
 
 import { toSourcePath } from './toSourcePath.js';
 
-/** Parameters of {@link BuildChecker.isCurrent}. */
-export interface IsBuildCurrentParams {
+/** Parameters of {@link BuildChecker.check}. */
+export interface CheckBuildParams {
     /** Absolute path of the built JavaScript file. */
     builtFile: string;
     /** Its source map, when it has one. */
@@ -17,18 +17,26 @@ export interface IsBuildCurrentParams {
     input: string;
 }
 
+/**
+ * Whether a built file reflects an input as it is on disk now:
+ * - `current` — it was built from that content;
+ * - `stale` — it was built from other content;
+ * - `unverifiable` — nothing records what it was built from, so it may be either.
+ */
+export type BuildStatus = 'current' | 'stale' | 'unverifiable';
+
 /** Tells whether built files reflect their inputs as they are on disk now. */
 export interface BuildChecker {
     /**
-     * Whether `builtFile` was built from the current content of `input`: the content its source map
-     * embeds (`sourcesContent`, as Vite and rollup write it) equals the file, or else the TypeScript
-     * build info covering `input` records the XXH3-128 of the file's text (what `tsgo` stores as a
-     * file's version). With neither, the build cannot be shown current, so it is not. An input that
+     * Compares `input` with the content the source map of `builtFile` embeds (`sourcesContent`, as
+     * Vite and rollup write it), or else with the XXH3-128 of the file's text the TypeScript build
+     * info covering `input` records (what `tsgo` stores as a file's version). With neither, the build
+     * is `unverifiable`. An input that
      * is not code (an image, an SVG) and does not match embedded content is current while it is not
      * newer than `builtFile`. A missing `input` is current: a virtual module, or a deleted file the
      * variant check reports by itself.
      */
-    isCurrent: (params: IsBuildCurrentParams) => boolean;
+    check: (params: CheckBuildParams) => BuildStatus;
 }
 
 /** An input whose build output embeds its text, or that a TypeScript build info covers. */
@@ -36,31 +44,31 @@ const CODE_SOURCE = /\.(?:[cm]?[jt]sx?|vue)$/;
 
 /**
  * Creates a checker of build freshness by content, not modification time — a checkout or a build
- * cache restore changes times without changing what was built — except for assets (see `isCurrent`). Files and build infos are read once
+ * cache restore changes times without changing what was built — except for assets (see `check`). Files and build infos are read once
  * per checker, so create one per process.
  */
 export async function createBuildChecker(root: string): Promise<BuildChecker> {
     const buildInfos = await createBuildInfoReader();
     const texts = new Map<string, string | null>();
     const textHashes = new Map<string, string>();
-    const results = new Map<string, boolean>();
+    const results = new Map<string, BuildStatus>();
 
-    return { isCurrent };
+    return { check };
 
-    function isCurrent(params: IsBuildCurrentParams): boolean {
+    function check(params: CheckBuildParams): BuildStatus {
         const key = `${params.builtFile}\0${params.input}`;
-        let current = results.get(key);
-        if (current === undefined) {
-            current = checkCurrent(params);
-            results.set(key, current);
+        let status = results.get(key);
+        if (status === undefined) {
+            status = compare(params);
+            results.set(key, status);
         }
-        return current;
+        return status;
     }
 
-    function checkCurrent({ builtFile, map, input }: IsBuildCurrentParams): boolean {
+    function compare({ builtFile, map, input }: CheckBuildParams): BuildStatus {
         const text = readText(input);
         if (text === null) {
-            return true;
+            return 'current';
         }
 
         let embedded = false;
@@ -70,7 +78,7 @@ export async function createBuildChecker(root: string): Promise<BuildChecker> {
                 continue;
             }
             if (content === text) {
-                return true;
+                return 'current';
             }
             embedded = true;
         }
@@ -78,14 +86,18 @@ export async function createBuildChecker(root: string): Promise<BuildChecker> {
             // A bundler embeds what it generated from an asset (`export default "data:…"`, a
             // component built from an SVG), never the asset itself, and no build info covers one:
             // only its modification time is left to compare.
-            return (statSync(input, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) <= statSync(builtFile).mtimeMs;
+            const modifiedAt = statSync(input, { throwIfNoEntry: false })?.mtimeMs ?? Infinity;
+            return modifiedAt <= statSync(builtFile).mtimeMs ? 'current' : 'stale';
         }
         if (embedded) {
-            return false;
+            return 'stale';
         }
 
         const versions = findBuildInfoVersions(path.dirname(builtFile), input);
-        return versions.includes(hashText(input, text));
+        if (versions.length === 0) {
+            return 'unverifiable';
+        }
+        return versions.includes(hashText(input, text)) ? 'current' : 'stale';
     }
 
     function readText(file: string): string | null {

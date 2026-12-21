@@ -174,6 +174,20 @@ test('a bundle built before a source changed makes every test of the run stale, 
     ]);
 });
 
+test('a bundle whose source map embeds no sources is reported as such, not as stale', async () => {
+    const mapFile = path.join(root, 'app/dist/main.js.map');
+    const original = await readFile(mapFile, 'utf8');
+    await writeFile(mapFile, JSON.stringify({ ...JSON.parse(original), sourcesContent: undefined }));
+    let run: Awaited<ReturnType<typeof runE2e>>;
+    try {
+        run = await runE2e({});
+    } finally {
+        await writeFile(mapFile, original);
+    }
+
+    expect(run.record.stderr).toContain('2 not recorded (no-source-content: 2)');
+});
+
 /**
  * The three steps of a traced e2e run: select (listing the tests, snapshotting what the selection
  * saw), run everything with Playwright on Node, as a consumer does, and record a full run.

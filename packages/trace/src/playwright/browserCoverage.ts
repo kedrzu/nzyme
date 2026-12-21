@@ -36,6 +36,8 @@ export interface BrowserExecution {
      * now: code that ran only at a module's top level is in no `executed`, yet its file is hashed.
      */
     stale: string[];
+    /** Sources of every loaded script whose content the script's source map does not record. */
+    unverifiable: string[];
 }
 
 /**
@@ -48,6 +50,7 @@ export function mapBrowserCoverage(params: MapBrowserCoverageParams): BrowserExe
     const { coverage, apps, root, buildChecker } = params;
     const executed = new Set<string>();
     const stale = new Set<string>();
+    const unverifiable = new Set<string>();
 
     for (const script of coverage) {
         const file = resolveAppFile({ url: script.url, apps, root, dir: 'outputDir' });
@@ -72,10 +75,14 @@ export function mapBrowserCoverage(params: MapBrowserCoverageParams): BrowserExe
             }
         }
 
-        for (const source of locator.findStale(locator.sources)) {
+        const build = locator.checkBuild(locator.sources);
+        for (const source of build.stale) {
             stale.add(source);
+        }
+        for (const source of build.unverifiable) {
+            unverifiable.add(source);
         }
     }
 
-    return { executed: [...executed], stale: [...stale] };
+    return { executed: [...executed], stale: [...stale], unverifiable: [...unverifiable] };
 }

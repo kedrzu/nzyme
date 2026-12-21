@@ -108,6 +108,7 @@ export default class TraceReporter implements Reporter {
         // A test's variant hashes files it never ran a function of: one stale bundle the run loaded
         // anywhere makes every attempt's trace unreliable, as a stale server file does.
         const browserStale = [...browsers.values()].some(browser => (browser?.stale.length ?? 0) > 0);
+        const browserUnverifiable = [...browsers.values()].some(browser => (browser?.unverifiable.length ?? 0) > 0);
 
         const lines: TracedTestResult[] = [];
         for (const attempt of this.attempts) {
@@ -121,6 +122,7 @@ export default class TraceReporter implements Reporter {
                 attribution,
                 browser: browsers.get(attempt),
                 browserStale,
+                browserUnverifiable,
             });
             if (line) {
                 lines.push(line);
@@ -145,6 +147,8 @@ interface DescribeAttemptParams {
     browser: BrowserTrace | undefined;
     /** Whether any attempt of the run loaded a stale bundle. */
     browserStale: boolean;
+    /** Whether any attempt of the run loaded a bundle that does not record the content of its sources. */
+    browserUnverifiable: boolean;
 }
 
 /**
@@ -153,7 +157,7 @@ interface DescribeAttemptParams {
  * `runExecuted` holds it whatever the attempt's outcome.
  */
 function describeAttempt(params: DescribeAttemptParams): TracedTestResult | undefined {
-    const { attempt, unit, attribution, browser, browserStale } = params;
+    const { attempt, unit, attribution, browser, browserStale, browserUnverifiable } = params;
     const { test, result, window } = attempt;
     const execution = attribution.tests.get(window.label);
     const executed = [...(execution?.executed ?? [])];
@@ -175,6 +179,9 @@ function describeAttempt(params: DescribeAttemptParams): TracedTestResult | unde
     }
     if (!execution?.complete) {
         return { unit, status: 'passed', complete: false, reason: execution?.reason?.kind ?? 'unprobed', executed };
+    }
+    if (browserUnverifiable) {
+        return { unit, status: 'passed', complete: false, reason: 'no-source-content', executed };
     }
     return {
         unit,

@@ -24,6 +24,7 @@ test('reads hits before ready as startup, and ignores a last line cut by a kille
         { type: 'flush', at: 100, files: [[0, 'boot.ts']], hits: [[0, null, [0]]] },
         { type: 'ready', at: 150 },
         { type: 'stale', at: 160, file: 'dist/x.js', sources: ['x.ts'] },
+        { type: 'unverifiable', at: 170, file: 'dist/y.js', sources: ['y.ts'] },
         { type: 'flush', at: 300, files: [[1, 'ąę.ts']], hits: [[2, 'a', [0, 1]]] },
     ];
     const cut = JSON.stringify({ type: 'flush', at: 400, files: [], hits: [[3, 'a', [1]]] }).slice(0, 20);
@@ -36,6 +37,7 @@ test('reads hits before ready as startup, and ignores a last line cut by a kille
             readyAt: 150,
             flushedAt: 300,
             stale: new Set(['x.ts']),
+            unverifiable: new Set(['y.ts']),
             hits: [
                 { bucket: 0, label: null, files: ['boot.ts'], beforeReady: true },
                 { bucket: 2, label: 'a', files: ['boot.ts', 'ąę.ts'], beforeReady: false },

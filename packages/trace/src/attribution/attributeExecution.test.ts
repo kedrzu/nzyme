@@ -82,6 +82,16 @@ test('a stale file loaded by any process makes every test of the run incomplete,
     expect(tests.get('b')).toMatchObject({ complete: false, reason: { kind: 'stale-build', file: 'changed.ts' } });
 });
 
+test('a build that does not record its sources is reported as such, unless another file is really stale', () => {
+    const unverifiable = traceProcess({ unverifiable: new Set(['unknown.ts']) });
+    const stale = traceProcess({ name: 'api', stale: new Set(['changed.ts']) });
+
+    const alone = attributeExecution([unverifiable], [A]).tests.get('a');
+    expect(alone).toMatchObject({ complete: false, reason: { kind: 'no-source-content', file: 'unknown.ts' } });
+    const withStale = attributeExecution([unverifiable, stale], [A]).tests.get('a');
+    expect(withStale).toMatchObject({ complete: false, reason: { kind: 'stale-build', file: 'changed.ts' } });
+});
+
 function traceProcess(overrides: Partial<TraceProcess>): TraceProcess {
     return {
         name: 'server',
@@ -90,6 +100,7 @@ function traceProcess(overrides: Partial<TraceProcess>): TraceProcess {
         flushedAt: 99_999,
         hits: [],
         stale: new Set(),
+        unverifiable: new Set(),
         ...overrides,
     };
 }

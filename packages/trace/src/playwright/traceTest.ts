@@ -144,6 +144,7 @@ function createBrowserTracer(params: CreateBrowserTracerParams): BrowserTracer {
     const workerScripts = new Set<string>();
     const executed = new Set<string>();
     const stale = new Set<string>();
+    const unverifiable = new Set<string>();
     let incomplete: string | undefined;
 
     return { adopt, finish, label };
@@ -207,6 +208,7 @@ function createBrowserTracer(params: CreateBrowserTracerParams): BrowserTracer {
             executed: [...executed],
             assets: mapBrowserAssets({ urls: fetched, apps, root }),
             stale: [...stale],
+            unverifiable: [...unverifiable],
         };
         if (incomplete !== undefined) {
             trace.incomplete = incomplete;
@@ -254,6 +256,9 @@ function createBrowserTracer(params: CreateBrowserTracerParams): BrowserTracer {
             }
             for (const file of execution.stale) {
                 stale.add(file);
+            }
+            for (const file of execution.unverifiable) {
+                unverifiable.add(file);
             }
         } catch (error) {
             incomplete ??= `JavaScript coverage could not be collected: ${String(error)}`;

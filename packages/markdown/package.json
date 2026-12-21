@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/markdown",
-    "version": "0.25.0",
+    "version": "0.26.0",
     "description": "Markdown code snippet formatting helpers",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
@@ -38,7 +38,7 @@
     "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
-        "oxfmt": "0.82.0"
+        "oxfmt": "0.83.0"
     },
     "nzyme": {
         "cjs": true

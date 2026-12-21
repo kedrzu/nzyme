@@ -88,7 +88,7 @@ migrations ship in the package (`migrations/ledger/`).
 |`told <ids…>`|Marks items brought up with the person.|
 |`link` / `unlink <ids…> --matter <url>`|Ties items to a matter, or undoes a wrong tie.|
 |`note <title> --link <url>`|Records something the agent did, for the person to be told.|
-|`defer <ids…> (--until <day> \| --days <n>)`|Puts items off until the start of a local day, or `n` days after each happened. `--then` says what is done then: `review` (the default: back to the queue as new) or an action of the handler of the item's source, repeated for several, done in order (`--then label:Old --then archive`). `--note` says what to look at. Deferring again replaces the day, note and actions. It does not mark the item processed; `mark` does.|
+|`defer <ids…> (--until <day> \| --days <n>)`|Puts items off until the start of a local day: the one named, or the one `n` days after each happened. `--then` says what is done then: `review` (the default: back to the queue as new) or an action of the handler of the item's source, repeated for several, done in order (`--then label:Old --then archive`). `--note` says what to look at. Deferring again replaces the day, note and actions. It does not mark the item processed; `mark` does.|
 |`deferred`|Lists what is deferred, the soonest first: id, day, actions, source, title, note.|
 |`expire [--dry-run [--on <day>]]`|Deals with the items whose day has come; run it before the agent reads the queue. One line per item: id, what became of it (`done`, `review` or `gone`), its actions, why, title, note. One that fails is `FAILED` and stays deferred, the others go on, and the command exits 1. A dry run changes nothing and may look at a day to come.|
 

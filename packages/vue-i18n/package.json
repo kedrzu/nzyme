@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/vue-i18n",
-    "version": "0.25.0",
+    "version": "0.26.0",
     "description": "Vue i18n integration (useTranslate)",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
@@ -39,8 +39,8 @@
         "@nzyme/tsconfig": "workspace:*",
         "@types/node": "^26.6.6",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
-        "oxfmt": "0.82.0",
-        "vite": "8.4.4",
+        "oxfmt": "0.83.0",
+        "vite": "8.4.5",
         "vue": "^3.5.44"
     },
     "peerDependencies": {

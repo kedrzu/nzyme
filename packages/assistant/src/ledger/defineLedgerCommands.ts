@@ -47,7 +47,6 @@ export interface LedgerCommandsOptions {
 /** The source of what the agent did itself (`note`), never a synced one. */
 const AGENT_SOURCE = 'agent';
 const DEFAULT_LIMIT = 50;
-const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * The outcomes `mark` and `note` give: all but `filtered`, which is a source's verdict on mail the person's filters
  * labelled, never the agent's. `list --outcome` still takes every outcome.
@@ -657,7 +656,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             category: 'Ledger',
             description: 'Put items off until a day, when `expire` deals with them',
             details:
-                `From the day --until names, or --days after the item happened, \`${PREFIX} expire\` deals with it: ` +
+                `From the day --until names, or --days after the day the item happened, \`${PREFIX} expire\` deals with it: ` +
                 `--then ${REVIEW} (the default) returns it to the queue as new, its matters kept. ` +
                 (handlers.length > 0
                     ? 'Any other --then is done without the agent; repeat it for several, done in order. '
@@ -683,7 +682,9 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
 
         ids = Option.Rest({ required: 1 });
         until = Option.String('--until', { description: 'From the start of this day on (2027-01-10)' });
-        days = Option.String('--days', { description: 'Instead of --until: this many days after the item happened' });
+        days = Option.String('--days', {
+            description: 'Instead of --until: from the start of the day this many days after the item happened',
+        });
         actions = Option.Array('--then', [], {
             description: `${[...actionUsages, REVIEW].join(' | ')} (default ${REVIEW}); repeatable`,
         });
@@ -731,7 +732,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                     );
                     return 1;
                 }
-                const until = day ?? new Date(item.happenedAt.getTime() + days * DAY_MS);
+                const until = day ?? startOfDayAfter(item.happenedAt, days);
                 if (Number.isNaN(until.getTime())) {
                     this.context.stderr.write(`Invalid --days "${this.days}": too many. Nothing was changed.\n`);
                     return 1;
@@ -926,6 +927,11 @@ function formatItemLine(item: LedgerItem): string {
         item.outcome ?? '',
         item.outcomeLink ?? '',
     ]);
+}
+
+/** The start of the local day `days` calendar days after the one `date` falls on. */
+function startOfDayAfter(date: Date, days: number): Date {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
 /** A time as `list` and `show` print it, on the Mac's clock. */

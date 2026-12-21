@@ -2,7 +2,7 @@
 
 Last full review: 2026-11-30
 
-Weekly registry-flag check: 2026-12-14, from a consumer — every direct dependency queried, the root's
+Weekly registry-flag check: 2026-12-21, from a consumer — every direct dependency queried, the root's
 toolchain included, no `deprecated` flag set.
 
 Direct dependencies of nzyme's packages that were deprecated, renamed or abandoned, found by the

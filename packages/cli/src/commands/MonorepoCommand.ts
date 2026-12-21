@@ -290,7 +290,7 @@ export class MonorepoCommand extends Command {
                 config: {
                     compilerOptions: {
                         module: 'CommonJS',
-                        moduleResolution: 'Node',
+                        moduleResolution: 'Bundler',
                         outDir: `${dist}-cjs`,
                         tsBuildInfoFile: 'tsconfig.cjs.tsbuildinfo',
                     },

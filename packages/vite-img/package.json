@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/vite-img",
-    "version": "0.25.0",
+    "version": "0.26.0",
     "description": "Vite plugin importing images as responsive, cached assets with a blurred inline preview, and the Vue component rendering them",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
@@ -57,7 +57,7 @@
         "@vitejs/plugin-vue": "^6.0.10",
         "@vitest/browser-playwright": "^4.1.12",
         "nuxt": "^4.4.8",
-        "oxfmt": "0.82.0",
+        "oxfmt": "0.83.0",
         "playwright": "^1.64.1",
         "sharp": "^0.35.6",
         "vite": "^7.3.6 || ^8.4.4",

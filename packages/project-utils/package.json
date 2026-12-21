@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/project-utils",
-    "version": "0.25.0",
+    "version": "0.26.0",
     "description": "Monorepo project utilities (getPackages, getProjectRoot)",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
@@ -44,7 +44,7 @@
         "dotenv": "^18.0.8",
         "execa": "^10.2.0",
         "fs-extra": "^11.4.1",
-        "oxfmt": "^0.76.0",
+        "oxfmt": "^0.83.0",
         "parse-gitignore": "^2.0.0",
         "pkg-types": "^2.3.3"
     },

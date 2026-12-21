@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/cli-core",
-    "version": "0.25.0",
+    "version": "0.26.0",
     "description": "CLI framework (clipanion-based Command base)",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
@@ -34,7 +34,7 @@
         "format": "oxfmt ./src > /dev/null"
     },
     "dependencies": {
-        "@inquirer/prompts": "^9.0.0",
+        "@inquirer/prompts": "^10.0.1",
         "@nzyme/ioc": "workspace:*",
         "@nzyme/logging": "workspace:*",
         "@nzyme/node-utils": "workspace:*",
@@ -47,7 +47,7 @@
         "@types/node": "^26.6.6",
         "@types/source-map-support": "0.5.10",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
-        "oxfmt": "0.82.0"
+        "oxfmt": "0.83.0"
     },
     "engines": {
         "node": ">=20"

@@ -74,6 +74,8 @@ async function setup() {
     await writeFile(
         join(root, 'bin', 'pulumi'),
         `#!/bin/sh
+# The SDK puts its global flag before the command, which the matching below starts from.
+[ "$1" = --non-interactive ] && shift
 echo "$*" >> '${callsFile}'
 case "$*" in
     version*) echo v3.999.0 ;;

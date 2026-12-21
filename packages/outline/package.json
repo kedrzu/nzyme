@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/outline",
-    "version": "0.25.0",
+    "version": "0.26.0",
     "description": "Typed client for the Outline wiki API, with typed errors and OAuth login with token refresh, plus an in-memory fake Outline for tests",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
@@ -41,6 +41,6 @@
         "@types/node": "^26.6.6",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "clipanion": "^4.0.0-rc.4",
-        "oxfmt": "0.82.0"
+        "oxfmt": "0.83.0"
     }
 }

@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/gcal-cli",
-    "version": "0.25.0",
+    "version": "0.26.0",
     "description": "Agent-facing Google Calendar commands: list events, read busy times of shared calendars, find times several people could meet, and create, change and delete events on calendars the account organizes, optionally journaling every write",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
@@ -42,6 +42,6 @@
         "@types/bun": "^1.4.5",
         "@types/node": "^26.6.6",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
-        "oxfmt": "0.82.0"
+        "oxfmt": "0.83.0"
     }
 }

@@ -87,7 +87,7 @@ test('only a sibling with actions of its own accounts for its message, by its la
     const deferrals = container.resolve(LedgerDeferrals);
     const day = new Date(2026, 11, 8, 9);
     const evening = new Date(2026, 11, 8, 20);
-    const defer = (itemId: number, until: Date, actions = ARCHIVE) =>
+    const defer = ({ itemId, until, actions = ARCHIVE }: DeferOptions) =>
         deferrals.defer({ itemId, until, note: null, actions, at: HAPPENED });
     const close = (itemId: number, result: 'done' | 'review') => {
         const deferral = deferrals.listOpen().find(open => open.item.id === itemId);
@@ -95,27 +95,34 @@ test('only a sibling with actions of its own accounts for its message, by its la
     };
     const store = (name: string, place = 'thread') => storeProcessedItem(name, place);
 
-    defer(store('own'), day);
-    defer(store('same day, later hour'), evening);
+    defer({ itemId: store('own'), until: day });
+    defer({ itemId: store('same day, later hour'), until: evening });
     const done = store('done');
-    defer(done, day);
+    defer({ itemId: done, until: day });
     close(done, 'done');
 
     const reviewed = store('reviewed');
-    defer(reviewed, day);
+    defer({ itemId: reviewed, until: day });
     close(reviewed, 'review');
     const again = store('done, then deferred for review');
-    defer(again, day);
+    defer({ itemId: again, until: day });
     close(again, 'done');
-    defer(again, day, []);
-    defer(store('no actions'), day, []);
-    defer(store('next day'), new Date(2026, 11, 9));
-    defer(store('another thread', 'elsewhere'), day);
+    defer({ itemId: again, until: day, actions: [] });
+    defer({ itemId: store('no actions'), until: day, actions: [] });
+    defer({ itemId: store('next day'), until: new Date(2026, 11, 9) });
+    defer({ itemId: store('another thread', 'elsewhere'), until: day });
     store('never deferred');
 
     const own = deferrals.listOpen().find(deferral => deferral.item.sourceId === 'own')!;
     expect(deferrals.listPlannedSiblings(own).map(item => item.sourceId)).toEqual(['same day, later hour', 'done']);
 });
+
+interface DeferOptions {
+    itemId: number;
+    until: Date;
+    /** Defaults to archiving. */
+    actions?: typeof ARCHIVE;
+}
 
 function storeProcessedItem(name: string, place = `thread-${name}`) {
     const items = container.resolve(LedgerItems);

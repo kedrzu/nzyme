@@ -94,16 +94,16 @@ test('each action has its effect, the last one on a label wins, and a missing la
 
 test('a mail starred, answered or without its label goes back to the agent, one thrown away is gone', async () => {
     openMailbox('starred', 'answered', 'unlabelled', 'trashed', 'deleted', 'one-trashed');
-    addMessage('one-trashed', 'one-trashed-2', HOUR);
+    addMessage({ threadId: 'one-trashed', id: 'one-trashed-2', after: HOUR });
     await ledger('defer', '1', '2', '3', '4', '5', '6', ...DUE, '--then', 'label:Old');
     message('starred').labelIds!.push('STARRED');
-    addMessage('answered', 'answer', HOUR);
+    addMessage({ threadId: 'answered', id: 'answer', after: HOUR });
     message('unlabelled').labelIds = ['INBOX'];
     message('trashed').labelIds!.push('TRASH');
     gmail.messages.splice(gmail.messages.indexOf(message('deleted')), 1);
     // The later message of a conversation thrown away is no news, and the deferred one is still there.
     message('one-trashed-2').labelIds!.push('TRASH');
-    addMessage('one-trashed', 'draft', 2 * HOUR, ['DRAFT']);
+    addMessage({ threadId: 'one-trashed', id: 'draft', after: 2 * HOUR, labelIds: ['DRAFT'] });
     gmail.requests.length = 0;
 
     const expected = [
@@ -126,7 +126,7 @@ test('a mail starred, answered or without its label goes back to the agent, one 
 
 test('an older mail with a plan does not take along a newer one deferred for review', async () => {
     openMailbox('talk');
-    addMessage('talk', 'newer', HOUR);
+    addMessage({ threadId: 'talk', id: 'newer', after: HOUR });
     storeItem('newer');
     await ledger('defer', '1', ...DUE, '--then', 'trash');
     await ledger('defer', '2', ...DUE);
@@ -138,7 +138,7 @@ test('an older mail with a plan does not take along a newer one deferred for rev
 
 test('a plan still runs after a newer mail of the thread was done in an earlier run, and after both failed', async () => {
     openMailbox('talk');
-    addMessage('talk', 'newer', HOUR);
+    addMessage({ threadId: 'talk', id: 'newer', after: HOUR });
     storeItem('newer');
     // The newer one expires first.
     await ledger('defer', '2', '--until', '2026-12-09', '--then', 'label:Old');
@@ -156,7 +156,7 @@ test('a plan still runs after a newer mail of the thread was done in an earlier 
 
 test('once a mail took its thread to the Trash, the next mail of the thread is gone', async () => {
     openMailbox('talk');
-    addMessage('talk', 'newer', HOUR);
+    addMessage({ threadId: 'talk', id: 'newer', after: HOUR });
     storeItem('newer');
     await ledger('defer', '1', '2', ...DUE, '--then', 'trash');
 
@@ -167,7 +167,7 @@ test('once a mail took its thread to the Trash, the next mail of the thread is g
 
 test('deferring again with review takes the label off, unless another mail of the thread has a plan', async () => {
     openMailbox('talk');
-    addMessage('talk', 'newer', HOUR);
+    addMessage({ threadId: 'talk', id: 'newer', after: HOUR });
     storeItem('newer');
     await ledger('defer', '1', '2', ...DUE, '--then', 'archive');
 
@@ -183,11 +183,11 @@ test('a plan cancelled in Gmail stays cancelled, its day and note kept, when new
         ['newer', HOUR],
         ['newest', 2 * HOUR],
     ] as const) {
-        addMessage('talk', id, after);
+        addMessage({ threadId: 'talk', id, after });
         storeItem(id);
     }
     const deferredAt = new Date(2026, 11, 2, 9);
-    await run({}, ['defer', '1', ...DUE, '--note', 'Ask Anna', '--then', 'trash'], () => deferredAt);
+    await run({ args: ['defer', '1', ...DUE, '--note', 'Ask Anna', '--then', 'trash'], clock: () => deferredAt });
     takeLabelOff('talk');
 
     await ledger('defer', '2', '3', ...DUE, '--then', 'label:Old');
@@ -210,14 +210,17 @@ test('a plan cancelled in Gmail stays cancelled, its day and note kept, when new
 
 test('a command that fails after putting the label back revives no cancelled plan, not even of its own mail', async () => {
     openMailbox('talk');
-    addMessage('talk', 'newer', HOUR);
+    addMessage({ threadId: 'talk', id: 'newer', after: HOUR });
     storeItem('newer');
     await ledger('defer', '1', '2', ...DUE, '--then', 'trash');
     takeLabelOff('talk');
 
     // The clock is read after the label is written, for the row about to be stored.
-    const { exitCode } = await run({}, ['defer', '2', ...DUE, '--then', 'label:Old'], () => {
-        throw new Error('Killed');
+    const { exitCode } = await run({
+        args: ['defer', '2', ...DUE, '--then', 'label:Old'],
+        clock: () => {
+            throw new Error('Killed');
+        },
     });
     expect(exitCode).toBe(1);
     expect(labelsOf('talk')).toEqual(['INBOX', 'UNREAD', 'Auto']);
@@ -228,7 +231,7 @@ test('a command that fails after putting the label back revives no cancelled pla
 
 test('without the label, a plan added later leaves the earlier one of the thread as it is', async () => {
     openMailbox('talk');
-    addMessage('talk', 'newer', HOUR);
+    addMessage({ threadId: 'talk', id: 'newer', after: HOUR });
     storeItem('newer');
     const options = { plannedLabel: false } as const;
     await ledgerWith(options, 'defer', '1', ...DUE, '--then', 'archive');
@@ -297,12 +300,20 @@ function openMailbox(...threads: string[]) {
         ],
     });
     for (const thread of threads) {
-        addMessage(thread, thread);
+        addMessage({ threadId: thread, id: thread });
         storeItem(thread);
     }
 }
 
-function addMessage(threadId: string, id: string, after = 0, labelIds = ['INBOX', 'UNREAD']) {
+interface AddMessageOptions {
+    threadId: string;
+    id: string;
+    /** Milliseconds after the arrival of the first message. */
+    after?: number;
+    labelIds?: string[];
+}
+
+function addMessage({ threadId, id, after = 0, labelIds = ['INBOX', 'UNREAD'] }: AddMessageOptions) {
     const date = new Date(ARRIVED + after).toISOString();
     gmail.messages.push({ id, threadId, from: 'Anna <anna@x.test>', subject: threadId, date, labelIds: [...labelIds] });
 }
@@ -369,12 +380,20 @@ function ledger(...args: string[]) {
     return ledgerWith({}, ...args);
 }
 
-function ledgerWith(options: Omit<GmailDeferralHandlerOptions, 'gmail'>, ...args: string[]) {
-    return run(options, args, () => NOW);
+function ledgerWith(options: HandlerOptions, ...args: string[]) {
+    return run({ ...options, args, clock: () => NOW });
+}
+
+/** The options of the Gmail deferral handler, but for the client the tests sign in with. */
+type HandlerOptions = Omit<GmailDeferralHandlerOptions, 'gmail'>;
+
+interface RunOptions extends HandlerOptions {
+    args: string[];
+    clock: () => Date;
 }
 
 /** Runs `ledger …`, signed in through the real client as {@link EMAIL}. */
-function run(options: Omit<GmailDeferralHandlerOptions, 'gmail'>, args: string[], clock: () => Date) {
+function run({ args, clock, ...options }: RunOptions) {
     const store = createMemoryStore({
         id: 'only',
         data: { ...CLIENT_KEYS, [GMAIL_TOKENS.name]: tokensValue(EMAIL) },
@@ -391,13 +410,18 @@ function run(options: Omit<GmailDeferralHandlerOptions, 'gmail'>, args: string[]
     });
 }
 
+interface ExpireOptions extends HandlerOptions {
+    now?: Date;
+    dryRun?: boolean;
+}
+
 /** Runs `ledger expire` and returns its exit code, and the id, result and reason of each line. */
-async function expire({
-    now = NOW,
-    dryRun = false,
-    ...options
-}: Omit<GmailDeferralHandlerOptions, 'gmail'> & { now?: Date; dryRun?: boolean } = {}) {
-    const { exitCode, stdout } = await run(options, ['expire', ...(dryRun ? ['--dry-run'] : [])], () => now);
+async function expire({ now = NOW, dryRun = false, ...options }: ExpireOptions = {}) {
+    const { exitCode, stdout } = await run({
+        ...options,
+        args: ['expire', ...(dryRun ? ['--dry-run'] : [])],
+        clock: () => now,
+    });
     const lines = stdout.split('\n').filter(Boolean);
     return {
         code: exitCode,

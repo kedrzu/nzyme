@@ -42,6 +42,7 @@ export async function previewStack<TOut extends StackOutput>(stack: Stack<TOut>,
     const stackInstance = await createOrSelectStack(stack, options.config);
 
     const output = await stackInstance.preview({
+        color: 'always',
         onOutput: console.log,
         refresh: options.refresh,
         diff: options.diff,

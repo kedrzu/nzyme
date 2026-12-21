@@ -129,6 +129,16 @@ test('a dry run decides as of the day given and changes nothing', async () => {
     expect(newItemIds()).toEqual([]);
 });
 
+test('--days counts calendar days, so the item is due from the start of the day it is listed under', async () => {
+    storeItems('mail');
+    await ledger('defer', '1', '--days', '7', '--then', 'trash');
+
+    expect((await ledger('expire', '--dry-run', '--on', '2026-12-07')).stdout).toBe('');
+    expect((await ledger('expire', '--dry-run', '--on', '2026-12-08')).stdout).toBe(
+        '1\ttrash\tlabelled trash\tItem 1\t\n',
+    );
+});
+
 test('an item that fails stays deferred, the rest go on, and expire exits 1', async () => {
     storeItems('mail', 'mail');
     await ledger('defer', '1', '2', '--days', '7', '--then', 'trash');

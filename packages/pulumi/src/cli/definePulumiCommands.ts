@@ -983,7 +983,7 @@ function defineOutputCommand(options: PulumiCommandsOptions) {
             category: 'Pulumi',
             description: 'Materialize local config from deployed stacks by running only their `outputs` hooks',
             details:
-                'Fetches the currently deployed outputs of the selected stacks and runs only their `outputs` hooks — no build, no deploy, no deploy hooks. Never creates a stack: a stack that was never deployed is skipped with a warning. Output values are not printed unless `--print` is given.',
+                'Fetches the currently deployed outputs of the selected stacks and runs only their `outputs` hooks — no build, no deploy, no deploy hooks. Never creates a stack: a stack that has no deployed outputs is skipped with a warning. Output values are not printed unless `--print` is given.',
             examples: [
                 ['Materialize local config from all stacks', 'output'],
                 ['Materialize local config from a single stack', 'output core'],
@@ -1035,9 +1035,10 @@ function defineOutputCommand(options: PulumiCommandsOptions) {
 }
 
 /**
- * Deployed outputs of a stack, or `null` when it is not deployed — never creates one. The backend also
- * lists stacks with nothing in them: `preview` creates the stack it previews, and so does a deploy that
- * fails before its first resource. Any deployed stack holds at least its own root resource.
+ * Deployed outputs of a stack, or `null` when it has none — never creates a stack. Having no outputs
+ * covers more than a stack the backend lacks: `preview` creates the stack it previews, a failed first
+ * deploy leaves resources behind, and `destroy` keeps the emptied stack. An `outputs` hook has nothing to
+ * read in any of these.
  */
 async function fetchDeployedOutputs(stack: Stack, config: PulumiConfig) {
     const automationStack = await selectStack(stack, config);
@@ -1046,14 +1047,7 @@ async function fetchDeployedOutputs(stack: Stack, config: PulumiConfig) {
     }
 
     const outputs = await stack.getOutputs(automationStack);
-    if (Object.keys(outputs).length > 0) {
-        return outputs;
-    }
-
-    const state = await automationStack.exportStack();
-    const { resources } = state.deployment as Record<string, unknown>;
-
-    return Array.isArray(resources) && resources.length > 0 ? outputs : null;
+    return Object.keys(outputs).length > 0 ? outputs : null;
 }
 
 function defineInstallCommand(options: PulumiCommandsOptions) {

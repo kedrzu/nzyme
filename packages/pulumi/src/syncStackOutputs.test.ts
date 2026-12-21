@@ -72,7 +72,7 @@ test('syncStackOutputs runs only the outputs hook of each stack, with its deploy
     expect(report.hookFailures).toEqual([]);
 });
 
-test('syncStackOutputs skips a stack missing from the backend and still syncs the rest', async () => {
+test('syncStackOutputs skips a stack with no deployed outputs and still syncs the rest', async () => {
     const calls: string[] = [];
     const missing = resolveTestStack('missing', calls);
     const deployed = resolveTestStack('deployed', calls);

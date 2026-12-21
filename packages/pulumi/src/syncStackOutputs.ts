@@ -17,8 +17,8 @@ export interface SyncStackOutputsOptions {
     stacks: Stack[];
 
     /**
-     * Fetches a stack's currently deployed outputs, or `null` when the backend has no such stack. Must
-     * never create a stack.
+     * Fetches a stack's currently deployed outputs, or `null` when it has none. Must never create a
+     * stack.
      */
     fetchOutputs: (stack: Stack) => Promise<Record<string, unknown> | null>;
 }
@@ -39,7 +39,7 @@ export interface StackOutputsFailure {
 export interface SyncStackOutputsReport {
     /** Stacks whose `outputs` hook ran successfully. */
     synced: Stack[];
-    /** Stacks the backend does not have (never deployed) — skipped, not an error. */
+    /** Stacks with no deployed outputs — skipped, not an error. */
     missing: Stack[];
     /** Stacks whose deployed outputs could not be fetched — their `outputs` hook did not run. */
     fetchFailures: StackOutputsFailure[];

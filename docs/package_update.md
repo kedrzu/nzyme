@@ -17,6 +17,21 @@ project's own procedures — how to collapse duplicate dependency trees, which b
 a restart. A version pinned outside the package manager and how to bump it goes in `UPDATES.md`,
 not here. One `###` per package. Remove an entry only when its constraint is gone.
 
+### Majors of published ranges — take them, as a breaking change
+
+The owner's standing decision (2026-12-21): an update run raises a published range to a new major and
+migrates the code, without asking. Every consumer moves, so breaking them is accepted. The commit and the PR
+title are `feat!:` / `fix!:`, with a `BREAKING CHANGE:` footer naming what a consumer must do. The same goes
+for a linter that got stricter: fix the findings here instead of holding the version back.
+
+Compare behaviour, not only test results, where a wrong answer is silent. `oxc-parser` decides which tests run
+(`affected`) and what a trace records (`trace`): run `fingerprintScript`, `scanModuleEffects` and
+`instrumentScript` over a large set of real scripts on both versions and compare the output.
+
+`type-fest` 6 asks for `exactOptionalPropertyTypes`, which `@nzyme/tsconfig` does not set. The types used here
+(`RequiredKeysOf`, `PartialDeep`, `JsonValue`, `Class`, `PackageJson`, `TsConfigJson`) do not depend on it.
+Check a newly used one for a note about that flag first.
+
 ### rollup
 
 `packages/pulumi` uses `rollup-plugin-bundle-stats`, which **hard-pins** (exact, not a range)
@@ -190,19 +205,6 @@ never retried from inside this repository — only a run in a consumer can show 
   rollup at 5.1.0. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
   `grep -n 'file' node_modules/.bun/rollup-plugin-stats@*/node_modules/rollup-plugin-stats/dist/types.d.*`.
 
-### oxlint-tsgolint 7.1.2000 (attempted 2026-12-21, reverted)
-
-- **Problem**: `typescript/consistent-return` now ports the core rule's implicit-return check
-  (oxc-project/tsgolint#1445), so a function that returns a value on one path and falls off the end on
-  another is an error.
-- **Error**: `error typescript(consistent-return): Expected to return a value at the end of …` in
-  `packages/github-cli/src/utils/refreshLockfile.ts` (`concludeMergeConflict`),
-  `packages/pen/src/mergePen.ts` (`breakCycles`) and `packages/vue/src/CommonPlugin.ts`
-  (`errorHandler`).
-- **Status**: needs-migration
-- **Notes**: a consumer that shares this lint preset gets findings of its own and moves in the same step.
-  oxlint 1.98.0 runs with 7.0.2009 (its peer is `>=7.0.2008`), so only this package stayed behind.
-
 ### rollup-plugin-bundle-stats 4.23.1 (not attempted, 2026-11-02)
 
 - **Problem**: it adds optional peers `rollup: ^4.66.0` and `vite: ^8.3.5`; rollup's is past this
@@ -282,23 +284,6 @@ superseded on schedule by this path.
   so the declaration merge in `packages/vitest/src/index.ts` must repeat that parameter list and
   return `R` instead of `void` (General Rules → vitest). vitest 5 peers `vite: ^6.4 || ^7 || ^8`, so
   the vite line does not block it.
-
-### Published-range majors (not attempted; last listed 2026-12-21)
-
-- **Problem**: each is a **published range** of a package here, and each new version is outside it
-  (a `0.x` minor is a major for semver). As of 2026-12-21:
-  - `@eslint/markdown: ^8.0.3` in `packages/eslint` — 9.1.0;
-  - `email-reply-parser: ^2.3.5` in `packages/gmail-cli` — 3.0.1;
-  - `oxc-parser: ^0.152.0` in `packages/affected` and `packages/trace` — 0.163.0;
-  - `@googleapis/drive: ^27.1.0` in `packages/gdrive-cli` — 28.0.0;
-  - `@inquirer/prompts: ^9.0.0` in `packages/cli-core` — 10.0.1;
-  - `oxfmt: ^0.76.0` in `packages/project-utils` — 0.83.0 (the root's own pin is already 0.83.0).
-- **Status**: skip — raising a published range across a major is a breaking change of this
-  repository, and nothing here needs the new version.
-- **Notes**: each needs its own change with the `feat!` / `BREAKING CHANGE:` treatment, and a read of
-  what the major actually changed — `oxc-parser` is the parser both `affected` and `trace` build their
-  graphs on, so its AST shape is the thing to check, not its version. Grouped in one entry because the
-  reason is identical; split it when one of them gets attempted.
 
 ### @linear/sdk and graphql — exact pins a consumer shares
 

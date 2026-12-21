@@ -35,7 +35,7 @@
         "format": "oxfmt ./src > /dev/null"
     },
     "dependencies": {
-        "@eslint/markdown": "^8.0.3",
+        "@eslint/markdown": "^9.1.0",
         "@nzyme/oxlint": "workspace:*",
         "@nzyme/project-utils": "workspace:*",
         "@nzyme/utils": "workspace:*",

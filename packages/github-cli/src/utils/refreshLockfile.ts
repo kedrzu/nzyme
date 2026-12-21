@@ -166,12 +166,14 @@ export async function concludeMergeConflict(params: ConcludeMergeConflictParams,
 
     const leaveToUser = () => handleMergeConflict({ git, repoDisplayName, operation: 'merge', logger }, error);
     if (runCommand == null) {
-        return leaveToUser();
+        await leaveToUser();
+        return;
     }
 
     const { conflicted } = await git.status();
     if (conflicted.length !== 1 || conflicted[0] !== LOCKFILE) {
-        return leaveToUser();
+        await leaveToUser();
+        return;
     }
 
     logger.info(`   Only ${LOCKFILE} conflicts: regenerating it to conclude the merge`);

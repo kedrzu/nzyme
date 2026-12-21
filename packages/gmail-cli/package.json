@@ -42,7 +42,7 @@
         "@nzyme/secrets": "workspace:*",
         "@nzyme/utils": "workspace:*",
         "email-forward-parser": "^1.7.2",
-        "email-reply-parser": "^2.3.5",
+        "email-reply-parser": "^3.0.1",
         "marked": "^18.0.14",
         "nodemailer": "^10.0.12",
         "turndown": "^7.2.2"

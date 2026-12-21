@@ -289,7 +289,8 @@ function breakCycles(ctx: MergeContext) {
                 throw new Error('pen merge: merged nodes form a cycle');
             }
 
-            return breakCycles(ctx);
+            breakCycles(ctx);
+            return;
         }
 
         for (const node of path) {

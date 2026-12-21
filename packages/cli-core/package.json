@@ -34,7 +34,7 @@
         "format": "oxfmt ./src > /dev/null"
     },
     "dependencies": {
-        "@inquirer/prompts": "^9.0.0",
+        "@inquirer/prompts": "^10.0.1",
         "@nzyme/ioc": "workspace:*",
         "@nzyme/logging": "workspace:*",
         "@nzyme/node-utils": "workspace:*",

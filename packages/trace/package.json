@@ -50,7 +50,7 @@
         "@nzyme/affected": "workspace:*",
         "@nzyme/project-utils": "workspace:*",
         "@nzyme/utils": "workspace:*",
-        "oxc-parser": "^0.152.0"
+        "oxc-parser": "^0.163.0"
     },
     "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",

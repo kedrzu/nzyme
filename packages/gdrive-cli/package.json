@@ -29,7 +29,7 @@
         "format": "oxfmt ./src > /dev/null"
     },
     "dependencies": {
-        "@googleapis/drive": "^27.1.0",
+        "@googleapis/drive": "^28.0.0",
         "@nzyme/cli-core": "workspace:*",
         "@nzyme/google-auth": "workspace:*",
         "@nzyme/node-utils": "workspace:*",

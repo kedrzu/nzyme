@@ -50,7 +50,7 @@ function resolveTestStack(container: Container, name: string, calls: string[], h
     return container.resolve(definition);
 }
 
-test('printStackOutputs prints a deployed stack and warns and skips one that is not deployed', async () => {
+test('printStackOutputs prints a deployed stack and warns and skips one with no deployed outputs', async () => {
     const { container, logs } = createLoggingContainer();
     const calls: string[] = [];
     const printed: string[] = [];
@@ -71,7 +71,9 @@ test('printStackOutputs prints a deployed stack and warns and skips one that is 
     expect(output).toContain('https://deployed.example.com');
     expect(output).not.toContain('missing');
     expect(
-        logs.some(l => l.level === 'warn' && l.message.includes('missing') && l.message.includes('not deployed')),
+        logs.some(
+            l => l.level === 'warn' && l.message.includes('missing') && l.message.includes('has no deployed outputs'),
+        ),
     ).toBe(true);
 });
 

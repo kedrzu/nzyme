@@ -1,6 +1,6 @@
 # Package Update Notes
 
-Last updated: 2026-12-14
+Last updated: 2026-12-21
 
 Read by every dependency update that touches this repository — a run started here, or one started in
 a project that consumes nzyme as a submodule. Entries never name a consumer: one that holds nzyme
@@ -16,6 +16,21 @@ Persistent constraints that hold whatever the version: couplings ("update only t
 project's own procedures — how to collapse duplicate dependency trees, which bumps need a rebuild or
 a restart. A version pinned outside the package manager and how to bump it goes in `UPDATES.md`,
 not here. One `###` per package. Remove an entry only when its constraint is gone.
+
+### Majors of published ranges — take them, as a breaking change
+
+The owner's standing decision (2026-12-21): an update run raises a published range to a new major and
+migrates the code, without asking. Every consumer moves, so breaking them is accepted. The commit and the PR
+title are `feat!:` / `fix!:`, with a `BREAKING CHANGE:` footer naming what a consumer must do. The same goes
+for a linter that got stricter: fix the findings here instead of holding the version back.
+
+Compare behaviour, not only test results, where a wrong answer is silent. `oxc-parser` decides which tests run
+(`affected`) and what a trace records (`trace`): run `fingerprintScript`, `scanModuleEffects` and
+`instrumentScript` over a large set of real scripts on both versions and compare the output.
+
+`type-fest` 6 asks for `exactOptionalPropertyTypes`, which `@nzyme/tsconfig` does not set. The types used here
+(`RequiredKeysOf`, `PartialDeep`, `JsonValue`, `Class`, `PackageJson`, `TsConfigJson`) do not depend on it.
+Check a newly used one for a note about that flag first.
 
 ### rollup
 
@@ -41,39 +56,24 @@ one for 7.0 — it is not a workaround awaiting a fix. The target is **7.1**, wh
 and content mappers: migrate in one step once typescript-eslint and vue-tsc ship releases built
 against it. The Known Issues track both projects' work and the failed 7.0 coexistence attempt.
 
-### @types/bun / bun-types / `packageManager` — one version, three places
+### @types/bun / `packageManager` — one version, two places
 
 The root `overrides` entry for `@types/bun` is a single-copy guarantee; move it with the workspace
-ranges. `@types/bun`, the `packageManager` bun pin and the patched `bun-types` move in lockstep — all
-three or none. Taking `@types/bun` alone desyncs the types from the bun runtime and strands the patch.
+ranges. `@types/bun` and the `packageManager` bun pin move in lockstep. Taking `@types/bun` alone
+desyncs the types from the bun runtime.
 
-`bun-types` is pinned through `patchedDependencies` (`patches/bun-types@<version>.patch`). The patch
-types every `expect(...).rejects` / `.resolves` matcher as returning a promise — upstream types them
-`void`, which trips `await-thenable` on every awaited rejection assertion. The patch is keyed to the
-exact version, so a bump re-creates it:
+Both are at **1.5.0** since 2026-12-21. `bun-types` types `expect(...).rejects` / `.resolves` as
+`AsyncMatchers`, whose matchers return a promise, so it needs no patch.
 
-```bash
-bun patch bun-types@<new-version>
-# re-apply the PromiseMatchers edit in node_modules/bun-types/test.d.ts
-bun patch --commit 'node_modules/bun-types'
-rm patches/bun-types@<old-version>.patch
-```
+**bun-types 1.5.0 declares its own `Headers`, but `ResponseInit.headers` is still undici's.** So
+`typescript/no-unsafe-class-instance-assignment` flags `new Response(body, { headers })` with a real
+`Headers`. Those sites carry an `oxlint-disable-next-line` with the reason. Remove them once
+`LibOrFallbackResponseInit` in `bun-types/fetch.d.ts` overrides `headers`, as `RequestInit` there does.
 
-**A stale patch fails silently**: `bun install` with a `patchedDependencies` key matching no
-installed version exits 0 and applies nothing; lint then reports `await-thenable` on awaited
-`.rejects` assertions. Do not disable the rule. Before re-applying, check whether upstream fixed it:
-`npm pack bun-types@<version>` then `grep -nE '^\s+(resolves|rejects):' package/test.d.ts` — if
-`rejects` is no longer `Matchers<unknown>`, drop the patch instead of porting it.
-
-All three moved to **1.4.5** on 2026-11-23. Upstream is still unpatched — the 1.4.5 tarball's
-`test.d.ts` declares `rejects: Matchers<unknown>` — and `test.d.ts` is byte-identical to 1.4.4's, so
-the re-created patch came out identical down to its `index` hashes.
-
-**1.4.3 narrowed `expect()`'s zero-argument overload** to `(): Matchers<undefined>`. `expect(x)` with
-`x` typed `never` now yields `Matchers<never>`, so `toBe(undefined)` is a TS2769. It hit
-`packages/utils/src/toJson.test.ts`, where `Json<Function>` is deliberately `never` while the runtime
-value is `undefined`. Use an argument-free matcher (`toBeUndefined()`) whenever the asserted value's
-type is `never` by design; do not widen the type.
+**`expect(x)` with `x` typed `never` yields `Matchers<never>`**, so `toBe(undefined)` is a TS2769. It
+hit `packages/utils/src/toJson.test.ts`, where `Json<Function>` is deliberately `never` while the
+runtime value is `undefined`. Use an argument-free matcher (`toBeUndefined()`) whenever the asserted
+value's type is `never` by design; do not widen the type.
 
 ### The root manifest is invisible to a consumer's `bun outdated -r`
 
@@ -188,7 +188,7 @@ Version-specific failures from past attempts. Never retry a listed version; dele
 newer version fixes it. One `###` per package and attempted version. A `blocked-by-consumer` entry is
 never retried from inside this repository — only a run in a consumer can show it fixed.
 
-### rollup 4.62.3 through 4.71.0 (re-checked 2026-12-14)
+### rollup 4.62.3 through 5.1.0 (re-checked 2026-12-21)
 
 - **Problem**: `packages/pulumi/src/compileFunction.worker.ts` stops compiling — the
   `bundleStats()` plugin no longer satisfies `InputPluginOption`.
@@ -201,8 +201,8 @@ never retried from inside this repository — only a run in a consumer can show 
   declares `file: string`, in 4.23.1 (published 2026-11-02) as in 4.22.3. Moving to the newest
   `rollup-plugin-stats` would not help: 3.0.2 declares `file: string` too. Nothing from 4.67.5 to
   4.70.0 was attempted either, for the same reason — re-checked 2026-12-07, `rollup-plugin-bundle-stats`
-  4.23.1 is still its latest and the vendored type is unchanged; the same held on 2026-12-14, with
-  rollup at 4.71.0. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
+  4.23.1 is still its latest and the vendored type is unchanged; the same held on 2026-12-21, with
+  rollup at 5.1.0. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
   `grep -n 'file' node_modules/.bun/rollup-plugin-stats@*/node_modules/rollup-plugin-stats/dist/types.d.*`.
 
 ### rollup-plugin-bundle-stats 4.23.1 (not attempted, 2026-11-02)
@@ -214,7 +214,7 @@ never retried from inside this repository — only a run in a consumer can show 
 - **Notes**: stay on 4.22.3 until rollup can meet the peer. `^4.22.3` lets a consumer's
   lockfile take 4.23.1 on its own; the peers are optional, so that only warns.
 
-### typescript 7.x — the target is 7.1, not 7.0 (upstream checked 2026-12-07)
+### typescript 7.x — the target is 7.1, not 7.0 (upstream checked 2026-12-21)
 
 **7.0 was never going to unblock this, by design.** It ships no programmatic API. From
 [Announcing TypeScript 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0):
@@ -224,8 +224,7 @@ never retried from inside this repository — only a run in a consumer can show 
 > side-by-side with TypeScript 6.0 for utilities that still need some programmatic access to the
 > compiler (such as typescript-eslint).
 
-Stop re-checking `typescript@7.0.x`; the question is only ever about 7.1 (`typescript@7.1.0-beta` is
-published, nightlies daily). Both blocking tools are building against it in the open:
+Stop re-checking `typescript@7.0.x`; the question is only ever about 7.1 (`latest` is 7.1.2). Both blocking tools are building against it in the open:
 
 - **typescript-eslint** — [#10940](https://github.com/typescript-eslint/typescript-eslint/issues/10940),
   implemented in [PR #12803](https://github.com/typescript-eslint/typescript-eslint/pull/12803): an
@@ -249,10 +248,11 @@ classic API. typescript-eslint states it honestly: `typescript-estree@8.72.0` pe
 
 **Re-check — three conditions, all required:**
 
-1. `npm view typescript dist-tags` → `latest` on a 7.1.x. Checked 2026-12-14: still `7.0.2`, with
-   7.1 on `rc` (`7.1.1-rc`) and `beta`.
-2. typescript-eslint PR #12803 merged **and** released.
+1. `npm view typescript dist-tags` → `latest` on a 7.1.x. Met 2026-12-21: 7.1.2.
+2. typescript-eslint PR #12803 merged **and** released. Merged 2026-11-10, but `typescript-estree@8.76`
+   still peers `<6.1.0` (2026-12-21), so the native backend is only the experimental opt-in.
 3. Volar PR #6170 out of draft **and** released in a `vue-tsc` that drops the classic-API requirement.
+   Still a draft on 2026-12-21.
 
 `@typescript/native-preview` is frozen meanwhile (`docs/dependency-health.md`) — expected, it is being
 superseded on schedule by this path.
@@ -285,23 +285,6 @@ superseded on schedule by this path.
   return `R` instead of `void` (General Rules → vitest). vitest 5 peers `vite: ^6.4 || ^7 || ^8`, so
   the vite line does not block it.
 
-### Published-range majors (not attempted; last listed 2026-12-14)
-
-- **Problem**: each is a **published range** of a package here, and each new version is outside it
-  (a `0.x` minor is a major for semver). As of 2026-12-14:
-  - `@eslint/markdown: ^8.0.3` in `packages/eslint` — 9.0.0;
-  - `email-reply-parser: ^2.3.5` in `packages/gmail-cli` — 3.0.1;
-  - `oxc-parser: ^0.152.0` in `packages/affected` and `packages/trace` — 0.162.0;
-  - `@googleapis/drive: ^27.1.0` in `packages/gdrive-cli` — 28.0.0;
-  - `@inquirer/prompts: ^9.0.0` in `packages/cli-core` — 10.0.0;
-  - `oxfmt: ^0.76.0` in `packages/project-utils` — 0.82.0 (the root's own pin is already 0.82.0).
-- **Status**: skip — raising a published range across a major is a breaking change of this
-  repository, and nothing here needs the new version.
-- **Notes**: each needs its own change with the `feat!` / `BREAKING CHANGE:` treatment, and a read of
-  what the major actually changed — `oxc-parser` is the parser both `affected` and `trace` build their
-  graphs on, so its AST shape is the thing to check, not its version. Grouped in one entry because the
-  reason is identical; split it when one of them gets attempted.
-
 ### @linear/sdk and graphql — exact pins a consumer shares
 
 - **Problem**: two packages are pinned **exactly** rather than as ranges, in the private package
@@ -313,7 +296,8 @@ superseded on schedule by this path.
   **103.0.0** (two majors, nothing we call changed, `graphql` stays on 17.1.0). On 2026-12-07:
   `@linear/sdk` 104.0.0 -> 104.1.0 (`graphql` still 17.1.0); the private `github-cli`'s exact
   `simple-git` pin moved with it, 4.1.0 -> 4.2.1. On 2026-12-14: `@linear/sdk` 104.1.0 -> 104.2.0
-  and `simple-git` 4.2.1 -> 4.3.0 (`graphql` still 17.1.0). An exact pin is
+  and `simple-git` 4.2.1 -> 4.3.0 (`graphql` still 17.1.0). On 2026-12-21: `@linear/sdk` 104.2.0 ->
+  104.3.0. An exact pin is
   legitimate in a private package (the publishing lint does not require ranges there), but it means
   these two move on the consumer's schedule, not this repository's. Check them with
   `grep -n '"@linear/sdk"\|"graphql"' packages/*/package.json` at the start of any run here, and

@@ -94,6 +94,8 @@ export function defineTodoistClient(options: TodoistClientOptions) {
                 }
 
                 return endpoint.response(
+                    // A real `Headers`: bun-types declares `ResponseInit.headers` with undici's class, not its own global.
+                    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment
                     new Response(text, { status: response.status, headers: response.headers }),
                     params,
                 );

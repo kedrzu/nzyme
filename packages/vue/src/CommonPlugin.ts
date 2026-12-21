@@ -34,5 +34,6 @@ export function CommonPlugin(app: App) {
         }
 
         console.error(err);
+        return undefined;
     };
 }

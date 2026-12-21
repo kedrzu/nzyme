@@ -152,6 +152,8 @@ describe('createRouter responses', () => {
             const headers = new Headers({ 'content-type': 'text/html; charset=utf-8' });
             headers.append('set-cookie', 'a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/');
             headers.append('set-cookie', 'b=2; Path=/');
+            // A real `Headers`: bun-types declares `ResponseInit.headers` with undici's class, not its own global.
+            // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment
             return new Response('<p>hi</p>', { status: 201, headers });
         });
 

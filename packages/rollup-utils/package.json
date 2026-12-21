@@ -51,7 +51,7 @@
         "http-proxy-middleware": "^4.2.0",
         "pkg-types": "^2.3.3",
         "source-map-support": "^0.5.21",
-        "type-fest": "^5.10.0"
+        "type-fest": "^6.0.3"
     },
     "devDependencies": {
         "@jridgewell/trace-mapping": "^0.3.31",
@@ -59,7 +59,7 @@
         "@types/connect": "3.4.38",
         "@types/source-map-support": "0.5.10",
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
-        "oxfmt": "0.82.0",
+        "oxfmt": "0.83.0",
         "rollup": "^4.62.2",
         "typescript": "^6.0.3"
     },

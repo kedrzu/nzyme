@@ -1,3 +1,4 @@
+import { isNull } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /**
@@ -89,4 +90,35 @@ export const ledgerSyncState = sqliteTable(
         updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
     },
     table => [primaryKey({ columns: [table.source, table.key] })],
+);
+
+/**
+ * An item put off until a day, and what became of it then. An item has at most one open deferral (`doneAt` null);
+ * deferring it again replaces that one, and the closed ones stay as its history.
+ */
+export const ledgerDeferrals = sqliteTable(
+    'deferrals',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        itemId: integer('item_id')
+            .notNull()
+            .references(() => ledgerItems.id, { onDelete: 'cascade' }),
+        /** From when `ledger expire` deals with it. */
+        until: integer('until', { mode: 'timestamp_ms' }).notNull(),
+        /** What to look at when it comes back. */
+        note: text('note'),
+        createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+        /** When it was dealt with; `null` means open. */
+        doneAt: integer('done_at', { mode: 'timestamp_ms' }),
+        /**
+         * What was done: `review` (the item went back to the queue), `gone` (nothing was left to act on), or an action
+         * of the consumer's deferral handler.
+         */
+        result: text('result'),
+    },
+    table => [
+        uniqueIndex('deferrals_open').on(table.itemId).where(isNull(table.doneAt)),
+        // What has expired: `until` up to a time, among the open ones.
+        index('deferrals_until').on(table.doneAt, table.until),
+    ],
 );

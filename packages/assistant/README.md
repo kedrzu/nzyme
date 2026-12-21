@@ -199,7 +199,9 @@ The thread is judged on the day, and goes back to the agent instead when:
   mail has actions of its own due by the same day, still open or done;
 - the label `Auto` is not on it any more.
 
-A thread with nothing left outside the Trash is `gone`.
+Before any of that, a mail that is itself in the Trash or deleted is `gone`: its actions are not done, and what is left
+of its thread stays as it is but for the label `Auto`. When only another mail of the thread was thrown away, the actions
+are still done.
 
 `defer` puts `Auto` on the thread, so the person sees in Gmail that something is planned and cancels it by taking the
 label off. The label belongs to the whole conversation: taking it off cancels every plan in it. A plan added later puts

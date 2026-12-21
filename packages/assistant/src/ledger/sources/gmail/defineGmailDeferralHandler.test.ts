@@ -124,6 +124,28 @@ test('a mail starred, answered or without its label goes back to the agent, one 
     expect(newItemIds()).toEqual([1, 2, 3]);
 });
 
+test('a deferred mail thrown away is gone whatever its plan, and what is left of its thread is not touched', async () => {
+    openMailbox();
+    for (const thread of ['trashed', 'deleted', 'trashed-review', 'deleted-review']) {
+        addMessage({ threadId: thread, id: thread });
+        addMessage({ threadId: thread, id: `${thread}-deferred`, after: HOUR });
+        storeItem(`${thread}-deferred`);
+    }
+    await ledger('defer', '1', '2', ...DUE, '--then', 'trash');
+    await ledger('defer', '3', '4', ...DUE);
+    for (const id of ['trashed-deferred', 'trashed-review-deferred']) {
+        message(id).labelIds!.push('TRASH');
+    }
+    for (const id of ['deleted-deferred', 'deleted-review-deferred']) {
+        gmail.messages.splice(gmail.messages.indexOf(message(id)), 1);
+    }
+
+    expect((await expire()).lines).toEqual([1, 2, 3, 4].map(id => `${id} gone already in the Trash or deleted`));
+    expect(labelsOf('trashed')).toEqual(['INBOX', 'UNREAD']);
+    expect(labelsOf('deleted')).toEqual(['INBOX', 'UNREAD']);
+    expect(newItemIds()).toEqual([]);
+});
+
 test('an older mail with a plan does not take along a newer one deferred for review', async () => {
     openMailbox('talk');
     addMessage({ threadId: 'talk', id: 'newer', after: HOUR });

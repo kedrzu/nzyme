@@ -48,9 +48,11 @@ interface LiveMessage {
  * What `ledger expire` does with deferred mail without the agent: `label:X` (created when missing), `unlabel:X`,
  * `archive`, `trash` and `read`, on the mail's whole thread and in one change, the last action on a label winning.
  *
+ * A mail itself in the Trash or deleted is `gone`, and what is left of its thread is not acted on.
+ *
  * A thread the person starred, took {@link GmailDeferralHandlerOptions.plannedLabel} off, or that has a newer message
  * goes back to the agent. The message of another deferred mail of the thread is no news when that mail has actions of
- * its own due by the same day. A thread with nothing left outside the Trash is `gone`.
+ * its own due by the same day.
  *
  * Only `trash` moves a thread to the Trash and nothing marks it as spam: `label` with either name fails.
  * @__NO_SIDE_EFFECTS__
@@ -78,7 +80,7 @@ export function defineGmailDeferralHandler(options: GmailDeferralHandlerOptions)
                 const { item } = deferral;
                 const { readThread, findLabelId } = await mailbox();
                 const messages = await readThread(item.place);
-                if (messages.length === 0) {
+                if (!messages.some(({ id }) => id === item.sourceId)) {
                     return { result: 'gone', reason: 'already in the Trash or deleted' };
                 }
                 if (plannedName && !hasLabel(messages, findLabelId(plannedName))) {

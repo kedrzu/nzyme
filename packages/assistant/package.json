@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/assistant",
-    "version": "0.24.1",
+    "version": "0.25.0",
     "description": "What personal assistants share: the ledger of everything that reached a person and what came of it, synced from pluggable sources (Gmail and WhatsApp built in)",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
@@ -40,6 +40,7 @@
     "devDependencies": {
         "@nzyme/google-auth": "workspace:*",
         "@nzyme/ioc-testing": "workspace:*",
+        "@nzyme/node-utils": "workspace:*",
         "@nzyme/secrets": "workspace:*",
         "@nzyme/tsconfig": "workspace:*",
         "@types/bun": "^1.4.5",

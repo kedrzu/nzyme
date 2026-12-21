@@ -42,7 +42,8 @@ interface MailMessage {
     labelIds: string[];
 }
 
-const SOURCE = 'gmail';
+/** The name of the Gmail source, as its items carry it. */
+export const GMAIL_LEDGER_SOURCE = 'gmail';
 const HISTORY_ID_KEY = 'historyId';
 /** How many times a call that ran into the per-minute quota is sent again. */
 const QUOTA_RETRIES = 5;
@@ -72,7 +73,7 @@ const NOT_RECEIVED_LABELS = immutable(new Set(['DRAFT', 'SPAM', 'TRASH', 'CHAT']
  */
 export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): LedgerSource {
     return defineLedgerSource({
-        name: SOURCE,
+        name: GMAIL_LEDGER_SOURCE,
         countedWhole: true,
         refilters: options.skip != null,
         deps: { gmail: options.gmail, items: LedgerItems, cursors: LedgerCursors },
@@ -82,7 +83,7 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
 
             async function sync(now: Date): Promise<LedgerSyncReport> {
                 const mailbox = await openMailbox();
-                const storedHistoryId = cursors.read(SOURCE, HISTORY_ID_KEY);
+                const storedHistoryId = cursors.read(GMAIL_LEDGER_SOURCE, HISTORY_ID_KEY);
                 const handledLabel = options.handledLabel;
                 // One labels.list a sync: label names for `skip`, and the handled label at the first sync.
                 const firstHandled = storedHistoryId == null && handledLabel != null;
@@ -104,7 +105,12 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                     const changes = storedHistoryId == null ? null : await mailbox.readHistory(storedHistoryId);
                     if (changes) {
                         const stored = await storeMessages(changes.messageIds);
-                        cursors.write({ source: SOURCE, key: HISTORY_ID_KEY, value: changes.historyId, at: now });
+                        cursors.write({
+                            source: GMAIL_LEDGER_SOURCE,
+                            key: HISTORY_ID_KEY,
+                            value: changes.historyId,
+                            at: now,
+                        });
                         return { read: changes.messageIds.length, ...stored, full: false };
                     }
 
@@ -113,7 +119,7 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                     const sentOnly = new Set(await mailbox.listAllIds('in:sent -in:inbox'));
                     const ids = (await mailbox.listAllIds('-in:drafts -in:chats')).filter(id => !sentOnly.has(id));
                     const stored = await storeMessages(ids);
-                    cursors.write({ source: SOURCE, key: HISTORY_ID_KEY, value: historyId, at: now });
+                    cursors.write({ source: GMAIL_LEDGER_SOURCE, key: HISTORY_ID_KEY, value: historyId, at: now });
                     return { read: ids.length, ...stored, full: true };
                 }
 
@@ -126,7 +132,7 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                     let added = 0;
                     let filtered = 0;
                     for (const batch of splitIntoChunks(messageIds, BATCH_SIZE)) {
-                        const stored = items.findStoredSourceIds(SOURCE, batch);
+                        const stored = items.findStoredSourceIds(GMAIL_LEDGER_SOURCE, batch);
                         const newItems: NewLedgerItem[] = [];
                         for (const id of batch) {
                             if (stored.has(id)) {
@@ -154,7 +160,7 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                 function toItem(message: GmailMessageSummary, outcome: LedgerOutcome | null): NewLedgerItem {
                     const subject = message.subject.trim() || '(no subject)';
                     return {
-                        source: SOURCE,
+                        source: GMAIL_LEDGER_SOURCE,
                         sourceId: message.id,
                         place: message.threadId,
                         placeName: subject,
@@ -179,7 +185,7 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                 judge: NonNullable<GmailLedgerSourceOptions['skip']>,
             ): Promise<LedgerSyncReport> {
                 const mailbox = await openMailbox();
-                const ids = items.findNewSourceIds(SOURCE);
+                const ids = items.findNewSourceIds(GMAIL_LEDGER_SOURCE);
                 const labelNames = ids.length > 0 ? namesById(await mailbox.listLabels()) : new Map<string, string>();
                 let filtered = 0;
                 for (const batch of splitIntoChunks(ids, BATCH_SIZE)) {
@@ -191,7 +197,7 @@ export function defineGmailLedgerSource(options: GmailLedgerSourceOptions): Ledg
                         }
                     }
                     // Stored a batch at a time, as a sync stores: a refilter cut short keeps what it judged.
-                    filtered += items.markNewSourceItemsProcessed(SOURCE, matched, {
+                    filtered += items.markNewSourceItemsProcessed(GMAIL_LEDGER_SOURCE, matched, {
                         outcome: 'filtered',
                         outcomeLink: null,
                         told: true,

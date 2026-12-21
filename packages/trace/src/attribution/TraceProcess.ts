@@ -13,6 +13,8 @@ export interface TraceProcess {
     hits: TraceProcessHit[];
     /** Sources it ran from a stale build (see `TraceStaleLine`), root-relative. */
     stale: Set<string>;
+    /** Sources it ran from a build that does not record their content (see `TraceUnverifiableLine`), root-relative. */
+    unverifiable: Set<string>;
 }
 
 /** Source files a process ran in one bucket under one label. */

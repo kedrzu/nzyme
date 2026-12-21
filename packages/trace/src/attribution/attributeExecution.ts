@@ -34,12 +34,15 @@ export interface TestExecution {
  *   killed, or hung, while the test ran;
  * - `stale-build` — a process of the run loaded `file`, built before the source changed. A file whose
  *   only code that ran is its module top level is never in any test's `executed`, yet the test's
- *   variant hashes it, so any stale file makes the whole run incomplete.
+ *   variant hashes it, so any stale file makes the whole run incomplete;
+ * - `no-source-content` — a process of the run loaded a build of `file` that does not record what it
+ *   was built from, so a stale build cannot be ruled out; the whole run is incomplete, as above.
  */
 export type TraceIncompleteReason =
     | { kind: 'unprobed' }
     | { kind: 'no-heartbeat'; process: string }
-    | { kind: 'stale-build'; file: string };
+    | { kind: 'stale-build'; file: string }
+    | { kind: 'no-source-content'; file: string };
 
 /**
  * Attributes what traced processes executed to the tests of a run, read once its processes
@@ -106,6 +109,11 @@ function findRunIncompleteReason(processes: readonly TraceProcess[]): TraceIncom
     for (const process of processes) {
         for (const file of process.stale) {
             return { kind: 'stale-build', file };
+        }
+    }
+    for (const process of processes) {
+        for (const file of process.unverifiable) {
+            return { kind: 'no-source-content', file };
         }
     }
     return undefined;

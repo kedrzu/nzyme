@@ -44,7 +44,7 @@ function parseTraceFile(name: string, text: string): TraceProcess | undefined {
     // The probe of this package writes the file: its lines are trusted to match the type.
     for (const parsed of parseNdjson(text) as TraceLine[]) {
         if (parsed.type === 'start') {
-            process = { name, bucketMs: parsed.bucketMs, hits: [], stale: new Set() };
+            process = { name, bucketMs: parsed.bucketMs, hits: [], stale: new Set(), unverifiable: new Set() };
             continue;
         }
         if (!process) {
@@ -73,8 +73,9 @@ function parseTraceFile(name: string, text: string): TraceProcess | undefined {
                 process.readyAt = parsed.at;
                 break;
             case 'stale':
+            case 'unverifiable':
                 for (const source of parsed.sources) {
-                    process.stale.add(source);
+                    process[parsed.type].add(source);
                 }
                 break;
             case 'end':

@@ -25,7 +25,10 @@ export interface TracedTestIncomplete {
     unit: TestUnit;
     status: 'passed';
     complete: false;
-    /** Why, e.g. `no-heartbeat`, `stale-build`, `unprobed`, `no-browser-trace`, `browser-incomplete`. */
+    /**
+     * Why, e.g. `no-heartbeat`, `stale-build`, `no-source-content`, `unprobed`, `no-browser-trace`,
+     * `browser-incomplete`.
+     */
     reason: string;
     /**
      * Files whose functions the server processes were seen to run for this attempt; see

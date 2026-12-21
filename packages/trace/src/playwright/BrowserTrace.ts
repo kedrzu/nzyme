@@ -9,6 +9,8 @@ export interface BrowserTrace {
     assets: string[];
     /** Sources of the loaded bundles that the bundles were built before (see `BrowserExecution.stale`). */
     stale: string[];
+    /** Sources whose content the loaded bundles do not record (see `BrowserExecution.unverifiable`). */
+    unverifiable: string[];
     /** Set when the pages ran code whose coverage was lost; then the trace is not complete. */
     incomplete?: string;
 }

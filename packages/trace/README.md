@@ -82,7 +82,7 @@ for `nzyme git affected-record` to store as the variants of `@nzyme/affected`.
   run ends — Playwright stops its web servers before — it reads `traceDir` once, attributes every
   attempt in one pass (`attributeExecution`) and writes one line per attempt to `resultsFile`
   (`TracedTestResult` of `@nzyme/affected`): failed, passed with an incomplete trace and the reason
-  (`no-heartbeat`, `stale-build`, `unprobed`, …), or passed with what it executed — the servers'
+  (`no-heartbeat`, `stale-build`, `no-source-content`, `unprobed`, …), or passed with what it executed — the servers'
   files (`executed`) apart from the browser's (`browserExecuted`), its assets and the run's startup
   code. Every line carries the servers' files, failed and incomplete attempts included, because
   `nzyme git affected-record` hashes a file any server ran in the run in full in every variant that
@@ -91,7 +91,8 @@ for `nzyme git affected-record` to store as the variants of `@nzyme/affected`.
   signal still proves it ran past the last test. A stale build makes the whole run incomplete: a
   built file any server process loaded, or a bundle any page loaded, that was not built from its
   sources' current content — the source map's `sourcesContent` differs, or, without it, the `tsgo`
-  build info's hash of the source does; an asset is compared by modification time. A test's variant
+  build info's hash of the source does; an asset is compared by modification time. A build with
+  neither is reported as `no-source-content`: make the bundler embed the sources in its maps. A test's variant
   hashes files whose functions it never ran (their top level), so staleness is not judged per test.
   `traceDir` must be fresh per run. A server the run did not start (a dev server, a reused one)
   writes nothing there, so every passed attempt is `unprobed` and not recorded, while a failed one

@@ -25,19 +25,21 @@ test('a build is current by the content its map embeds, and stale when it embeds
     const current = await createBuildChecker(root);
     const changed = await createBuildChecker(root);
 
-    expect(current.isCurrent({ builtFile: built(), map: mapOf('export const lib = 1;\n'), input })).toBe(true);
-    expect(changed.isCurrent({ builtFile: built(), map: mapOf('export const lib = 0;\n'), input })).toBe(false);
+    expect(current.check({ builtFile: built(), map: mapOf('export const lib = 1;\n'), input })).toBe('current');
+    expect(changed.check({ builtFile: built(), map: mapOf('export const lib = 0;\n'), input })).toBe('stale');
 });
 
-test('without embedded content or a build info covering the input, a build is not shown current', async () => {
+test('without embedded content or a build info covering the input, a build is unverifiable', async () => {
     const input = path.join(root, 'pkg/src/lib.ts');
 
-    expect((await createBuildChecker(root)).isCurrent({ builtFile: built(), map: mapOf(null), input })).toBe(false);
+    expect((await createBuildChecker(root)).check({ builtFile: built(), map: mapOf(null), input })).toBe(
+        'unverifiable',
+    );
     const checker = await createBuildChecker(root);
-    expect(checker.isCurrent({ builtFile: built(), map: undefined, input })).toBe(false);
+    expect(checker.check({ builtFile: built(), map: undefined, input })).toBe('unverifiable');
     // A virtual module, or a deleted file the variant check reports.
-    expect(checker.isCurrent({ builtFile: built(), map: undefined, input: path.join(root, 'pkg/src/gone.ts') })).toBe(
-        true,
+    expect(checker.check({ builtFile: built(), map: undefined, input: path.join(root, 'pkg/src/gone.ts') })).toBe(
+        'current',
     );
 });
 
@@ -59,10 +61,10 @@ test('an asset the bundle embeds as generated code is current while it is not ne
 
     await utimes(asset, 10, 10);
     await utimes(built(), 20, 20);
-    expect((await createBuildChecker(root)).isCurrent({ builtFile: built(), map, input: asset })).toBe(true);
+    expect((await createBuildChecker(root)).check({ builtFile: built(), map, input: asset })).toBe('current');
 
     await utimes(asset, 30, 30);
-    expect((await createBuildChecker(root)).isCurrent({ builtFile: built(), map, input: asset })).toBe(false);
+    expect((await createBuildChecker(root)).check({ builtFile: built(), map, input: asset })).toBe('stale');
 });
 
 function built() {

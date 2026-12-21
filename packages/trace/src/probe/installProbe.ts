@@ -120,9 +120,11 @@ export async function installProbe(params: InstallProbeParams): Promise<void> {
     function instrumentFile(file: string, code: string) {
         try {
             const locator = createSourceLocator({ file, code, root, buildChecker });
-            const stale = locator.findStale(locator.sources);
-            if (stale.length > 0) {
-                writer.write({ type: 'stale', at: Date.now(), file: relativePosixPath(root, file), sources: stale });
+            const build = locator.checkBuild(locator.sources);
+            for (const type of ['stale', 'unverifiable'] as const) {
+                if (build[type].length > 0) {
+                    writer.write({ type, at: Date.now(), file: relativePosixPath(root, file), sources: build[type] });
+                }
             }
             const instrumented = instrumentScript({
                 code,

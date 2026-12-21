@@ -66,7 +66,7 @@ test('hands the command text on descriptor 3, and takes the exit code of one tha
 
     const reading = await spawnForExitCode({
         executable: '/bin/sh',
-        args: ['-c', `cat /dev/fd/3 > '${output}'`],
+        args: ['-c', `cat <&3 > '${output}'`],
         stdio: 'inherit',
         descriptor3: 'secret text',
     });

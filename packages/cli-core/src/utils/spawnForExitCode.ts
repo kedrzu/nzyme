@@ -20,8 +20,9 @@ export interface SpawnForExitCodeOptions {
     args: string[];
     stdio: StdioOptions;
     /**
-     * Text the child reads from its descriptor 3 (`/dev/fd/3`), for a secret that must reach neither its
-     * arguments nor its environment, which other programs of the same user can list.
+     * Text the child reads from its descriptor 3, for a secret that must reach neither its arguments nor its
+     * environment, which other programs of the same user can list. A command that takes a file name can be
+     * given `/dev/fd/3` on macOS only: the descriptor is a socket, which Linux does not open by name.
      */
     descriptor3?: string;
     /** The child's environment; this process's own when omitted. */

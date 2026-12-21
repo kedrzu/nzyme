@@ -222,6 +222,9 @@ function createBrowserTracer(params: CreateBrowserTracerParams): BrowserTracer {
         }
         // With every document's mark covered, a script fetched more often than covered is one a page was left
         // before it ran, not a gap.
+        // A missing mark alone is no gap either, so the scripts are counted too: a navigation answered with a
+        // download or a 204 makes no document, and a popup's mark runs before its coverage starts, while its app
+        // code usually runs after. Popup code that ran too early goes unnoticed when its script has an entry.
         if (coveredDocuments < loadedDocuments) {
             for (const [url, fetches] of fetchedScripts) {
                 if (workerScripts.has(url)) {
@@ -304,7 +307,8 @@ function createBrowserTracer(params: CreateBrowserTracerParams): BrowserTracer {
 
 /**
  * A script for every new document that calls a named function in those of the apps. It runs before the
- * document's own scripts, so the coverage holds that call exactly when it holds the document's.
+ * document's own scripts, so coverage that holds the call holds the document's code. The reverse can fail: a
+ * popup's coverage can start after the call and still hold app code.
  */
 function getDocumentMark(origins: ReadonlySet<string>): string {
     // `location.protocol`: a `blob:` document has the origin of the page that made it, but was never fetched.

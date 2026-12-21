@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/linear-docs",
-    "version": "0.25.0",
+    "version": "0.26.0",
     "private": true,
     "description": "A two-way sync of Linear documents and project overviews with a local Markdown folder, run from Claude Code hooks",
     "license": "MIT",

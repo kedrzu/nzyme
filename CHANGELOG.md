@@ -1,3 +1,21 @@
+## 0.26.0 (2026-12-21)
+
+### 🚀 Features
+
+- ⚠️  update dependencies, with majors of published ranges ([#417](https://github.com/kedrzu/nzyme/pull/417))
+
+### 🩹 Fixes
+
+- **assistant:** count ledger defer --days in calendar days ([#419](https://github.com/kedrzu/nzyme/pull/419))
+
+### ⚠️  Breaking Changes
+
+- update dependencies, with majors of published ranges  ([#417](https://github.com/kedrzu/nzyme/pull/417))
+
+### ❤️ Thank You
+
+- Michał Kędrzyński
+
 ## 0.25.0 (2026-12-21)
 
 ### 🚀 Features

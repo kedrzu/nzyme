@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/utils",
-    "version": "0.25.0",
+    "version": "0.26.0",
     "description": "Framework low-level utilities (arrays, strings, dates, async, guards)",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

@@ -12,7 +12,7 @@ import type { SyncStackOutputsReport } from './syncStackOutputs.js';
  */
 export function logSyncStackOutputsReport(report: SyncStackOutputsReport): boolean {
     for (const stack of report.missing) {
-        stack.logger.warn(`⚠️  Stack ${chalk.yellow(stack.name)} is not deployed, skipping.`);
+        stack.logger.warn(`⚠️  Stack ${chalk.yellow(stack.name)} has no deployed outputs, skipping.`);
     }
 
     for (const { stack, error } of report.fetchFailures) {

@@ -983,7 +983,7 @@ function defineOutputCommand(options: PulumiCommandsOptions) {
             category: 'Pulumi',
             description: 'Materialize local config from deployed stacks by running only their `outputs` hooks',
             details:
-                'Fetches the currently deployed outputs of the selected stacks and runs only their `outputs` hooks — no build, no deploy, no deploy hooks. Never creates a stack: a stack that was never deployed is skipped with a warning. Output values are not printed unless `--print` is given.',
+                'Fetches the currently deployed outputs of the selected stacks and runs only their `outputs` hooks — no build, no deploy, no deploy hooks. Never creates a stack: a stack that has no deployed outputs is skipped with a warning. Output values are not printed unless `--print` is given.',
             examples: [
                 ['Materialize local config from all stacks', 'output'],
                 ['Materialize local config from a single stack', 'output core'],
@@ -1035,11 +1035,19 @@ function defineOutputCommand(options: PulumiCommandsOptions) {
 }
 
 /**
- * Deployed outputs of a stack, or `null` when the backend has no such stack — never creates one.
+ * Deployed outputs of a stack, or `null` when it has none — never creates a stack. Having no outputs
+ * covers more than a stack the backend lacks: `preview` creates the stack it previews, a failed first
+ * deploy leaves resources behind, and `destroy` keeps the emptied stack. An `outputs` hook has nothing to
+ * read in any of these.
  */
 async function fetchDeployedOutputs(stack: Stack, config: PulumiConfig) {
     const automationStack = await selectStack(stack, config);
-    return automationStack ? await stack.getOutputs(automationStack) : null;
+    if (!automationStack) {
+        return null;
+    }
+
+    const outputs = await stack.getOutputs(automationStack);
+    return Object.keys(outputs).length > 0 ? outputs : null;
 }
 
 function defineInstallCommand(options: PulumiCommandsOptions) {

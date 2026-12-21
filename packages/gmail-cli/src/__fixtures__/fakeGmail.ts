@@ -88,20 +88,22 @@ const UPLOAD_PREFIX = `/upload${USER_PREFIX}`;
  * deleting a message, thread or draft (which is also how the Trash would be emptied), or deleting a
  * label that still has messages, a filter that forwards, removes TRASH, or adds or removes SPAM, and any
  * other settings write. Trashing, marking as spam and a filter that adds TRASH are allowed: all are
- * recoverable.
+ * recoverable. `messages` and `labels` are the mailbox as it is now, changed by `threads.modify` and
+ * `labels.create`; a thread in `refusedThreads` refuses `threads.modify`.
  */
 export function startFakeGmail(options: FakeGmailOptions) {
     const requests: FakeGmailRequest[] = [];
     const uploads: FakeGmailUpload[] = [];
     const violations: string[] = [];
-    const messages = options.messages ?? [];
+    const messages = (options.messages ?? []).map(message => ({ ...message }));
     const drafts = [...(options.drafts ?? [])];
     const labels = [...(options.labels ?? [])];
     const filters = [...(options.filters ?? [])];
+    const refusedThreads = new Set<string>();
     let created = 0;
     const google = startFakeGoogle({ email: options.email, scopes: options.scopes ?? gmailService.scopes, api: answer });
 
-    return { endpoints: google.endpoints, grants: google.grants, requests, uploads, violations, filters, stop: google.stop };
+    return { endpoints: google.endpoints, grants: google.grants, requests, uploads, violations, filters, labels, messages, refusedThreads, stop: google.stop };
 
     async function answer(request: Request) {
         const url = new URL(request.url);
@@ -139,9 +141,7 @@ export function startFakeGmail(options: FakeGmailOptions) {
             case 'GET threads':
                 return answerThread(segments[1]);
             case 'POST threads':
-                return segments[2] === 'modify' && threadMessages(segments[1]).length > 0
-                    ? Response.json({ id: segments[1] })
-                    : notFound();
+                return segments[2] === 'modify' ? modifyThread(segments[1], body) : notFound();
             case 'GET messages':
                 return answerMessages(segments, url.searchParams.get('q'));
             case 'POST messages':
@@ -255,6 +255,22 @@ export function startFakeGmail(options: FakeGmailOptions) {
         return thread.length > 0 ? Response.json({ id, messages: thread.map(toGmailMessage) }) : notFound();
     }
 
+    function modifyThread(id: string | undefined, body: unknown) {
+        const thread = threadMessages(id);
+        if (thread.length === 0) {
+            return notFound();
+        }
+        if (refusedThreads.has(id ?? '')) {
+            return Response.json({ error: { code: 403, message: 'Quota exceeded' } }, { status: 403 });
+        }
+        const { addLabelIds, removeLabelIds } = body as gmail_v1.Schema$ModifyThreadRequest;
+        for (const message of thread) {
+            const kept = (message.labelIds ?? []).filter(label => !removeLabelIds?.includes(label));
+            message.labelIds = [...new Set([...kept, ...(addLabelIds ?? [])])];
+        }
+        return Response.json({ id });
+    }
+
     function answerMessages([, id, attachments, attachmentId]: string[], q: string | null) {
         if (!id) {
             const listed = messages
@@ -341,6 +357,7 @@ function toGmailMessage(message: FakeGmailMessage): gmail_v1.Schema$Message {
         id: message.id,
         threadId: message.threadId,
         labelIds: message.labelIds ?? [],
+        internalDate: String(Date.parse(message.date)),
         snippet: '',
         payload: {
             mimeType: 'multipart/mixed',

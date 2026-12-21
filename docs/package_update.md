@@ -41,39 +41,24 @@ one for 7.0 — it is not a workaround awaiting a fix. The target is **7.1**, wh
 and content mappers: migrate in one step once typescript-eslint and vue-tsc ship releases built
 against it. The Known Issues track both projects' work and the failed 7.0 coexistence attempt.
 
-### @types/bun / bun-types / `packageManager` — one version, three places
+### @types/bun / `packageManager` — one version, two places
 
 The root `overrides` entry for `@types/bun` is a single-copy guarantee; move it with the workspace
-ranges. `@types/bun`, the `packageManager` bun pin and the patched `bun-types` move in lockstep — all
-three or none. Taking `@types/bun` alone desyncs the types from the bun runtime and strands the patch.
+ranges. `@types/bun` and the `packageManager` bun pin move in lockstep. Taking `@types/bun` alone
+desyncs the types from the bun runtime.
 
-`bun-types` is pinned through `patchedDependencies` (`patches/bun-types@<version>.patch`). The patch
-types every `expect(...).rejects` / `.resolves` matcher as returning a promise — upstream types them
-`void`, which trips `await-thenable` on every awaited rejection assertion. The patch is keyed to the
-exact version, so a bump re-creates it:
+Both are at **1.5.0** since 2026-12-21. `bun-types` types `expect(...).rejects` / `.resolves` as
+`AsyncMatchers`, whose matchers return a promise, so it needs no patch.
 
-```bash
-bun patch bun-types@<new-version>
-# re-apply the PromiseMatchers edit in node_modules/bun-types/test.d.ts
-bun patch --commit 'node_modules/bun-types'
-rm patches/bun-types@<old-version>.patch
-```
+**bun-types 1.5.0 declares its own `Headers`, but `ResponseInit.headers` is still undici's.** So
+`typescript/no-unsafe-class-instance-assignment` flags `new Response(body, { headers })` with a real
+`Headers`. Those sites carry an `oxlint-disable-next-line` with the reason. Remove them once
+`LibOrFallbackResponseInit` in `bun-types/fetch.d.ts` overrides `headers`, as `RequestInit` there does.
 
-**A stale patch fails silently**: `bun install` with a `patchedDependencies` key matching no
-installed version exits 0 and applies nothing; lint then reports `await-thenable` on awaited
-`.rejects` assertions. Do not disable the rule. Before re-applying, check whether upstream fixed it:
-`npm pack bun-types@<version>` then `grep -nE '^\s+(resolves|rejects):' package/test.d.ts` — if
-`rejects` is no longer `Matchers<unknown>`, drop the patch instead of porting it.
-
-All three moved to **1.4.5** on 2026-11-23. Upstream is still unpatched — the 1.4.5 tarball's
-`test.d.ts` declares `rejects: Matchers<unknown>` — and `test.d.ts` is byte-identical to 1.4.4's, so
-the re-created patch came out identical down to its `index` hashes.
-
-**1.4.3 narrowed `expect()`'s zero-argument overload** to `(): Matchers<undefined>`. `expect(x)` with
-`x` typed `never` now yields `Matchers<never>`, so `toBe(undefined)` is a TS2769. It hit
-`packages/utils/src/toJson.test.ts`, where `Json<Function>` is deliberately `never` while the runtime
-value is `undefined`. Use an argument-free matcher (`toBeUndefined()`) whenever the asserted value's
-type is `never` by design; do not widen the type.
+**`expect(x)` with `x` typed `never` yields `Matchers<never>`**, so `toBe(undefined)` is a TS2769. It
+hit `packages/utils/src/toJson.test.ts`, where `Json<Function>` is deliberately `never` while the
+runtime value is `undefined`. Use an argument-free matcher (`toBeUndefined()`) whenever the asserted
+value's type is `never` by design; do not widen the type.
 
 ### The root manifest is invisible to a consumer's `bun outdated -r`
 

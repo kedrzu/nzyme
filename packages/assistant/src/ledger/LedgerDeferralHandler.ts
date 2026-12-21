@@ -3,64 +3,76 @@ import type { Dependencies, Service, ServiceSetup } from '@nzyme/ioc/Service.js'
 import { defineService } from '@nzyme/ioc/Service.js';
 
 import type { LedgerDeferral } from './LedgerDeferrals.js';
-import type { LedgerItem } from './ledgerSchema.js';
+import type { LedgerDeferralAction, LedgerItem } from './ledgerSchema.js';
 
-/**
- * What `ledger expire` can do with a deferred item without the agent, defined with
- * {@link defineLedgerDeferralHandler}: a service resolved only once a command meets an item it covers, and one
- * instance for that whole command, so it may cache what it reads.
- */
-export interface LedgerDeferralHandler extends Service<LedgerDeferralHandlerShape> {
-    /** The actions `ledger defer --then` takes besides `review`, each with what it does, as `--help` prints it. */
-    readonly actions: Readonly<Record<string, string>>;
-    /** Whether the handler acts on the item. One it does not cover takes only `review`. */
-    readonly covers: (item: LedgerItem) => boolean;
+/** One action of a deferral handler, by its name in {@link LedgerDeferralHandler.actions}. */
+export interface LedgerDeferralActionType {
+    /** What it does, as `--help` prints it. */
+    description: string;
+    /** What its argument is, as `--help` prints it: `label` for `label:<label>`. Unset, it takes none. */
+    argument?: string;
 }
 
-/** A handler as the commands run it, only ever with items it covers. */
-export interface LedgerDeferralHandlerShape<TAction extends string = string> {
+/**
+ * What `ledger expire` can do with the deferred items of one source without the agent, defined with
+ * {@link defineLedgerDeferralHandler}: a service resolved only once a command meets an item of that source, and one
+ * instance for that whole command.
+ */
+export interface LedgerDeferralHandler extends Service<LedgerDeferralHandlerShape> {
+    /** The source whose items it acts on. */
+    readonly source: string;
+    /** The actions `ledger defer --then` takes besides `review`, by name. */
+    readonly actions: Readonly<Record<string, LedgerDeferralActionType>>;
+}
+
+/** A handler as the commands run it, only ever with items of its source and actions it declares. */
+export interface LedgerDeferralHandlerShape {
     /**
-     * Records the action chosen for an item being deferred where the person can see and change it (a label on the
-     * mail), in place of an earlier one; `null`, for `review`, clears it. Runs before the deferral is stored.
+     * Decides what becomes of an expired item from its state now. Changes nothing: a dry run only decides. An item with
+     * no actions is asked about too, for `gone`; with any other answer it returns to the queue.
      */
-    choose(item: LedgerItem, action: TAction | null): Promise<void>;
+    decide(deferral: LedgerDeferral): Promise<LedgerExpiryDecision>;
     /**
-     * Decides what becomes of an expired item from its state now, since the person may have changed or removed the
-     * action meanwhile. Changes nothing: a dry run only decides.
+     * Does all the deferral's actions, in order. When it throws, the item stays deferred and all of them are done again
+     * at the next run, so doing one twice must be safe.
      */
-    decide(deferral: LedgerDeferral): Promise<LedgerExpiryDecision<TAction>>;
-    /** Does the action just decided. When it throws, the item stays deferred and is decided anew at the next run. */
-    perform(deferral: LedgerDeferral, action: TAction): Promise<void>;
+    perform(deferral: LedgerDeferral): Promise<void>;
+    /**
+     * Shows the person at the source that the item has actions planned (a label on the mail), or with none takes that
+     * sign off. Runs before a deferral is stored, and before one closes without its actions done; the sign of a
+     * deferral whose actions are done is {@link perform}'s to take off.
+     */
+    showPlan?(item: LedgerItem, actions: readonly LedgerDeferralAction[]): Promise<void>;
 }
 
 /** What becomes of an expired item. */
-export interface LedgerExpiryDecision<TAction extends string = string> {
-    /** An action to perform, `review` to return the item to the queue, or `gone` when nothing is left to act on. */
-    result: TAction | 'review' | 'gone';
+export interface LedgerExpiryDecision {
+    /** `act` to do its actions, `review` to return it to the queue, or `gone` when nothing is left to act on. */
+    result: 'act' | 'review' | 'gone';
     /** Why, in a few words, as `expire` prints it. */
     reason: string;
 }
 
 /** Options of {@link defineLedgerDeferralHandler}. */
-export interface LedgerDeferralHandlerOptions<TAction extends string, TDeps extends Dependencies> {
+export interface LedgerDeferralHandlerOptions<TDeps extends Dependencies> {
     /** The service's name, for the container's errors. */
     name: string;
-    /** The handler's actions, each with what it does; never `review` or `gone`. */
-    actions: Readonly<Record<TAction, string>>;
-    /** Whether the handler acts on the item, from the item alone: asked before the handler is resolved. */
-    covers: (item: LedgerItem) => boolean;
+    /** The source whose items it acts on; a ledger takes one handler per source. */
+    source: string;
+    /** The handler's actions by name; never `review`. */
+    actions: Readonly<Record<string, LedgerDeferralActionType>>;
     /** What the handler needs, such as the client it acts through. */
     deps: TDeps;
-    setup: ServiceSetup<TDeps, LedgerDeferralHandlerShape<NoInfer<TAction>>>;
+    setup: ServiceSetup<TDeps, LedgerDeferralHandlerShape>;
 }
 
 /**
- * Defines what `ledger expire` can do with deferred items: a service scoped to the command, its dependencies resolved
- * when the command first meets an item it covers.
+ * Defines what `ledger expire` can do with the deferred items of a source: a service scoped to the command, its
+ * dependencies resolved when the command first meets such an item.
  * @__NO_SIDE_EFFECTS__
  */
-export function defineLedgerDeferralHandler<TAction extends string, TDeps extends Dependencies>(
-    options: LedgerDeferralHandlerOptions<TAction, TDeps>,
+export function defineLedgerDeferralHandler<TDeps extends Dependencies>(
+    options: LedgerDeferralHandlerOptions<TDeps>,
 ): LedgerDeferralHandler {
     const service = defineService<LedgerDeferralHandlerShape, LedgerDeferralHandlerShape, TDeps>({
         name: options.name,
@@ -68,5 +80,5 @@ export function defineLedgerDeferralHandler<TAction extends string, TDeps extend
         deps: options.deps,
         setup: options.setup,
     });
-    return Object.assign(service, { actions: options.actions, covers: options.covers });
+    return Object.assign(service, { source: options.source, actions: options.actions });
 }

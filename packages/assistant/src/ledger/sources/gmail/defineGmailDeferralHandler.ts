@@ -4,7 +4,11 @@ import { findLabel } from '@nzyme/gmail-cli/utils/findLabel.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
 import { errorStatus } from '@nzyme/utils/errorStatus.js';
 
-import type { LedgerDeferralHandler, LedgerExpiryDecision } from '../../LedgerDeferralHandler.js';
+import type {
+    LedgerDeferralHandler,
+    LedgerDeferralHandlerShape,
+    LedgerExpiryDecision,
+} from '../../LedgerDeferralHandler.js';
 import { defineLedgerDeferralHandler } from '../../LedgerDeferralHandler.js';
 import type { LedgerDeferral } from '../../LedgerDeferrals.js';
 import { LedgerDeferrals } from '../../LedgerDeferrals.js';
@@ -62,7 +66,7 @@ export function defineGmailDeferralHandler(options: GmailDeferralHandlerOptions)
             read: { description: 'the thread is marked read' },
         },
         deps: { gmail: options.gmail, deferrals: LedgerDeferrals },
-        setup({ gmail, deferrals }) {
+        setup({ gmail, deferrals }): LedgerDeferralHandlerShape {
             let opened: ReturnType<typeof openMailbox> | undefined;
             return { decide, perform, showPlan };
 

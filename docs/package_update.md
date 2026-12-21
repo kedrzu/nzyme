@@ -1,6 +1,6 @@
 # Package Update Notes
 
-Last updated: 2026-12-14
+Last updated: 2026-12-21
 
 Read by every dependency update that touches this repository — a run started here, or one started in
 a project that consumes nzyme as a submodule. Entries never name a consumer: one that holds nzyme
@@ -204,6 +204,19 @@ never retried from inside this repository — only a run in a consumer can show 
   4.23.1 is still its latest and the vendored type is unchanged; the same held on 2026-12-14, with
   rollup at 4.71.0. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
   `grep -n 'file' node_modules/.bun/rollup-plugin-stats@*/node_modules/rollup-plugin-stats/dist/types.d.*`.
+
+### oxlint-tsgolint 7.1.2000 (attempted 2026-12-21, reverted)
+
+- **Problem**: `typescript/consistent-return` now ports the core rule's implicit-return check
+  (oxc-project/tsgolint#1445), so a function that returns a value on one path and falls off the end on
+  another is an error.
+- **Error**: `error typescript(consistent-return): Expected to return a value at the end of …` in
+  `packages/github-cli/src/utils/refreshLockfile.ts` (`concludeMergeConflict`),
+  `packages/pen/src/mergePen.ts` (`breakCycles`) and `packages/vue/src/CommonPlugin.ts`
+  (`errorHandler`).
+- **Status**: needs-migration
+- **Notes**: a consumer that shares this lint preset gets findings of its own and moves in the same step.
+  oxlint 1.98.0 runs with 7.0.2009 (its peer is `>=7.0.2008`), so only this package stayed behind.
 
 ### rollup-plugin-bundle-stats 4.23.1 (not attempted, 2026-11-02)
 

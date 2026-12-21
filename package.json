@@ -48,11 +48,11 @@
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "del-cli": "8.0.1",
         "eslint": "10.17.0",
-        "eslint-plugin-package-json": "1.15.0",
-        "knip": "6.56.0",
+        "eslint-plugin-package-json": "1.15.1",
+        "knip": "6.57.0",
         "nx": "^24.1.1",
-        "oxfmt": "0.82.0",
-        "oxlint": "1.97.0",
+        "oxfmt": "0.83.0",
+        "oxlint": "1.98.0",
         "oxlint-tsgolint": "7.0.2009"
     },
     "overrides": {

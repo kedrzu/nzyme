@@ -1,3 +1,23 @@
+## 0.25.0 (2026-12-21)
+
+### 🚀 Features
+
+- ⚠️  **assistant:** do a list of actions with a deferred ledger item on its day ([#420](https://github.com/kedrzu/nzyme/pull/420))
+
+### 🩹 Fixes
+
+- **pulumi:** skip stacks with no deployed outputs in output ([#414](https://github.com/kedrzu/nzyme/pull/414))
+- **pulumi:** colour the preview output like deploy, refresh and destroy ([#422](https://github.com/kedrzu/nzyme/pull/422))
+
+### ⚠️  Breaking Changes
+
+- **assistant:** do a list of actions with a deferred ledger item on its day  ([#420](https://github.com/kedrzu/nzyme/pull/420))
+  `defineLedgerCommands` takes `deferralHandlers`, a list with one handler per source, instead of `deferralHandler`. `defineLedgerDeferralHandler` takes `source` instead of `covers`, and `actions` as `{ description, argument? }`. `choose` is now the optional `showPlan(item, actions)`, `decide` answers `act`, `review` or `gone`, and `perform(deferral)` does the whole list. `LedgerDeferrals.defer` requires `actions`, and `finish` takes `done`, `review` or `gone`. `ledger deferred` and `ledger expire` print one more column, the actions.
+
+### ❤️ Thank You
+
+- Michał Kędrzyński
+
 ## 0.24.1 (2026-12-21)
 
 ### 🚀 Features

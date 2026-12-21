@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/money",
-    "version": "0.24.1",
+    "version": "0.25.0",
     "description": "Money/currency value type and formatting",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

@@ -141,7 +141,7 @@
         "comment-json": "^5.0.0",
         "fs-extra": "^11.4.1",
         "lodash-es": "^4.18.1",
-        "type-fest": "^5.10.0",
+        "type-fest": "^6.0.3",
         "typescript": "^6.0.3",
       },
       "devDependencies": {
@@ -468,7 +468,7 @@
       "dependencies": {
         "@nzyme/types": "workspace:*",
         "@nzyme/utils": "workspace:*",
-        "type-fest": "^5.10.0",
+        "type-fest": "^6.0.3",
       },
       "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",
@@ -795,7 +795,7 @@
         "http-proxy-middleware": "^4.2.0",
         "pkg-types": "^2.3.3",
         "source-map-support": "^0.5.21",
-        "type-fest": "^5.10.0",
+        "type-fest": "^6.0.3",
       },
       "devDependencies": {
         "@jridgewell/trace-mapping": "^0.3.31",
@@ -1031,7 +1031,7 @@
       "version": "0.24.1",
       "dependencies": {
         "@standard-schema/spec": "^1.1.0",
-        "type-fest": "^5.10.0",
+        "type-fest": "^6.0.3",
       },
       "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",
@@ -1176,7 +1176,7 @@
         "@types/mdast": "^4.0.4",
         "@vueuse/core": "^15.0.0",
         "lodash-es": "^4.18.1",
-        "type-fest": "^5.10.0",
+        "type-fest": "^6.0.3",
       },
       "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",
@@ -4061,7 +4061,7 @@
 
     "type-check": ["type-check@0.4.0", "", { "dependencies": { "prelude-ls": "^1.2.1" } }, "sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew=="],
 
-    "type-fest": ["type-fest@5.10.0", "", { "dependencies": { "tagged-tag": "^1.0.0" } }, "sha512-NoSdpq/WEiAg5sjmBkmV/hfxv6HJH4NqPNrqjtSO5CwRmpsDfaf4begxW34KdJykH/l1yHtwBWQkCRdoXO8mPA=="],
+    "type-fest": ["type-fest@6.0.3", "", { "dependencies": { "tagged-tag": "^1.0.0" } }, "sha512-MOJXegkac3h+sWdVb6VY/ACclsa71z3BprNpedGV8ljIzYCo+LRWgyIkWhidKNoiNJOb6kUds1pNCyzQ2p6hJQ=="],
 
     "typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
@@ -4578,6 +4578,8 @@
     "csso/css-tree": ["css-tree@2.2.1", "", { "dependencies": { "mdn-data": "2.0.28", "source-map-js": "^1.0.1" } }, "sha512-OA0mILzGc1kCOCSJerOeqDxDQ4HOh+G8NbOJFOTgOCzpw7fCBubk0fEyxp8AgOL/jvLgYA/uV0cMbe43ElF1JA=="],
 
     "dom-serializer/entities": ["entities@4.5.0", "", {}, "sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw=="],
+
+    "dot-prop/type-fest": ["type-fest@5.10.0", "", { "dependencies": { "tagged-tag": "^1.0.0" } }, "sha512-NoSdpq/WEiAg5sjmBkmV/hfxv6HJH4NqPNrqjtSO5CwRmpsDfaf4begxW34KdJykH/l1yHtwBWQkCRdoXO8mPA=="],
 
     "dotenv-expand/dotenv": ["dotenv@16.6.1", "", {}, "sha512-uBq4egWHTcTt33a72vpSG0z3HnPuIl6NqYcTrKEg2azoEyl2hpW0zqlxysq2pK9HlDIHyHyakeYaYnSAwd8bow=="],
 

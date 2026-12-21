@@ -37,7 +37,7 @@
     },
     "dependencies": {
         "@standard-schema/spec": "^1.1.0",
-        "type-fest": "^5.10.0"
+        "type-fest": "^6.0.3"
     },
     "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",

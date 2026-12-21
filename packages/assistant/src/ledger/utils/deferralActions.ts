@@ -6,6 +6,7 @@ export const REVIEW = 'review';
 
 /**
  * An action as `--then` takes it, `label:Old` or `archive`: split at the first `:`, so an argument may hold more.
+ * @util
  * @__NO_SIDE_EFFECTS__
  */
 export function parseDeferralAction(value: string): LedgerDeferralAction {
@@ -17,6 +18,7 @@ export function parseDeferralAction(value: string): LedgerDeferralAction {
 
 /**
  * Actions as the commands print them, `label:Old, archive`; none is `review`.
+ * @util
  * @__NO_SIDE_EFFECTS__
  */
 export function formatDeferralActions(actions: readonly LedgerDeferralAction[]): string {
@@ -25,6 +27,7 @@ export function formatDeferralActions(actions: readonly LedgerDeferralAction[]):
 
 /**
  * How an action is typed, `label:<label>`.
+ * @util
  * @__NO_SIDE_EFFECTS__
  */
 export function formatActionUsage(name: string, { argument }: LedgerDeferralActionType): string {
@@ -34,6 +37,7 @@ export function formatActionUsage(name: string, { argument }: LedgerDeferralActi
 /**
  * Why the handler cannot be given these actions, `undefined` when it can: it does not know one, or one lacks its
  * argument or has one it does not take. What the argument says is the handler's matter, once it acts.
+ * @util
  * @__NO_SIDE_EFFECTS__
  */
 export function checkDeferralActions(

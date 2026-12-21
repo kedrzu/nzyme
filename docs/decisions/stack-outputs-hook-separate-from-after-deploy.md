@@ -53,10 +53,10 @@ environment (`packages/pulumi/src/defineStack.ts`, `cli/definePulumiCommands.ts`
   several stacks read-modify-write the same file (e.g. `packages/cli/.env.<ENV>`), and running those
   hooks concurrently under the old `--skip-resources` path could drop one stack's write under another's.
 - **`output` never creates a stack.** It selects an existing stack (`selectStack`, never
-  `createOrSelectStack`); a stack that was never deployed is skipped with a warning instead of being
-  created empty. It also skips the branch assertion in `beforeEach` — it never touches AWS resources or
-  Pulumi state, so `FORCE_BRANCH` and Tailscale (beyond what's needed to reach the database itself) are
-  no longer preconditions for regenerating config.
+  `createOrSelectStack`); a stack that has no deployed outputs is skipped with a warning, and one
+  the backend does not have is never created empty. It also skips the branch assertion in `beforeEach` —
+  it never touches AWS resources or Pulumi state, so `FORCE_BRANCH` and Tailscale (beyond what's needed
+  to reach the database itself) are no longer preconditions for regenerating config.
 - **`--print`/`-p`** fetches and prints the outputs (including secrets) instead of running hooks, for
   inspecting values without writing files.
 - **Downside:** stack authors must place every new local-only effect in `outputs` and every remote

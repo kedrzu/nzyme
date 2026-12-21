@@ -1,6 +1,6 @@
 {
     "name": "@nzyme/ioc-testing",
-    "version": "0.24.1",
+    "version": "0.25.0",
     "description": "Test IoC container helpers (createTestContainer)",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",

@@ -7,21 +7,23 @@ import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
 import { sumOver } from '@nzyme/utils/array/sumOver.js';
 import { assert } from '@nzyme/utils/assert.js';
 import { formatLocalDateTime } from '@nzyme/utils/formatLocalDateTime.js';
-import { immutable } from '@nzyme/utils/immutable.js';
 
 import { LedgerClock } from './LedgerClock.js';
-import type {
-    LedgerDeferralHandler,
-    LedgerDeferralHandlerShape,
-    LedgerExpiryDecision,
-} from './LedgerDeferralHandler.js';
-import type { LedgerDeferral } from './LedgerDeferrals.js';
+import type { LedgerDeferralHandler, LedgerDeferralHandlerShape } from './LedgerDeferralHandler.js';
+import type { LedgerDeferral, LedgerFinishParams } from './LedgerDeferrals.js';
 import { LedgerDeferrals } from './LedgerDeferrals.js';
 import type { LedgerItemState } from './LedgerItems.js';
 import { LedgerItems } from './LedgerItems.js';
 import type { LedgerItem, LedgerOutcome } from './ledgerSchema.js';
 import { LEDGER_OUTCOMES } from './ledgerSchema.js';
 import type { LedgerSource, LedgerSourceShape, LedgerSyncReport } from './LedgerSource.js';
+import {
+    checkDeferralActions,
+    formatActionUsage,
+    formatDeferralActions,
+    parseDeferralAction,
+    REVIEW,
+} from './utils/deferralActions.js';
 import { firstLine } from './utils/firstLine.js';
 import { parseLocalDay } from './utils/parseLocalDay.js';
 
@@ -33,10 +35,11 @@ export interface LedgerCommandsOptions {
      */
     sources: readonly LedgerSource[];
     /**
-     * What `expire` can do with a deferred item instead of returning it to the queue. Without it every deferred item
-     * comes back, and `defer --then` accepts only `review`. Resolved only when an item it covers is deferred or expires.
+     * What `expire` can do with deferred items instead of returning them to the queue, one handler per source. An item
+     * whose source has none always comes back, and `defer --then` takes only `review` for it. A handler is resolved
+     * only when an item of its source is deferred or expires.
      */
-    deferralHandler?: LedgerDeferralHandler;
+    deferralHandlers?: readonly LedgerDeferralHandler[];
     /** The commands' first word; `ledger` by default. */
     prefix?: string;
 }
@@ -44,10 +47,6 @@ export interface LedgerCommandsOptions {
 /** The source of what the agent did itself (`note`), never a synced one. */
 const AGENT_SOURCE = 'agent';
 const DEFAULT_LIMIT = 50;
-/** What `--then` takes with or without a handler: the item goes back to the queue. */
-const REVIEW = 'review';
-/** The results of a deferral that are not a handler's to name. */
-const RESERVED_ACTIONS = immutable([REVIEW, 'gone']);
 /**
  * The outcomes `mark` and `note` give: all but `filtered`, which is a source's verdict on mail the person's filters
  * labelled, never the agent's. `list --outcome` still takes every outcome.
@@ -66,8 +65,8 @@ const AGENT_OUTCOMES = [
  * is new from the sources; the rest is how the agent works through it: `status`, `list`, `show`, then `mark`,
  * `told`, `link` and `unlink`, `note` for what the agent did itself, and `defer`, `deferred` and `expire` for what
  * waits until a day. Output is one line per item, its title the first line of its message (the whole of a short one),
- * never the message itself: the agent reads that from the source. Throws when two sources share a name, one is named `agent`, or the deferral handler names an action `review`
- * or `gone`.
+ * never the message itself: the agent reads that from the source. Throws when two sources share a name, one is named
+ * `agent`, two deferral handlers act on one source, or one names an action `review`.
  * @__NO_SIDE_EFFECTS__
  */
 export function defineLedgerCommands(options: LedgerCommandsOptions): CommandClass[] {
@@ -82,17 +81,19 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             throw new Error(`Two ledger sources are named "${name}": each needs its own name`);
         }
     }
-    const handler = options.deferralHandler;
-    const handlerActions = Object.entries(handler?.actions ?? {});
-    for (const [action] of handlerActions) {
-        if (RESERVED_ACTIONS.includes(action)) {
+    const handlers = options.deferralHandlers ?? [];
+    for (const [index, handler] of handlers.entries()) {
+        if (handlers.findIndex(other => other.source === handler.source) !== index) {
+            throw new Error(`Two deferral handlers act on "${handler.source}": a source takes one`);
+        }
+        if (Object.hasOwn(handler.actions, REVIEW)) {
             throw new Error(
-                `A deferral handler cannot name an action "${action}": the ledger gives it its own meaning`,
+                `A deferral handler cannot name an action "${REVIEW}": the ledger gives it its own meaning`,
             );
         }
     }
-    /** What `--then` takes. */
-    const thenActions = [...handlerActions.map(([action]) => action), REVIEW];
+    /** What `--then` takes besides `review`, whatever the item's source. */
+    const actionUsages = [...new Set(handlers.flatMap(handler => formatActionUsages(handler)))];
     /** What `--source` filters take: the sources, and what the agent recorded itself. */
     const filterSources = [...sourceNames, AGENT_SOURCE];
     const countedWhole = sources.filter(source => source.countedWhole).map(source => source.name);
@@ -114,9 +115,10 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             return this.container.resolve(LedgerDeferrals);
         }
 
-        /** The handler of an item it covers: one instance for the whole command, signed in when first needed. */
+        /** The instance of the handler of the item's source: one for the whole command. */
         protected resolveHandler(item: LedgerItem): LedgerDeferralHandlerShape | undefined {
-            return handler?.covers(item) ? this.container.resolve(handler) : undefined;
+            const handler = findHandler(item);
+            return handler && this.container.resolve(handler);
         }
 
         /** The start of the local day an option names, or `null` after reporting that it names none. */
@@ -655,17 +657,26 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             description: 'Put items off until a day, when `expire` deals with them',
             details:
                 `From the day --until names, or --days after the day the item happened, \`${PREFIX} expire\` deals with it: ` +
-                `--then ${REVIEW} (the default) returns it to the queue as new, its matters kept` +
-                `${handlerActions.map(([action, does]) => `; --then ${action}: ${does}`).join('')}. ` +
+                `--then ${REVIEW} (the default) returns it to the queue as new, its matters kept. ` +
+                (handlers.length > 0
+                    ? 'Any other --then is done without the agent; repeat it for several, done in order. '
+                    : '') +
+                handlers.map(handler => describeActions(handler)).join('') +
                 `Deferring does not mark an item processed: \`${PREFIX} mark\` it too, or it stays in the queue ` +
-                'meanwhile. Deferring it again replaces the day, the note and the action. Prints one line per item: ' +
-                'id, day, action, title (tab-separated).',
+                'meanwhile. Deferring it again replaces the day, the note and the actions. Prints one line per item: ' +
+                'id, day, actions, title (tab-separated).',
             examples: [
                 [
                     'A question to come back to',
                     `${PREFIX} defer 12 --until 2027-01-10 --note "has the supplier answered?"`,
                 ],
-                ['A week after each happened', `${PREFIX} defer 13 14 --days 7 --then ${thenActions[0]}`],
+                [
+                    'A week after each happened',
+                    `${PREFIX} defer 13 14 --days 7 ${(actionUsages.length > 0 ? actionUsages : [REVIEW])
+                        .slice(0, 2)
+                        .map(usage => `--then ${usage}`)
+                        .join(' ')}`,
+                ],
             ],
         });
 
@@ -674,13 +685,19 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
         days = Option.String('--days', {
             description: 'Instead of --until: from the start of the day this many days after the item happened',
         });
-        action = Option.String('--then', REVIEW, { description: `${thenActions.join(' | ')} (default ${REVIEW})` });
+        actions = Option.Array('--then', [], {
+            description: `${[...actionUsages, REVIEW].join(' | ')} (default ${REVIEW}); repeatable`,
+        });
         note = Option.String('--note', { description: 'What to look at when it comes back' });
 
         protected async run() {
-            const action = this.action;
-            if (!this.checkOneOf(thenActions, action, `Invalid --then "${action}"`)) {
-                return 1;
+            let actions = this.actions.map(parseDeferralAction);
+            if (actions.some(action => action.name === REVIEW)) {
+                if (actions.length > 1 || actions[0]?.argument != null) {
+                    this.context.stderr.write(`--then ${REVIEW} goes alone and takes no argument\n`);
+                    return 1;
+                }
+                actions = [];
             }
             if ((this.until === undefined) === (this.days === undefined)) {
                 this.context.stderr.write('Give either --until or --days\n');
@@ -700,14 +717,18 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 return 1;
             }
 
-            // Everything is checked before anything is written, here or by the handler.
+            // Everything is checked before anything is written, here or by a handler.
             const deferred: { item: LedgerItem; until: Date }[] = [];
             for (const id of new Set(itemIds)) {
                 const item = this.items.get(id)?.item;
                 assert(item, 'an id just checked names an item');
-                if (action !== REVIEW && !handler?.covers(item)) {
+                const handler = findHandler(item);
+                const problem = checkDeferralActions(handler, actions);
+                if (problem) {
+                    const usages = [...(handler ? formatActionUsages(handler) : []), REVIEW];
                     this.context.stderr.write(
-                        `Item ${id} (${item.source}) can only be deferred --then ${REVIEW}. Nothing was changed.\n`,
+                        `Cannot defer item ${id} (${item.source}): ${problem}. It takes --then ${usages.join(' | ')}. ` +
+                            'Nothing was changed.\n',
                     );
                     return 1;
                 }
@@ -722,10 +743,12 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             // Resolved for all of them first, so a handler that cannot sign in fails before the first item is written.
             const handled = deferred.map(entry => ({ ...entry, itemHandler: this.resolveHandler(entry.item) }));
             for (const { item, until, itemHandler } of handled) {
-                // The action first: a day without the action chosen for it would only bring the item back.
-                await itemHandler?.choose(item, action === REVIEW ? null : action);
-                this.deferrals.defer({ itemId: item.id, until, note: this.note ?? null, at: this.now() });
-                this.context.stdout.write(formatTsvLine([item.id, formatLedgerDay(until), action, item.title]));
+                // Shown first: actions stored without the sign the person sees them by would not be done anyway.
+                await itemHandler?.showPlan?.(item, actions);
+                this.deferrals.defer({ itemId: item.id, until, note: this.note ?? null, actions, at: this.now() });
+                this.context.stdout.write(
+                    formatTsvLine([item.id, formatLedgerDay(until), formatDeferralActions(actions), item.title]),
+                );
             }
             return 0;
         }
@@ -737,7 +760,7 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             category: 'Ledger',
             description: 'List what is deferred, the soonest first, one line each',
             details:
-                'Each line: id, day, source, title, note (tab-separated). What happens on that day is decided then: ' +
+                'Each line: id, day, actions, source, title, note (tab-separated). Whether the actions are done is decided on that day: ' +
                 `\`${PREFIX} expire --dry-run --on <day>\` says what it would be now.`,
         });
 
@@ -747,9 +770,16 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                 this.context.stdout.write('Nothing is deferred.\n');
                 return 0;
             }
-            for (const { item, until, note } of open) {
+            for (const { item, until, actions, note } of open) {
                 this.context.stdout.write(
-                    formatTsvLine([item.id, formatLedgerDay(until), item.source, item.title, note ?? '']),
+                    formatTsvLine([
+                        item.id,
+                        formatLedgerDay(until),
+                        formatDeferralActions(actions),
+                        item.source,
+                        item.title,
+                        note ?? '',
+                    ]),
                 );
             }
             return 0;
@@ -763,12 +793,12 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
             description: 'Deal with the deferred items whose day has come',
             details:
                 'Run it before reading the queue. ' +
-                (handler
-                    ? `Each item is judged as it is now, not as it was when deferred: one of ` +
-                      `${handlerActions.map(([action]) => action).join(', ')} is done, \`gone\` means nothing was ` +
-                      `left to act on, and with \`${REVIEW}\` the item is back in the queue as new. `
+                (handlers.length > 0
+                    ? 'Each item is judged as it is now, not as it was when deferred: `done` means its actions were ' +
+                      `done, \`gone\` that nothing was left to act on, and with \`${REVIEW}\` the item is back in the ` +
+                      'queue as new. '
                     : `Every item goes back to the queue as new (\`${REVIEW}\`). `) +
-                'Prints one line per item: id, what was done, why, title, note (tab-separated). An item that fails is ' +
+                'Prints one line per item: id, what became of it, its actions, why, title, note (tab-separated). An item that fails is ' +
                 'printed as FAILED and stays deferred for the next run, the others go on, and the command exits 1.',
             examples: [
                 ['Before reading the queue', `${PREFIX} expire`],
@@ -800,25 +830,46 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
                     result = 'FAILED';
                     reason = firstLine(error instanceof Error ? error.message : String(error));
                 }
-                const { item, note } = deferral;
-                this.context.stdout.write(formatTsvLine([item.id, result, reason, item.title, note ?? '']));
+                const { item, actions, note } = deferral;
+                this.context.stdout.write(
+                    formatTsvLine([item.id, result, formatDeferralActions(actions), reason, item.title, note ?? '']),
+                );
             }
             return failed > 0 ? 1 : 0;
         }
 
         /** Decides what becomes of an expired item and, unless this is a dry run, does it and closes the deferral. */
-        private async expire(deferral: LedgerDeferral, at: Date): Promise<LedgerExpiryDecision> {
+        private async expire(deferral: LedgerDeferral, at: Date): Promise<LedgerExpiry> {
             const itemHandler = this.resolveHandler(deferral.item);
-            const decision = itemHandler
-                ? await itemHandler.decide(deferral)
-                : { result: REVIEW, reason: 'nothing handles it' };
+            const expiry = await this.decide(deferral, itemHandler);
             if (!this.dryRun) {
-                if (itemHandler && !RESERVED_ACTIONS.includes(decision.result)) {
-                    await itemHandler.perform(deferral, decision.result);
+                if (expiry.result === 'done') {
+                    await itemHandler?.perform(deferral);
+                } else {
+                    await itemHandler?.showPlan?.(deferral.item, []);
                 }
-                this.deferrals.finish({ id: deferral.id, result: decision.result, at });
+                this.deferrals.finish({ id: deferral.id, result: expiry.result, at });
             }
-            return decision;
+            return expiry;
+        }
+
+        private async decide(
+            deferral: LedgerDeferral,
+            itemHandler: LedgerDeferralHandlerShape | undefined,
+        ): Promise<LedgerExpiry> {
+            if (!itemHandler) {
+                return { result: REVIEW, reason: 'nothing handles it' };
+            }
+            // Stored by an earlier version of the handler, which may have known other actions.
+            const problem = checkDeferralActions(findHandler(deferral.item), deferral.actions);
+            if (problem) {
+                return { result: REVIEW, reason: problem };
+            }
+            const { result, reason } = await itemHandler.decide(deferral);
+            if (result !== 'gone' && deferral.actions.length === 0) {
+                return { result: REVIEW, reason: 'deferred for review' };
+            }
+            return { result: result === 'act' ? 'done' : result, reason };
         }
     }
 
@@ -837,6 +888,29 @@ export function defineLedgerCommands(options: LedgerCommandsOptions): CommandCla
         LedgerDeferredCommand,
         LedgerExpireCommand,
     ];
+
+    function findHandler(item: LedgerItem): LedgerDeferralHandler | undefined {
+        return handlers.find(handler => handler.source === item.source);
+    }
+}
+
+/** What becomes of an expired item, and why. */
+interface LedgerExpiry {
+    result: LedgerFinishParams['result'];
+    reason: string;
+}
+
+/** How each action of a handler is typed after `--then`. */
+function formatActionUsages(handler: LedgerDeferralHandler): string[] {
+    return Object.entries(handler.actions).map(([name, type]) => formatActionUsage(name, type));
+}
+
+/** What each action of a handler does, as a sentence of the help of `defer`. */
+function describeActions(handler: LedgerDeferralHandler): string {
+    const actions = Object.entries(handler.actions).map(
+        ([name, type]) => `${formatActionUsage(name, type)}: ${type.description}`,
+    );
+    return `For ${handler.source}: ${actions.join('; ')}. `;
 }
 
 /** An item as one tab-separated line of `list`, its time on the Mac's clock. */

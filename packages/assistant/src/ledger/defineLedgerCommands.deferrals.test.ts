@@ -11,17 +11,19 @@ import { createTestContainer } from '@nzyme/ioc-testing/createTestContainer.js';
 import { defineLedgerCommands } from './defineLedgerCommands.js';
 import { LedgerClock } from './LedgerClock.js';
 import { LedgerDatabasePath } from './LedgerDatabase.js';
-import type { LedgerDeferralHandler } from './LedgerDeferralHandler.js';
+import type { LedgerDeferralHandler, LedgerExpiryDecision } from './LedgerDeferralHandler.js';
 import { defineLedgerDeferralHandler } from './LedgerDeferralHandler.js';
 import { LedgerDeferrals } from './LedgerDeferrals.js';
 import { LedgerItems } from './LedgerItems.js';
+import { formatDeferralActions } from './utils/deferralActions.js';
 
 const HAPPENED = new Date(2026, 11, 1, 10);
 const NOW = new Date(2026, 11, 21, 8);
 
-/** The mailbox the handler acts through: each thread's label, and what was done to it. */
+/** The mailbox the handler acts through: what it says of each thread, the plans it shows, and what was done. */
 interface FakeMailbox {
-    labels: Map<string, string>;
+    /** A thread not named here is one to act on. */
+    states: Map<string, LedgerExpiryDecision | Error>;
     log: string[];
     /** How many times the handler was set up, as signing in would be. */
     opened: number;
@@ -29,39 +31,28 @@ interface FakeMailbox {
 
 const Mailbox = defineInterface<FakeMailbox>({ name: 'Mailbox' });
 
-/** Acts on mail by its thread's label; a thread labelled `broken` cannot be read, one without a label is reviewed. */
+/** Acts on the source `mail`, by what the mailbox says of its thread. */
 const MailHandler = defineLedgerDeferralHandler({
     name: 'MailHandler',
-    actions: { trash: 'the mail goes to the Trash', archive: 'the mail leaves the inbox' },
-    covers: item => item.source === 'mail',
+    source: 'mail',
+    actions: {
+        move: { description: 'the mail is moved there', argument: 'folder' },
+        archive: { description: 'the mail leaves the inbox' },
+    },
     deps: { mailbox: Mailbox },
     setup({ mailbox }) {
         mailbox.opened++;
         return {
-            choose(item, action) {
-                if (action) {
-                    mailbox.labels.set(item.place, action);
-                } else {
-                    mailbox.labels.delete(item.place);
-                }
+            decide({ item }) {
+                const state = mailbox.states.get(item.place) ?? { result: 'act', reason: 'as it was' };
+                return state instanceof Error ? Promise.reject(state) : Promise.resolve(state);
+            },
+            perform({ item, actions }) {
+                mailbox.log.push(`${item.place} done ${formatDeferralActions(actions)}`);
                 return Promise.resolve();
             },
-            decide({ item }) {
-                const label = mailbox.labels.get(item.place);
-                switch (label) {
-                    case 'trash':
-                    case 'archive':
-                        return Promise.resolve({ result: label, reason: `labelled ${label}` });
-                    case 'deleted':
-                        return Promise.resolve({ result: 'gone', reason: 'deleted already' });
-                    case 'broken':
-                        return Promise.reject(new Error('Quota exceeded\nat the mail service'));
-                    default:
-                        return Promise.resolve({ result: 'review', reason: 'no label' });
-                }
-            },
-            perform({ item }, action) {
-                mailbox.log.push(`${action} ${item.place}`);
+            showPlan(item, actions) {
+                mailbox.log.push(`${item.place} shows ${formatDeferralActions(actions)}`);
                 return Promise.resolve();
             },
         };
@@ -75,49 +66,62 @@ let mailbox: FakeMailbox;
 beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'ledger-defer-cli-'));
     path = join(dir, 'ledger.sqlite');
-    mailbox = { labels: new Map(), log: [], opened: 0 };
+    mailbox = { states: new Map(), log: [], opened: 0 };
 });
 
 afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
 });
 
-test('expire does what each item is labelled for now, and reviews one whose label was removed', async () => {
+test('expire does the actions of what is as it was, in order, and gives the rest back or closes it', async () => {
     storeItems('mail', 'mail', 'mail', 'mail', 'chat');
-    expect((await ledger('defer', '1', '2', '3', '--days', '7', '--then', 'trash')).stdout).toBe(
-        '1\t2026-12-08\ttrash\tItem 1\n2\t2026-12-08\ttrash\tItem 2\n3\t2026-12-08\ttrash\tItem 3\n',
+    expect(
+        (await ledger('defer', '1', '2', '3', '--days', '7', '--then', 'move:Old', '--then', 'archive')).stdout,
+    ).toBe(
+        '1\t2026-12-08\tmove:Old, archive\tItem 1\n' +
+            '2\t2026-12-08\tmove:Old, archive\tItem 2\n' +
+            '3\t2026-12-08\tmove:Old, archive\tItem 3\n',
     );
     // One instance for the three items of the command, so what it caches for the first serves the others.
     expect(mailbox.opened).toBe(1);
-    await ledger('defer', '4', '--until', '2026-12-10', '--then', 'archive');
-    await ledger('defer', '5', '--until', '2026-12-21', '--note', 'answered?');
-    mailbox.labels.delete('thread-2');
-    mailbox.labels.set('thread-3', 'deleted');
+    expect(mailbox.log).toHaveLength(3);
+    // Acted on by its handler's word, but nothing was planned for it.
+    await ledger('defer', '4', '--until', '2026-12-10');
+    await ledger('defer', '5', '--until', '2026-12-21', '--note', 'answered?', '--then', 'review');
+    mailbox.states.set('thread-2', { result: 'review', reason: 'starred' });
+    mailbox.states.set('thread-3', { result: 'gone', reason: 'deleted already' });
+    mailbox.log = [];
 
     const { exitCode, stdout } = await ledger('expire');
 
     expect(exitCode).toBe(0);
     expect(stdout.split('\n')).toEqual([
-        '1\ttrash\tlabelled trash\tItem 1\t',
-        '2\treview\tno label\tItem 2\t',
-        '3\tgone\tdeleted already\tItem 3\t',
-        '4\tarchive\tlabelled archive\tItem 4\t',
-        '5\treview\tnothing handles it\tItem 5\tanswered?',
+        '1\tdone\tmove:Old, archive\tas it was\tItem 1\t',
+        '2\treview\tmove:Old, archive\tstarred\tItem 2\t',
+        '3\tgone\tmove:Old, archive\tdeleted already\tItem 3\t',
+        '4\treview\treview\tdeferred for review\tItem 4\t',
+        '5\treview\treview\tnothing handles it\tItem 5\tanswered?',
         '',
     ]);
-    expect(mailbox.log).toEqual(['trash thread-1', 'archive thread-4']);
-    expect(newItemIds()).toEqual([2, 5]);
+    expect(mailbox.log).toEqual([
+        'thread-1 done move:Old, archive',
+        'thread-2 shows review',
+        'thread-3 shows review',
+        'thread-4 shows review',
+    ]);
+    expect(newItemIds()).toEqual([2, 4, 5]);
     expect(openItemIds()).toEqual([]);
 });
 
-test('a dry run decides as of the day given and changes nothing', async () => {
+test('a dry run decides as of the day given, prints the actions and changes nothing', async () => {
     storeItems('mail', 'mail');
-    await ledger('defer', '1', '--until', '2027-01-10', '--then', 'trash');
+    await ledger('defer', '1', '--until', '2027-01-10', '--then', 'move:Old', '--then', 'archive');
     await ledger('defer', '2', '--until', '2027-01-11');
+    mailbox.log = [];
 
     expect((await ledger('expire', '--dry-run')).stdout).toBe('');
     expect((await ledger('expire', '--dry-run', '--on', '2027-01-10')).stdout).toBe(
-        '1\ttrash\tlabelled trash\tItem 1\t\n',
+        '1\tdone\tmove:Old, archive\tas it was\tItem 1\t\n',
     );
     expect(await ledger('expire', '--on', '2027-01-10')).toMatchObject({
         exitCode: 1,
@@ -131,60 +135,76 @@ test('a dry run decides as of the day given and changes nothing', async () => {
 
 test('--days counts calendar days, so the item is due from the start of the day it is listed under', async () => {
     storeItems('mail');
-    await ledger('defer', '1', '--days', '7', '--then', 'trash');
+    await ledger('defer', '1', '--days', '7', '--then', 'archive');
 
     expect((await ledger('expire', '--dry-run', '--on', '2026-12-07')).stdout).toBe('');
     expect((await ledger('expire', '--dry-run', '--on', '2026-12-08')).stdout).toBe(
-        '1\ttrash\tlabelled trash\tItem 1\t\n',
+        '1\tdone\tarchive\tas it was\tItem 1\t\n',
     );
 });
 
 test('an item that fails stays deferred, the rest go on, and expire exits 1', async () => {
     storeItems('mail', 'mail');
-    await ledger('defer', '1', '2', '--days', '7', '--then', 'trash');
-    mailbox.labels.set('thread-1', 'broken');
+    await ledger('defer', '1', '2', '--days', '7', '--then', 'archive');
+    mailbox.states.set('thread-1', new Error('Quota exceeded\nat the mail service'));
 
     const { exitCode, stdout } = await ledger('expire');
 
     expect(exitCode).toBe(1);
-    expect(stdout).toBe('1\tFAILED\tQuota exceeded\tItem 1\t\n2\ttrash\tlabelled trash\tItem 2\t\n');
+    expect(stdout).toBe('1\tFAILED\tarchive\tQuota exceeded\tItem 1\t\n2\tdone\tarchive\tas it was\tItem 2\t\n');
     expect(openItemIds()).toEqual([1]);
 });
 
-test('the handler is not set up when no item it covers is involved', async () => {
+test('the handler is not set up when no item of its source is involved', async () => {
     storeItems('chat', 'mail');
     await ledger('defer', '1', '--days', '7');
-    await ledger('defer', '2', '--until', '2027-01-10', '--then', 'trash');
+    await ledger('defer', '2', '--until', '2027-01-10', '--then', 'archive');
     mailbox.opened = 0;
 
     await ledger('deferred');
-    expect((await ledger('expire')).stdout).toBe('1\treview\tnothing handles it\tItem 1\t\n');
+    expect((await ledger('expire')).stdout).toBe('1\treview\treview\tnothing handles it\tItem 1\t\n');
     expect(mailbox.opened).toBe(0);
 });
 
-test('deferring again with review clears the action chosen before, and lists the new day', async () => {
+test('deferring again replaces the actions, the day and the note', async () => {
     storeItems('mail');
-    await ledger('defer', '1', '--days', '7', '--then', 'trash');
+    await ledger('defer', '1', '--days', '7', '--then', 'move: Clients/A: old mail ');
+    expect((await ledger('deferred')).stdout).toBe('1\t2026-12-08\tmove:Clients/A: old mail\tmail\tItem 1\t\n');
     await ledger('defer', '1', '--until', '2027-01-10', '--note', 'answered?');
 
-    expect(mailbox.labels.size).toBe(0);
-    expect((await ledger('deferred')).stdout).toBe('1\t2027-01-10\tmail\tItem 1\tanswered?\n');
+    expect((await ledger('deferred')).stdout).toBe('1\t2027-01-10\treview\tmail\tItem 1\tanswered?\n');
+    expect(mailbox.log).toEqual(['thread-1 shows move:Clients/A: old mail', 'thread-1 shows review']);
 });
 
 test('nothing is written unless every item and option is valid', async () => {
     storeItems('mail', 'chat');
 
-    const refused = [
-        [['1', '2', '--days', '7', '--then', 'trash'], 'Item 2 (chat) can only be deferred --then review.'],
-        [['1', '9', '--days', '7', '--then', 'trash'], 'No item with id: 9.'],
-        [['1', '--days', '7', '--then', 'burn'], 'Invalid --then "burn": one of trash, archive, review'],
-        [['1', '--then', 'trash'], 'Give either --until or --days'],
+    const then = (...actions: string[]) => ['1', '--days', '7', ...actions.flatMap(action => ['--then', action])];
+    const refused: [string[], string][] = [
+        [
+            ['1', '2', '--days', '7', '--then', 'archive'],
+            'Cannot defer item 2 (chat): nothing handles it. It takes --then review.',
+        ],
+        [['1', '9', '--days', '7', '--then', 'archive'], 'No item with id: 9.'],
+        [
+            then('archive', 'burn'),
+            'Cannot defer item 1 (mail): unknown action "burn". It takes --then move:<folder> | archive | review.',
+        ],
+        [then('toString'), 'unknown action "toString"'],
+        [then('move'), '"move" needs an argument'],
+        [then('move: '), '"move" needs an argument'],
+        [then('archive:now'), '"archive" takes no argument'],
+        [then('archive:'), '"archive" takes no argument'],
+        [then('review', 'archive'), '--then review goes alone'],
+        [then('review', 'review'), '--then review goes alone'],
+        [then('review:'), '--then review goes alone'],
+        [['1', '--then', 'archive'], 'Give either --until or --days'],
         [['1', '--until', '2027-01-10', '--days', '7'], 'Give either --until or --days'],
         [['1', '--until', '2027-02-30'], 'Invalid --until "2027-02-30"'],
         [['1', '--days', '0'], 'Invalid --days "0"'],
         [['1', '--days', '1.5'], 'Invalid --days "1.5"'],
         [['1', '--days', '9999999999'], 'Invalid --days "9999999999"'],
-    ] as const;
+    ];
     for (const [args, message] of refused) {
         const { exitCode, stdout, stderr } = await ledger('defer', ...args);
         expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: '' });
@@ -195,36 +215,53 @@ test('nothing is written unless every item and option is valid', async () => {
     expect(openItemIds()).toEqual([]);
 });
 
-test('without a handler, --then takes only review and every expired item comes back', async () => {
+test('stored actions the handler no longer knows are not done: the item comes back with that as the reason', async () => {
     storeItems('mail');
-    const run = (...args: string[]) => runWith(undefined, args);
+    await ledger('defer', '1', '--days', '7', '--then', 'archive', '--then', 'move:Old');
+    mailbox.log = [];
 
-    expect((await run('defer', '1', '--days', '7', '--then', 'trash')).stderr).toBe(
-        'Invalid --then "trash": one of review\n',
-    );
-    await run('defer', '1', '--days', '7');
-    expect((await run('expire')).stdout).toBe('1\treview\tnothing handles it\tItem 1\t\n');
+    const { stdout } = await runWith([{ ...MailHandler, actions: { archive: { description: 'out' } } }], ['expire']);
+
+    expect(stdout).toBe('1\treview\tarchive, move:Old\tunknown action "move"\tItem 1\t\n');
+    expect(mailbox.log).toEqual(['thread-1 shows review']);
     expect(newItemIds()).toEqual([1]);
 });
 
-test('help lists the actions of the handler, and one named review is refused', async () => {
-    expect((await ledger('defer', '--help')).stdout).toContain('trash | archive | review');
-    expect(() =>
-        defineLedgerCommands({ sources: [], deferralHandler: { ...MailHandler, actions: { review: 'read it' } } }),
-    ).toThrow('cannot name an action "review"');
+test('an item whose handler is gone comes back', async () => {
+    storeItems('mail');
+    await ledger('defer', '1', '--days', '7', '--then', 'archive');
+
+    expect((await runWith([], ['expire'])).stdout).toBe('1\treview\tarchive\tnothing handles it\tItem 1\t\n');
+    expect(newItemIds()).toEqual([1]);
+});
+
+test('help lists the actions of each handler', async () => {
+    const { stdout } = await ledger('defer', '--help');
+    expect(stdout).toContain('move:<folder> | archive | review');
+    expect(stdout.replace(/\s+/g, ' ')).toContain('For mail: move:<folder>: the mail is moved there; archive: ');
+    expect(mailbox.opened).toBe(0);
+});
+
+test('two handlers of one source, or an action named review, are refused', () => {
+    const define = (...deferralHandlers: LedgerDeferralHandler[]) =>
+        defineLedgerCommands({ sources: [], deferralHandlers });
+    expect(() => define(MailHandler, MailHandler)).toThrow('Two deferral handlers act on "mail"');
+    expect(() => define({ ...MailHandler, actions: { review: { description: 'read it' } } })).toThrow(
+        'cannot name an action "review"',
+    );
 });
 
 /** Runs `ledger …` with the mail handler, as one command run of the CLI. */
 function ledger(...args: string[]) {
-    return runWith(MailHandler, args);
+    return runWith([MailHandler], args);
 }
 
-function runWith(deferralHandler: LedgerDeferralHandler | undefined, args: string[]) {
+function runWith(deferralHandlers: LedgerDeferralHandler[], args: string[]) {
     const container = openContainer();
     container.set(LedgerClock, () => NOW);
     container.set(Mailbox, mailbox);
     return runCommands({
-        commands: defineLedgerCommands({ sources: [], deferralHandler }),
+        commands: defineLedgerCommands({ sources: [], deferralHandlers }),
         args: ['ledger', ...args],
         container,
     });

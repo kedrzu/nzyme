@@ -12,8 +12,8 @@ export interface PrintStackOutputsOptions {
     stacks: Stack[];
 
     /**
-     * Fetches a stack's currently deployed outputs, or `null` when the backend has no such stack. Must
-     * never create a stack.
+     * Fetches a stack's currently deployed outputs, or `null` when it has none. Must never create a
+     * stack.
      */
     fetchOutputs: (stack: Stack) => Promise<Record<string, unknown> | null>;
 }
@@ -24,14 +24,13 @@ export interface PrintStackOutputsOptions {
  * `build` hook: it exists so a caller can inspect outputs (including secrets) without also materializing
  * local config as a side effect.
  *
- * A stack the backend has no record of (never deployed) is skipped with a warning instead of failing the
- * whole run.
+ * A stack with no deployed outputs is skipped with a warning instead of failing the whole run.
  */
 export async function printStackOutputs(options: PrintStackOutputsOptions): Promise<void> {
     for (const stack of options.stacks) {
         const outputs = await options.fetchOutputs(stack);
         if (!outputs) {
-            stack.logger.warn(`⚠️  Stack ${chalk.yellow(stack.name)} is not deployed, skipping.`);
+            stack.logger.warn(`⚠️  Stack ${chalk.yellow(stack.name)} has no deployed outputs, skipping.`);
             continue;
         }
 

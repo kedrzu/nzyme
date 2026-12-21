@@ -451,7 +451,7 @@ test('two sources of one name, or one named agent, are refused when the commands
     expect(() => defineLedgerCommands({ sources: [source('agent')] })).toThrow(
         'A ledger source cannot be named "agent"',
     );
-    expect(defineLedgerCommands({ sources: [source('gmail'), source('gmail-work')] })).toHaveLength(10);
+    expect(defineLedgerCommands({ sources: [source('gmail'), source('gmail-work')] })).toHaveLength(13);
 });
 
 test('refilter runs the sources that filter, and refuses one that does not', async () => {

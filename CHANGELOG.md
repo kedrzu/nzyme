@@ -1,3 +1,19 @@
+## 0.24.1 (2026-12-21)
+
+### 🚀 Features
+
+- **assistant:** put ledger items off until a day ([#418](https://github.com/kedrzu/nzyme/pull/418))
+- **i18n-compiler:** turn orphan fixing off for a translation file with $fixOrphans ([#413](https://github.com/kedrzu/nzyme/pull/413))
+
+### 🩹 Fixes
+
+- **github-cli:** wait for every required check before merging ([#415](https://github.com/kedrzu/nzyme/pull/415))
+- **pulumi:** make destroy --preview --force preview instead of destroying ([#412](https://github.com/kedrzu/nzyme/pull/412))
+
+### ❤️ Thank You
+
+- Michał Kędrzyński
+
 ## 0.24.0 (2026-12-17)
 
 ### 🚀 Features

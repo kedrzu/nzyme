@@ -174,7 +174,8 @@ function createBrowserTracer(params: CreateBrowserTracerParams): BrowserTracer {
 
         await context.addCookies([{ name: TRACE_LABEL_COOKIE, value: label, domain: 'localhost', path: '/' }]);
         context.on('requestfinished', request => fetched.add(request.url()));
-        // Its pages run no script, and Chromium refuses to start coverage on them: what they fetched is all there is.
+        // Its pages run no script, and Chromium refuses to start coverage on them, so only the `public/` files
+        // they fetched are recorded. A bundled image a test checks there must be in the suite's `fullRunTriggers`.
         if (!javaScriptEnabled) {
             return;
         }

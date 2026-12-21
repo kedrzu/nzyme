@@ -188,7 +188,7 @@ test('a bundle whose source map embeds no sources is reported as such, not as st
     expect(run.record.stderr).toContain('2 not recorded (no-source-content: 2)');
 });
 
-test('a page without JavaScript, or one left before its scripts ran, is fully traced; a page whose coverage was lost is not', async () => {
+test('a page without JavaScript, or one left before its scripts ran, is recorded; a page whose coverage was lost is not', async () => {
     const run = await runE2e({}, 'coverage.spec.ts');
 
     expect(run.playwright.exitCode).toBe(0);

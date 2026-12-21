@@ -15,7 +15,8 @@ export interface MapBrowserAssetsParams {
 /**
  * The static assets of the apps' source `public/` directories that the browser fetched, as
  * root-relative paths. A built bundle (`/assets/*.js`) is not one: it is not in `public/`, and the
- * code it was built from is reached through what ran and its imports.
+ * code it was built from is reached through what ran and its imports. In a page without JavaScript
+ * nothing ran, so a bundled image it fetched is not recorded.
  */
 export function mapBrowserAssets(params: MapBrowserAssetsParams): string[] {
     const { urls, apps, root } = params;

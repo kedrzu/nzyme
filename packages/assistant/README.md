@@ -3,7 +3,7 @@
 What personal assistants share. First part: the **ledger**, a SQLite file on the person's machine that
 records everything that reached them through the sources an agent reads (mail, chats, a task tracker…)
 and what the agent made of it: processed with an outcome, the link it led to, told to the person,
-linked to the matters it belongs to. `ledger sync` brings in what is new from each source, so nothing
+linked to the matters it belongs to, or put off until a day. `ledger sync` brings in what is new from each source, so nothing
 depends on a search the agent happened to compose.
 
 Bun only: the ledger runs on `bun:sqlite` with Drizzle, and the commands on `@nzyme/cli-core`.
@@ -54,8 +54,9 @@ await execute({
 });
 ```
 
-Options: `sources`, `prefix` (default `ledger`). Defining throws when two sources share a name, or one is
-named `agent` (what `note` records).
+Options: `sources`, `deferralHandler` ([below](#act-on-deferred-items)), `prefix` (default `ledger`). Defining
+throws when two sources share a name, one is named `agent` (what `note` records), or the deferral handler names an
+action `review` or `gone`.
 
 What the package provides, all through the container:
 
@@ -64,6 +65,7 @@ What the package provides, all through the container:
 |`LedgerDatabasePath`|interface|The file's path; the consumer binds it. The file and its folder are created on first use.|
 |`LedgerDatabase`|service|The ledger opened at that path, every migration it has not had applied.|
 |`LedgerItems`|service|The items: what a source stores and finds (`insert`, `findStoredSourceIds`, `findNewest…Time`, `updateLinks`), and what the commands list and mark.|
+|`LedgerDeferrals`|service|What is put off until a day, at most one open deferral per item: `defer`, `listOpen`, `listExpired`, `finish`.|
 |`LedgerCursors`|service|Where each source goes on from (`read`, `write`, `delete` in `sync_state`).|
 |`LedgerClock`|interface|The time now, as the commands record it; the system clock by default.|
 
@@ -86,6 +88,9 @@ migrations ship in the package (`migrations/ledger/`).
 |`told <ids…>`|Marks items brought up with the person.|
 |`link` / `unlink <ids…> --matter <url>`|Ties items to a matter, or undoes a wrong tie.|
 |`note <title> --link <url>`|Records something the agent did, for the person to be told.|
+|`defer <ids…> (--until <day> \| --days <n>)`|Puts items off until the start of a local day, or `n` days after each happened. `--then` says what is done then: `review` (the default: back to the queue as new) or an action of the consumer's handler. `--note` says what to look at. Deferring again replaces the day, note and action. It does not mark the item processed; `mark` does.|
+|`deferred`|Lists what is deferred, the soonest first: id, day, source, title, note.|
+|`expire [--dry-run [--on <day>]]`|Deals with the items whose day has come; run it before the agent reads the queue. One line per item: id, what was done, why, title, note. One that fails is `FAILED` and stays deferred, the others go on, and the command exits 1. A dry run changes nothing and may look at a day to come.|
 
 ## Built-in sources
 
@@ -151,6 +156,52 @@ export const TodoistLedgerSource = defineLedgerSource({
 
 A thrown error, or a dependency that cannot be resolved (the client's key not set), is the source's
 `FAILED` line (its message's first line), so throw one that says what to do ("sign in again with …").
+
+## Act on deferred items
+
+By default an expired item returns to the queue, for the agent to look at again. A `deferralHandler` lets `expire`
+finish some of them without an agent. `defineLedgerDeferralHandler` defines one, as `defineLedgerSource` does a
+source: a service scoped to the command, resolved only once a command meets an item it `covers`, and one instance
+for that whole command, so it may cache what it reads.
+
+```ts
+import { defineLedgerDeferralHandler } from '@nzyme/assistant/ledger/LedgerDeferralHandler.js';
+
+export const TaskDeferralHandler = defineLedgerDeferralHandler({
+    name: 'TaskDeferralHandler',
+    // What `defer --then` takes besides `review`, and what `--help` says each does.
+    actions: { close: 'the task is closed' },
+    covers: item => item.source === 'todoist',
+    deps: { todoist: TodoistClient },
+    setup: ({ todoist }) => ({
+        async choose(item, action) {
+            await todoist.setLabel(item.place, 'auto-close', action === 'close');
+        },
+        async decide({ item }) {
+            const task = await todoist.getTask(item.place);
+            if (!task) {
+                return { result: 'gone', reason: 'deleted' };
+            }
+            return task.labels.includes('auto-close')
+                ? { result: 'close', reason: 'labelled auto-close' }
+                : { result: 'review', reason: 'no label' };
+        },
+        async perform({ item }) {
+            await todoist.close(item.place);
+        },
+    }),
+});
+```
+
+- `choose(item, action)` runs in `defer`, before the deferral is stored: it records the action where the person can
+  see and change it, and with `null` (`--then review`) clears it. `defer` refuses an action for an item the handler
+  does not cover before anything is written.
+- `decide(deferral)` runs in `expire` and answers from the item's state **now**, since the person may have removed the
+  label meanwhile: one of the actions, `review`, or `gone` when nothing is left to act on, with a short reason. It
+  changes nothing: a dry run only decides.
+- `perform(deferral, action)` does what was decided. When it throws, the item stays deferred.
+
+An item no handler covers always goes to `review`.
 
 ## Test with the container
 

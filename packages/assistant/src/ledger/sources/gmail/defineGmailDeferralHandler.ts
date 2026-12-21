@@ -3,6 +3,7 @@ import { ensureLabel } from '@nzyme/gmail-cli/ensureLabel.js';
 import { findLabel } from '@nzyme/gmail-cli/utils/findLabel.js';
 import type { Injectable } from '@nzyme/ioc/Injectable.js';
 import { errorStatus } from '@nzyme/utils/errorStatus.js';
+import { equalIgnoreCase } from '@nzyme/utils/string/equalIgnoreCase.js';
 
 import type {
     LedgerDeferralHandler,
@@ -23,8 +24,9 @@ export interface GmailDeferralHandlerOptions {
     account?: string;
     /**
      * The label a thread carries while one of its mails has actions planned, `Auto` by default; the person cancels them
-     * by taking it off. It must be a label of its own: it comes off once the actions are done, and a thread without it
-     * goes back to the agent. `false` or a blank name uses none, so only the thread's state decides.
+     * by taking it off, for good: a plan added later does not bring them back. It must be a label of its own: it comes
+     * off once the actions are done, and a thread without it goes back to the agent. `false` or a blank name uses none,
+     * so only the thread's state decides.
      */
     plannedLabel?: string | false;
 }
@@ -49,6 +51,8 @@ interface LiveMessage {
  * A thread the person starred, took {@link GmailDeferralHandlerOptions.plannedLabel} off, or that has a newer message
  * goes back to the agent. The message of another deferred mail of the thread is no news when that mail has actions of
  * its own due by the same day. A thread with nothing left outside the Trash is `gone`.
+ *
+ * Only `trash` moves a thread to the Trash and nothing marks it as spam: `label` with either name fails.
  * @__NO_SIDE_EFFECTS__
  */
 export function defineGmailDeferralHandler(options: GmailDeferralHandlerOptions): LedgerDeferralHandler {
@@ -77,11 +81,10 @@ export function defineGmailDeferralHandler(options: GmailDeferralHandlerOptions)
                 if (messages.length === 0) {
                     return { result: 'gone', reason: 'already in the Trash or deleted' };
                 }
-                const labelIds = new Set(messages.flatMap(message => message.labelIds));
-                if (plannedName && !labelIds.has(findLabelId(plannedName) ?? '')) {
+                if (plannedName && !hasLabel(messages, findLabelId(plannedName))) {
                     return { result: 'review', reason: `no label ${plannedName}` };
                 }
-                if (labelIds.has('STARRED')) {
+                if (hasLabel(messages, 'STARRED')) {
                     return { result: 'review', reason: 'starred' };
                 }
                 const known = new Set([item, ...deferrals.listPlannedSiblings(deferral)].map(other => other.sourceId));
@@ -104,6 +107,9 @@ export function defineGmailDeferralHandler(options: GmailDeferralHandlerOptions)
                 if (!plannedName || (!add && isPlannedElsewhere(item))) {
                     return;
                 }
+                if (add) {
+                    await dropCancelledPlans(item);
+                }
                 try {
                     await (await mailbox()).changeLabels(item.place, [{ name: plannedName, add }]);
                 } catch (error) {
@@ -114,16 +120,36 @@ export function defineGmailDeferralHandler(options: GmailDeferralHandlerOptions)
                 }
             }
 
+            /**
+             * Leaves the thread's open plans for review when the person took the label off, as the label about to be
+             * put back would revive them. The item's own old plan too: it is still stored should the command fail
+             * between the label and the new deferral.
+             */
+            async function dropCancelledPlans(item: LedgerItem) {
+                if (listPlans(item).length === 0) {
+                    return;
+                }
+                const { readThread, findLabelId } = await mailbox();
+                if (hasLabel(await readThread(item.place), findLabelId(plannedName))) {
+                    return;
+                }
+                // Listed anew: another process may have closed some while Gmail answered.
+                for (const { item: planned, until, note, createdAt } of listPlans(item)) {
+                    deferrals.defer({ itemId: planned.id, until, note, actions: [], at: createdAt });
+                }
+            }
+
             /** Whether another mail of the thread still has actions planned, on whatever day. */
             function isPlannedElsewhere(item: LedgerItem) {
+                return listPlans(item).some(other => other.item.id !== item.id);
+            }
+
+            /** The open deferrals of the item's thread that have actions, its own included. */
+            function listPlans({ source, place }: LedgerItem) {
                 return deferrals
                     .listOpen()
-                    .some(
-                        other =>
-                            other.item.source === item.source &&
-                            other.item.place === item.place &&
-                            other.item.id !== item.id &&
-                            other.actions.length > 0,
+                    .filter(
+                        ({ item, actions }) => item.source === source && item.place === place && actions.length > 0,
                     );
             }
 
@@ -192,6 +218,11 @@ export function defineGmailDeferralHandler(options: GmailDeferralHandlerOptions)
     });
 }
 
+/** Whether any of the messages has the label; never when it does not exist. */
+function hasLabel(messages: LiveMessage[], labelId: string | null | undefined) {
+    return labelId != null && messages.some(({ labelIds }) => labelIds.includes(labelId));
+}
+
 function toLabelChange({ name, argument }: LedgerDeferralAction): LabelChange {
     switch (name) {
         // Gmail lists its own labels like any other, each named as its id.
@@ -202,9 +233,20 @@ function toLabelChange({ name, argument }: LedgerDeferralAction): LabelChange {
         case 'read':
             return { name: 'UNREAD', add: false };
         case 'label':
+            return { name: checkAddable(argument ?? ''), add: true };
         case 'unlabel':
-            return { name: argument ?? '', add: name === 'label' };
+            return { name: argument ?? '', add: false };
         default:
             throw new Error(`Unknown Gmail action "${name}"`);
     }
+}
+
+/** Throws for the labels Gmail would take that throw the thread away, matched as `findLabel` finds them. */
+function checkAddable(label: string) {
+    if (['SPAM', 'TRASH'].some(name => equalIgnoreCase(name, label.trim()))) {
+        throw new Error(
+            `The label action cannot add "${label.trim()}": defer the mail again with other actions; only trash moves it to the Trash`,
+        );
+    }
+    return label;
 }

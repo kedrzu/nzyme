@@ -187,8 +187,10 @@ my-cli ledger defer 12 --days 7 --then label:Old --then archive
 |`trash`|Moves it to the Trash.|
 |`read`|Marks it read.|
 
-A list is one change in Gmail, so it happens whole or not at all, and the last action on a label wins. What Gmail
-refuses (a reserved label name) shows as `FAILED` on the day, every day until the item is deferred again.
+A list is one change in Gmail, so it happens whole or not at all, and the last action on a label wins. `label` does not
+add Spam or Trash: `trash` is the only way to the Trash, and nothing marks mail as spam. A list with either, or with
+anything Gmail refuses (another reserved label name), shows as `FAILED` on the day, every day until the item is
+deferred again.
 
 The thread is judged on the day, and goes back to the agent instead when:
 
@@ -200,10 +202,13 @@ The thread is judged on the day, and goes back to the agent instead when:
 A thread with nothing left outside the Trash is `gone`.
 
 `defer` puts `Auto` on the thread, so the person sees in Gmail that something is planned and cancels it by taking the
-label off. The label belongs to the whole conversation: taking it off cancels every plan in it, and a plan added later
-puts it back for all of them. It comes off once no mail of the thread has actions left. `plannedLabel` gives it another
-name, which must be a label used for nothing else; mail deferred under the old name goes back to the agent.
-`plannedLabel: false` uses none.
+label off. The label belongs to the whole conversation: taking it off cancels every plan in it. A plan added later puts
+the label back for itself only: the cancelled ones lose their actions and return to the agent on their day. If a
+cancelled mail is newer than the newly planned one, the new plan goes back to the agent too, as with any newer mail
+left for review.
+
+The label comes off once no mail of the thread has actions left. `plannedLabel` gives it another name, which must be a
+label used for nothing else; mail deferred under the old name goes back to the agent. `plannedLabel: false` uses none.
 
 ### Other sources
 

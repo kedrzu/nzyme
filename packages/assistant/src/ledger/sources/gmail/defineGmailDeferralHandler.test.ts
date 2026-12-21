@@ -23,6 +23,7 @@ import { createMemoryStore } from '@nzyme/secrets/__fixtures__/createMemoryStore
 import { defineLedgerCommands } from '../../defineLedgerCommands.js';
 import { LedgerClock } from '../../LedgerClock.js';
 import { LedgerDatabase, LedgerDatabasePath } from '../../LedgerDatabase.js';
+import { LedgerDeferrals } from '../../LedgerDeferrals.js';
 import { LedgerItems } from '../../LedgerItems.js';
 import { ledgerDeferrals } from '../../ledgerSchema.js';
 import type { GmailDeferralHandlerOptions } from './defineGmailDeferralHandler.js';
@@ -176,6 +177,83 @@ test('deferring again with review takes the label off, unless another mail of th
     expect(labelsOf('talk')).toEqual(['INBOX', 'UNREAD']);
 });
 
+test('a plan cancelled in Gmail stays cancelled, its day and note kept, when newer mails of the thread get plans', async () => {
+    openMailbox('talk');
+    for (const [id, after] of [
+        ['newer', HOUR],
+        ['newest', 2 * HOUR],
+    ] as const) {
+        addMessage('talk', id, after);
+        storeItem(id);
+    }
+    const deferredAt = new Date(2026, 11, 2, 9);
+    await run({}, ['defer', '1', ...DUE, '--note', 'Ask Anna', '--then', 'trash'], () => deferredAt);
+    takeLabelOff('talk');
+
+    await ledger('defer', '2', '3', ...DUE, '--then', 'label:Old');
+
+    const [cancelled] = openContainer().resolve(LedgerDeferrals).listOpen();
+    expect(cancelled).toMatchObject({
+        item: { id: 1 },
+        until: new Date(2026, 11, 10),
+        note: 'Ask Anna',
+        actions: [],
+        createdAt: deferredAt,
+    });
+    expect((await expire()).lines).toEqual([
+        '1 review deferred for review',
+        '2 done nothing changed since',
+        '3 done nothing changed since',
+    ]);
+    expect(labelsOf('talk')).toEqual(['INBOX', 'UNREAD', 'Old']);
+});
+
+test('a command that fails after putting the label back revives no cancelled plan, not even of its own mail', async () => {
+    openMailbox('talk');
+    addMessage('talk', 'newer', HOUR);
+    storeItem('newer');
+    await ledger('defer', '1', '2', ...DUE, '--then', 'trash');
+    takeLabelOff('talk');
+
+    // The clock is read after the label is written, for the row about to be stored.
+    const { exitCode } = await run({}, ['defer', '2', ...DUE, '--then', 'label:Old'], () => {
+        throw new Error('Killed');
+    });
+    expect(exitCode).toBe(1);
+    expect(labelsOf('talk')).toEqual(['INBOX', 'UNREAD', 'Auto']);
+
+    expect((await expire()).lines.map(line => line.split(' ')[1])).toEqual(['review', 'review']);
+    expect(labelsOf('talk')).toEqual(['INBOX', 'UNREAD']);
+});
+
+test('without the label, a plan added later leaves the earlier one of the thread as it is', async () => {
+    openMailbox('talk');
+    addMessage('talk', 'newer', HOUR);
+    storeItem('newer');
+    const options = { plannedLabel: false } as const;
+    await ledgerWith(options, 'defer', '1', ...DUE, '--then', 'archive');
+    await ledgerWith(options, 'defer', '2', ...DUE, '--then', 'read');
+
+    expect((await expire(options)).lines).toEqual(['1 done nothing changed since', '2 done nothing changed since']);
+    expect(labelsOf('talk')).toEqual([]);
+});
+
+test('the label action adds neither Spam nor Trash, and does nothing else of its list', async () => {
+    openMailbox('a', 'b');
+    await ledger('defer', '1', ...DUE, '--then', 'label:New', '--then', 'archive', '--then', 'label:spam');
+    await ledger('defer', '2', ...DUE, '--then', 'label:New', '--then', 'label: Trash ');
+    gmail.requests.length = 0;
+
+    const { code, lines } = await expire();
+
+    expect(code).toBe(1);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^1 FAILED .*"spam".*defer the mail again/);
+    expect(lines[1]).toMatch(/^2 FAILED .*"Trash".*defer the mail again/);
+    expect(writes()).toEqual([]);
+    expect(openContainer().resolve(LedgerDeferrals).listOpen()).toHaveLength(2);
+});
+
 test('a write Gmail refuses leaves the mail deferred, the others go on, and the next run finishes it', async () => {
     openMailbox('a', 'b');
     await ledger('defer', '1', '2', ...DUE, '--then', 'archive');
@@ -214,7 +292,7 @@ function openMailbox(...threads: string[]) {
     gmail = startFakeGmail({
         email: EMAIL,
         labels: [
-            ...['INBOX', 'UNREAD', 'STARRED', 'TRASH', 'DRAFT'].map(id => ({ id, name: id, type: 'system' })),
+            ...['INBOX', 'UNREAD', 'STARRED', 'SPAM', 'TRASH', 'DRAFT'].map(id => ({ id, name: id, type: 'system' })),
             { id: 'Label_news', name: 'News', type: 'user' },
         ],
     });
@@ -231,6 +309,14 @@ function addMessage(threadId: string, id: string, after = 0, labelIds = ['INBOX'
 
 function message(id: string) {
     return gmail.messages.find(candidate => candidate.id === id)!;
+}
+
+/** Takes the planned label off the whole thread, as the person does in Gmail to cancel its plans. */
+function takeLabelOff(thread: string) {
+    const planned = gmail.labels.find(label => label.name === 'Auto')!.id;
+    for (const candidate of gmail.messages.filter(({ threadId }) => threadId === thread)) {
+        candidate.labelIds = candidate.labelIds!.filter(id => id !== planned);
+    }
 }
 
 /** The names of the labels of the thread's first message. */
@@ -270,12 +356,12 @@ function storeItem(id: string) {
 }
 
 /** A container on this test's ledger file and Gmail, as one command run of the CLI makes it. */
-function openContainer(now = NOW) {
+function openContainer(clock = () => NOW) {
     const { container } = createTestContainer();
     container.set(EnvVariables, {});
     container.set(GoogleEndpoints, gmail.endpoints);
     container.set(LedgerDatabasePath, join(dir, 'ledger.sqlite'));
-    container.set(LedgerClock, () => now);
+    container.set(LedgerClock, clock);
     return container;
 }
 
@@ -284,11 +370,11 @@ function ledger(...args: string[]) {
 }
 
 function ledgerWith(options: Omit<GmailDeferralHandlerOptions, 'gmail'>, ...args: string[]) {
-    return run(options, args, NOW);
+    return run(options, args, () => NOW);
 }
 
 /** Runs `ledger …`, signed in through the real client as {@link EMAIL}. */
-function run(options: Omit<GmailDeferralHandlerOptions, 'gmail'>, args: string[], now: Date) {
+function run(options: Omit<GmailDeferralHandlerOptions, 'gmail'>, args: string[], clock: () => Date) {
     const store = createMemoryStore({
         id: 'only',
         data: { ...CLIENT_KEYS, [GMAIL_TOKENS.name]: tokensValue(EMAIL) },
@@ -301,7 +387,7 @@ function run(options: Omit<GmailDeferralHandlerOptions, 'gmail'>, args: string[]
             deferralHandlers: [defineGmailDeferralHandler({ ...options, gmail: client })],
         }),
         args: ['ledger', ...args],
-        container: openContainer(now),
+        container: openContainer(clock),
     });
 }
 
@@ -311,7 +397,7 @@ async function expire({
     dryRun = false,
     ...options
 }: Omit<GmailDeferralHandlerOptions, 'gmail'> & { now?: Date; dryRun?: boolean } = {}) {
-    const { exitCode, stdout } = await run(options, ['expire', ...(dryRun ? ['--dry-run'] : [])], now);
+    const { exitCode, stdout } = await run(options, ['expire', ...(dryRun ? ['--dry-run'] : [])], () => now);
     const lines = stdout.split('\n').filter(Boolean);
     return {
         code: exitCode,

@@ -173,7 +173,7 @@ Version-specific failures from past attempts. Never retry a listed version; dele
 newer version fixes it. One `###` per package and attempted version. A `blocked-by-consumer` entry is
 never retried from inside this repository — only a run in a consumer can show it fixed.
 
-### rollup 4.62.3 through 4.71.0 (re-checked 2026-12-14)
+### rollup 4.62.3 through 5.1.0 (re-checked 2026-12-21)
 
 - **Problem**: `packages/pulumi/src/compileFunction.worker.ts` stops compiling — the
   `bundleStats()` plugin no longer satisfies `InputPluginOption`.
@@ -186,8 +186,8 @@ never retried from inside this repository — only a run in a consumer can show 
   declares `file: string`, in 4.23.1 (published 2026-11-02) as in 4.22.3. Moving to the newest
   `rollup-plugin-stats` would not help: 3.0.2 declares `file: string` too. Nothing from 4.67.5 to
   4.70.0 was attempted either, for the same reason — re-checked 2026-12-07, `rollup-plugin-bundle-stats`
-  4.23.1 is still its latest and the vendored type is unchanged; the same held on 2026-12-14, with
-  rollup at 4.71.0. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
+  4.23.1 is still its latest and the vendored type is unchanged; the same held on 2026-12-21, with
+  rollup at 5.1.0. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
   `grep -n 'file' node_modules/.bun/rollup-plugin-stats@*/node_modules/rollup-plugin-stats/dist/types.d.*`.
 
 ### oxlint-tsgolint 7.1.2000 (attempted 2026-12-21, reverted)
@@ -212,7 +212,7 @@ never retried from inside this repository — only a run in a consumer can show 
 - **Notes**: stay on 4.22.3 until rollup can meet the peer. `^4.22.3` lets a consumer's
   lockfile take 4.23.1 on its own; the peers are optional, so that only warns.
 
-### typescript 7.x — the target is 7.1, not 7.0 (upstream checked 2026-12-07)
+### typescript 7.x — the target is 7.1, not 7.0 (upstream checked 2026-12-21)
 
 **7.0 was never going to unblock this, by design.** It ships no programmatic API. From
 [Announcing TypeScript 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0):
@@ -222,8 +222,7 @@ never retried from inside this repository — only a run in a consumer can show 
 > side-by-side with TypeScript 6.0 for utilities that still need some programmatic access to the
 > compiler (such as typescript-eslint).
 
-Stop re-checking `typescript@7.0.x`; the question is only ever about 7.1 (`typescript@7.1.0-beta` is
-published, nightlies daily). Both blocking tools are building against it in the open:
+Stop re-checking `typescript@7.0.x`; the question is only ever about 7.1 (`latest` is 7.1.2). Both blocking tools are building against it in the open:
 
 - **typescript-eslint** — [#10940](https://github.com/typescript-eslint/typescript-eslint/issues/10940),
   implemented in [PR #12803](https://github.com/typescript-eslint/typescript-eslint/pull/12803): an
@@ -247,10 +246,11 @@ classic API. typescript-eslint states it honestly: `typescript-estree@8.72.0` pe
 
 **Re-check — three conditions, all required:**
 
-1. `npm view typescript dist-tags` → `latest` on a 7.1.x. Checked 2026-12-14: still `7.0.2`, with
-   7.1 on `rc` (`7.1.1-rc`) and `beta`.
-2. typescript-eslint PR #12803 merged **and** released.
+1. `npm view typescript dist-tags` → `latest` on a 7.1.x. Met 2026-12-21: 7.1.2.
+2. typescript-eslint PR #12803 merged **and** released. Merged 2026-11-10, but `typescript-estree@8.76`
+   still peers `<6.1.0` (2026-12-21), so the native backend is only the experimental opt-in.
 3. Volar PR #6170 out of draft **and** released in a `vue-tsc` that drops the classic-API requirement.
+   Still a draft on 2026-12-21.
 
 `@typescript/native-preview` is frozen meanwhile (`docs/dependency-health.md`) — expected, it is being
 superseded on schedule by this path.
@@ -283,16 +283,16 @@ superseded on schedule by this path.
   return `R` instead of `void` (General Rules → vitest). vitest 5 peers `vite: ^6.4 || ^7 || ^8`, so
   the vite line does not block it.
 
-### Published-range majors (not attempted; last listed 2026-12-14)
+### Published-range majors (not attempted; last listed 2026-12-21)
 
 - **Problem**: each is a **published range** of a package here, and each new version is outside it
-  (a `0.x` minor is a major for semver). As of 2026-12-14:
-  - `@eslint/markdown: ^8.0.3` in `packages/eslint` — 9.0.0;
+  (a `0.x` minor is a major for semver). As of 2026-12-21:
+  - `@eslint/markdown: ^8.0.3` in `packages/eslint` — 9.1.0;
   - `email-reply-parser: ^2.3.5` in `packages/gmail-cli` — 3.0.1;
-  - `oxc-parser: ^0.152.0` in `packages/affected` and `packages/trace` — 0.162.0;
+  - `oxc-parser: ^0.152.0` in `packages/affected` and `packages/trace` — 0.163.0;
   - `@googleapis/drive: ^27.1.0` in `packages/gdrive-cli` — 28.0.0;
-  - `@inquirer/prompts: ^9.0.0` in `packages/cli-core` — 10.0.0;
-  - `oxfmt: ^0.76.0` in `packages/project-utils` — 0.82.0 (the root's own pin is already 0.82.0).
+  - `@inquirer/prompts: ^9.0.0` in `packages/cli-core` — 10.0.1;
+  - `oxfmt: ^0.76.0` in `packages/project-utils` — 0.83.0 (the root's own pin is already 0.83.0).
 - **Status**: skip — raising a published range across a major is a breaking change of this
   repository, and nothing here needs the new version.
 - **Notes**: each needs its own change with the `feat!` / `BREAKING CHANGE:` treatment, and a read of
@@ -311,7 +311,8 @@ superseded on schedule by this path.
   **103.0.0** (two majors, nothing we call changed, `graphql` stays on 17.1.0). On 2026-12-07:
   `@linear/sdk` 104.0.0 -> 104.1.0 (`graphql` still 17.1.0); the private `github-cli`'s exact
   `simple-git` pin moved with it, 4.1.0 -> 4.2.1. On 2026-12-14: `@linear/sdk` 104.1.0 -> 104.2.0
-  and `simple-git` 4.2.1 -> 4.3.0 (`graphql` still 17.1.0). An exact pin is
+  and `simple-git` 4.2.1 -> 4.3.0 (`graphql` still 17.1.0). On 2026-12-21: `@linear/sdk` 104.2.0 ->
+  104.3.0. An exact pin is
   legitimate in a private package (the publishing lint does not require ranges there), but it means
   these two move on the consumer's schedule, not this repository's. Check them with
   `grep -n '"@linear/sdk"\|"graphql"' packages/*/package.json` at the start of any run here, and

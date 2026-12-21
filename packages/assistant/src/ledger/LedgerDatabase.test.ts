@@ -18,6 +18,11 @@ const FIXTURE = join(import.meta.dir, '__fixtures__', 'ledger-before-assistant.s
 const TABLES = ['items', 'item_matters', 'sync_state'];
 const MIGRATIONS = '__drizzle_migrations';
 
+/** The part of a drizzle migrations folder's `meta/_journal.json` this test edits. */
+interface MigrationJournal {
+    entries: unknown[];
+}
+
 let dir: string;
 let path: string;
 
@@ -65,7 +70,7 @@ test('deferrals from before they had actions keep every row, and expire for revi
     const migrations = join(dir, 'migrations');
     cpSync(join(import.meta.dir, '..', '..', 'migrations', 'ledger'), migrations, { recursive: true });
     const journalPath = join(migrations, 'meta', '_journal.json');
-    const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: unknown[] };
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as MigrationJournal;
     writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, 3) }));
     const old = new Database(path);
     migrate(drizzle({ client: old }), { migrationsFolder: migrations });

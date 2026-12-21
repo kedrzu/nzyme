@@ -1,12 +1,16 @@
 import { Database } from 'bun:sqlite';
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { drizzle } from 'drizzle-orm/bun-sqlite';
+import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 
+import { runCommands } from '@nzyme/cli-core/__fixtures__/runCommands.js';
 import { createTestContainer } from '@nzyme/ioc-testing/createTestContainer.js';
 
+import { defineLedgerCommands } from './defineLedgerCommands.js';
 import { LedgerDatabase, LedgerDatabasePath } from './LedgerDatabase.js';
 
 /** A ledger made by OpenSpace's own ledger code before it moved here: items of every source, matters, cursors. */
@@ -41,7 +45,7 @@ test('a ledger made before the move keeps every row, and only the migrations sin
     openLedger().close();
 
     expect(readTables(tables)).toEqual(before);
-    expect(readTables([MIGRATIONS])[MIGRATIONS]).toHaveLength(3);
+    expect(readTables([MIGRATIONS])[MIGRATIONS]).toHaveLength(4);
 });
 
 test('deferrals added to an existing ledger hold one open per item and go with their item', () => {
@@ -54,6 +58,42 @@ test('deferrals added to an existing ledger hold one open per item and go with t
     client.run('delete from items where id = 1');
     client.close();
     expect(readTables(['deferrals'])).toEqual({ deferrals: [] });
+});
+
+test('deferrals from before they had actions keep every row, and expire for review', async () => {
+    // The ledger as the version before `0003_deferral_actions` left it, made by its own migrations.
+    const migrations = join(dir, 'migrations');
+    cpSync(join(import.meta.dir, '..', '..', 'migrations', 'ledger'), migrations, { recursive: true });
+    const journalPath = join(migrations, 'meta', '_journal.json');
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: unknown[] };
+    writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, 3) }));
+    const old = new Database(path);
+    migrate(drizzle({ client: old }), { migrationsFolder: migrations });
+    old.run(
+        `insert into deferrals (item_id, until, note, created_at, done_at, result)
+        values (1, 1, 'answered?', 1, null, null), (2, 1, null, 1, null, null), (3, 1, null, 1, 2, 'trash')`,
+    );
+    old.close();
+    const before = readTables(['deferrals', ...TABLES]);
+
+    openLedger().close();
+    expect(readTables(['deferrals', ...TABLES])).toEqual({
+        ...before,
+        deferrals: before['deferrals']!.map(row => ({ ...(row as object), actions: '[]' })),
+    });
+
+    const { container } = createTestContainer();
+    container.set(LedgerDatabasePath, path);
+    const { stdout } = await runCommands({
+        commands: defineLedgerCommands({ sources: [] }),
+        args: ['ledger', 'expire'],
+        container,
+    });
+    expect(stdout.split('\n').map(line => line.split('\t').slice(0, 3))).toEqual([
+        ['1', 'review', 'review'],
+        ['2', 'review', 'review'],
+        [''],
+    ]);
 });
 
 /** Opens this test's ledger as a command does, its migrations applied. */

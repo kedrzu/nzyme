@@ -93,6 +93,16 @@ export const ledgerSyncState = sqliteTable(
 );
 
 /**
+ * One thing done with a deferred item on its day, as `defer --then` takes it (`label:Old`). The ledger keeps it and does
+ * not interpret it: the deferral handler of the item's source knows what it does.
+ */
+export interface LedgerDeferralAction {
+    name: string;
+    /** What followed the first `:`; `null` without one. */
+    argument: string | null;
+}
+
+/**
  * An item put off until a day, and what became of it then. An item has at most one open deferral (`doneAt` null);
  * deferring it again replaces that one, and the closed ones stay as its history.
  */
@@ -107,12 +117,14 @@ export const ledgerDeferrals = sqliteTable(
         until: integer('until', { mode: 'timestamp_ms' }).notNull(),
         /** What to look at when it comes back. */
         note: text('note'),
+        /** What is done on that day, in order; none means the item goes back to the queue. Read and written whole. */
+        actions: text('actions', { mode: 'json' }).$type<readonly LedgerDeferralAction[]>().notNull().default([]),
         createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
         /** When it was dealt with; `null` means open. */
         doneAt: integer('done_at', { mode: 'timestamp_ms' }),
         /**
-         * What was done: `review` (the item went back to the queue), `gone` (nothing was left to act on), or an action
-         * of the consumer's deferral handler.
+         * What became of it: `done` (its actions were done), `review` (the item went back to the queue) or `gone`
+         * (nothing was left to act on). Rows closed before the actions were stored may name an action instead.
          */
         result: text('result'),
     },

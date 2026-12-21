@@ -54,9 +54,9 @@ await execute({
 });
 ```
 
-Options: `sources`, `deferralHandler` ([below](#act-on-deferred-items)), `prefix` (default `ledger`). Defining
-throws when two sources share a name, one is named `agent` (what `note` records), or the deferral handler names an
-action `review` or `gone`.
+Options: `sources`, `deferralHandlers` ([below](#act-on-deferred-items)), `prefix` (default `ledger`). Defining
+throws when two sources share a name, one is named `agent` (what `note` records), two deferral handlers act on one
+source, or one names an action `review`.
 
 What the package provides, all through the container:
 
@@ -65,7 +65,7 @@ What the package provides, all through the container:
 |`LedgerDatabasePath`|interface|The file's path; the consumer binds it. The file and its folder are created on first use.|
 |`LedgerDatabase`|service|The ledger opened at that path, every migration it has not had applied.|
 |`LedgerItems`|service|The items: what a source stores and finds (`insert`, `findStoredSourceIds`, `findNewest…Time`, `updateLinks`), and what the commands list and mark.|
-|`LedgerDeferrals`|service|What is put off until a day, at most one open deferral per item: `defer`, `listOpen`, `listExpired`, `finish`.|
+|`LedgerDeferrals`|service|What is put off until a day, at most one open deferral per item: `defer`, `listOpen`, `listExpired`, `listPlannedSiblings`, `finish`.|
 |`LedgerCursors`|service|Where each source goes on from (`read`, `write`, `delete` in `sync_state`).|
 |`LedgerClock`|interface|The time now, as the commands record it; the system clock by default.|
 
@@ -88,9 +88,9 @@ migrations ship in the package (`migrations/ledger/`).
 |`told <ids…>`|Marks items brought up with the person.|
 |`link` / `unlink <ids…> --matter <url>`|Ties items to a matter, or undoes a wrong tie.|
 |`note <title> --link <url>`|Records something the agent did, for the person to be told.|
-|`defer <ids…> (--until <day> \| --days <n>)`|Puts items off until the start of a local day, or `n` days after each happened. `--then` says what is done then: `review` (the default: back to the queue as new) or an action of the consumer's handler. `--note` says what to look at. Deferring again replaces the day, note and action. It does not mark the item processed; `mark` does.|
-|`deferred`|Lists what is deferred, the soonest first: id, day, source, title, note.|
-|`expire [--dry-run [--on <day>]]`|Deals with the items whose day has come; run it before the agent reads the queue. One line per item: id, what was done, why, title, note. One that fails is `FAILED` and stays deferred, the others go on, and the command exits 1. A dry run changes nothing and may look at a day to come.|
+|`defer <ids…> (--until <day> \| --days <n>)`|Puts items off until the start of a local day, or `n` days after each happened. `--then` says what is done then: `review` (the default: back to the queue as new) or an action of the handler of the item's source, repeated for several, done in order (`--then label:Old --then archive`). `--note` says what to look at. Deferring again replaces the day, note and actions. It does not mark the item processed; `mark` does.|
+|`deferred`|Lists what is deferred, the soonest first: id, day, actions, source, title, note.|
+|`expire [--dry-run [--on <day>]]`|Deals with the items whose day has come; run it before the agent reads the queue. One line per item: id, what became of it (`done`, `review` or `gone`), its actions, why, title, note. One that fails is `FAILED` and stays deferred, the others go on, and the command exits 1. A dry run changes nothing and may look at a day to come.|
 
 ## Built-in sources
 
@@ -159,49 +159,98 @@ A thrown error, or a dependency that cannot be resolved (the client's key not se
 
 ## Act on deferred items
 
-By default an expired item returns to the queue, for the agent to look at again. A `deferralHandler` lets `expire`
-finish some of them without an agent. `defineLedgerDeferralHandler` defines one, as `defineLedgerSource` does a
-source: a service scoped to the command, resolved only once a command meets an item it `covers`, and one instance
-for that whole command, so it may cache what it reads.
+By default an expired item returns to the queue, for the agent to look at again. With a deferral handler for its
+source, `expire` does what the agent chose when it deferred the item, with no agent. The ledger stores the list of
+actions with the day and does not interpret it; the handler knows what each does. `defer` refuses an action the
+handler of an item's source does not have, or one with its argument missing or unexpected, before anything is written.
+
+### Gmail
+
+```ts
+import { defineGmailDeferralHandler } from '@nzyme/assistant/ledger/sources/gmail/defineGmailDeferralHandler.js';
+
+defineLedgerCommands({
+    sources: [defineGmailLedgerSource({ gmail: MyGmail })],
+    deferralHandlers: [defineGmailDeferralHandler({ gmail: MyGmail })],
+});
+```
+
+```bash
+my-cli ledger defer 12 --days 7 --then label:Old --then archive
+```
+
+|Action|Does to the mail's whole thread|
+|-|-|
+|`label:<label>`|Adds the label, created when missing.|
+|`unlabel:<label>`|Takes the label off; one that does not exist is ignored.|
+|`archive`|Takes it out of the inbox.|
+|`trash`|Moves it to the Trash.|
+|`read`|Marks it read.|
+
+A list is one change in Gmail, so it happens whole or not at all, and the last action on a label wins. What Gmail
+refuses (a reserved label name) shows as `FAILED` on the day, every day until the item is deferred again.
+
+The thread is judged on the day, and goes back to the agent instead when:
+
+- it is starred;
+- it has a message newer than the mail. The message of another deferred mail of the thread does not count when that
+  mail has actions of its own due by the same day, still open or done;
+- the label `Auto` is not on it any more.
+
+A thread with nothing left outside the Trash is `gone`.
+
+`defer` puts `Auto` on the thread, so the person sees in Gmail that something is planned and cancels it by taking the
+label off. The label belongs to the whole conversation: taking it off cancels every plan in it, and a plan added later
+puts it back for all of them. It comes off once no mail of the thread has actions left. `plannedLabel` gives it another
+name, which must be a label used for nothing else; mail deferred under the old name goes back to the agent.
+`plannedLabel: false` uses none.
+
+### Other sources
+
+`defineLedgerDeferralHandler` defines a handler, as `defineLedgerSource` does a source: a service scoped to the command,
+resolved only once a command meets an item of its `source`, and one instance for that whole command.
 
 ```ts
 import { defineLedgerDeferralHandler } from '@nzyme/assistant/ledger/LedgerDeferralHandler.js';
 
 export const TaskDeferralHandler = defineLedgerDeferralHandler({
     name: 'TaskDeferralHandler',
-    // What `defer --then` takes besides `review`, and what `--help` says each does.
-    actions: { close: 'the task is closed' },
-    covers: item => item.source === 'todoist',
+    source: 'todoist',
+    // What `defer --then` takes besides `review`, and what `--help` says of each. With `argument` it is `move:<project>`.
+    actions: {
+        move: { description: 'the task moves to the project', argument: 'project' },
+        close: { description: 'the task is closed' },
+    },
     deps: { todoist: TodoistClient },
     setup: ({ todoist }) => ({
-        async choose(item, action) {
-            await todoist.setLabel(item.place, 'auto-close', action === 'close');
-        },
         async decide({ item }) {
             const task = await todoist.getTask(item.place);
             if (!task) {
                 return { result: 'gone', reason: 'deleted' };
             }
-            return task.labels.includes('auto-close')
-                ? { result: 'close', reason: 'labelled auto-close' }
-                : { result: 'review', reason: 'no label' };
+            return task.updatedAt > item.happenedAt
+                ? { result: 'review', reason: 'changed since' }
+                : { result: 'act', reason: 'unchanged' };
         },
-        async perform({ item }) {
-            await todoist.close(item.place);
+        async perform({ item, actions }) {
+            for (const { name, argument } of actions) {
+                await (name === 'move' ? todoist.move(item.place, argument) : todoist.close(item.place));
+            }
         },
     }),
 });
 ```
 
-- `choose(item, action)` runs in `defer`, before the deferral is stored: it records the action where the person can
-  see and change it, and with `null` (`--then review`) clears it. `defer` refuses an action for an item the handler
-  does not cover before anything is written.
-- `decide(deferral)` runs in `expire` and answers from the item's state **now**, since the person may have removed the
-  label meanwhile: one of the actions, `review`, or `gone` when nothing is left to act on, with a short reason. It
-  changes nothing: a dry run only decides.
-- `perform(deferral, action)` does what was decided. When it throws, the item stays deferred.
+- `decide(deferral)` answers from the item's state **now**: `act`, `review`, or `gone` when nothing is left to act on,
+  with a short reason. It changes nothing: a dry run only decides. An item with no actions is asked about too, but
+  `act` still returns it to the queue.
+- `perform(deferral)` does the whole list. When it throws, the item stays deferred and the whole list runs again next
+  time, so doing an action twice must be safe.
+- `showPlan(item, actions)`, optional, shows the person at the source that something is planned, and with no actions
+  takes that sign off. It runs before a deferral is stored, and before one closes as `review` or `gone`; after `act`
+  the sign is `perform`'s to take off.
 
-An item no handler covers always goes to `review`.
+An item whose source has no handler goes to `review`, and so does one whose stored actions its handler no longer has.
 
 ## Test with the container
 

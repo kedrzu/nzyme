@@ -1,0 +1,1 @@
+ALTER TABLE `deferrals` ADD `actions` text DEFAULT '[]' NOT NULL;

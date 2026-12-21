@@ -153,6 +153,17 @@ test('a plan still runs after a newer mail of the thread was done in an earlier 
     expect(labelsOf('talk')).toEqual(['INBOX', 'Old']);
 });
 
+test('once a mail took its thread to the Trash, the next mail of the thread is gone', async () => {
+    openMailbox('talk');
+    addMessage('talk', 'newer', HOUR);
+    storeItem('newer');
+    await ledger('defer', '1', '2', ...DUE, '--then', 'trash');
+
+    expect((await expire()).lines).toEqual(['1 done nothing changed since', '2 gone already in the Trash or deleted']);
+    expect(labelsOf('talk')).toEqual(['INBOX', 'UNREAD', 'TRASH']);
+    expect(newItemIds()).toEqual([]);
+});
+
 test('deferring again with review takes the label off, unless another mail of the thread has a plan', async () => {
     openMailbox('talk');
     addMessage('talk', 'newer', HOUR);

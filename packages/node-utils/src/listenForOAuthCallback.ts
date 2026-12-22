@@ -19,6 +19,8 @@ export interface ListenForOAuthCallbackParams {
     state: string;
     /** How long to wait for the person at the browser before giving up. */
     timeoutMs: number;
+    /** Ends the wait when aborted, as `denied` with the error `canceled`: a redirect arriving later finds no server. */
+    signal?: AbortSignal;
 }
 
 /** A callback server listening for one sign-in. */
@@ -45,6 +47,10 @@ export function listenForOAuthCallback(params: ListenForOAuthCallbackParams): OA
     const { promise, resolve } = Promise.withResolvers<OAuthCallbackResult>();
     const server = listen();
     const timer = setTimeout(() => resolve({ kind: 'timeout' }), params.timeoutMs);
+    if (params.signal?.aborted) {
+        cancel();
+    }
+    params.signal?.addEventListener('abort', cancel);
 
     const redirectUri = new URL(redirect);
     redirectUri.port = String(server.port);
@@ -56,9 +62,14 @@ export function listenForOAuthCallback(params: ListenForOAuthCallbackParams): OA
             return await promise;
         } finally {
             clearTimeout(timer);
+            params.signal?.removeEventListener('abort', cancel);
             // Graceful: the page answering the redirect reaches the browser before the socket goes away.
             await server.stop();
         }
+    }
+
+    function cancel() {
+        resolve({ kind: 'denied', error: 'canceled' });
     }
 
     function listen() {

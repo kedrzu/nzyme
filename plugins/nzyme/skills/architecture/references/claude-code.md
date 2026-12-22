@@ -20,7 +20,7 @@ clone or a new worktree behaves the same for every agent, with no per-machine se
     leaves the context.
   - `disableBundledSkills: true` — removes the skills and workflows bundled with Claude Code. They
     fill every session's skill list, and some compete with the repo's contracts (a bundled review
-    against `/dev:review`). Plugin skills and `.claude/skills/` are unaffected.
+    against `/dev:review-and-fix`). Plugin skills and `.claude/skills/` are unaffected.
   - `disableWorkflows: true` — removes dynamic workflows and the bundled workflow commands; the `dev`
     plugin is the pipeline.
   - `disableArtifact: true` — removes the Artifact tool, which publishes session output as a page on
@@ -87,7 +87,7 @@ so `setup.sh` installs them in every checkout through `nzyme/scripts/claude-plug
 
 |Plugin|Marketplace|What the repo gets|
 |-|-|-|
-|`dev`|`kedrzu-skills`|the pipeline (`/dev:fix` … `/dev:deliver`, `/dev:design`, `/dev:review`), `/dev:setup`|
+|`dev`|`kedrzu-skills`|the pipeline (`/dev:fix` … `/dev:deliver`, `/dev:design`, `/dev:review-and-fix`), `/dev:setup`|
 |`git`|`kedrzu-skills`|conflict resolution, stash safety, `/git:setup`, the protected-branch hook|
 |`guardrails`|`kedrzu-skills`|hooks that refuse dangerous commands and say what to do instead|
 |`skill-improve`|`kedrzu-skills`|revising the repo's own skills from transcript evidence|

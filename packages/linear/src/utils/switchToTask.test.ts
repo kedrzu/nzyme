@@ -246,7 +246,7 @@ function mergedPr(headRef: string): GitHubPR {
         state: 'closed',
         merged_at: '2026-01-01T00:00:00Z',
         closed_at: '2026-01-01T00:00:00Z',
-        head: { ref: headRef },
+        head: { ref: headRef, repo: { full_name: 'acme/main' } },
         base: { ref: 'main' },
     } as unknown as GitHubPR;
 }

@@ -5,7 +5,10 @@ import { UsageError } from '@nzyme/cli-core';
 import type { GithubConfig } from '../GithubConfig.js';
 import type { GithubClient } from './createGithubClient.js';
 import {
+    findAllMatchingPrs,
+    findBestMatchingPr,
     findMatchingPr,
+    findMergedPr,
     findMergedPrForBranch,
     findOpenPrForBranch,
     findTaskPrs,
@@ -21,6 +24,11 @@ interface FakePr {
     state?: 'closed' | 'open';
     mergedAt?: string | null;
     updatedAt?: string;
+    /**
+     * `owner/repo` of the repository the head branch lives in; the configured repository when
+     * omitted, `null` when that repository no longer exists.
+     */
+    headRepository?: string | null;
 }
 
 /**
@@ -34,7 +42,10 @@ function createClient(prs: FakePr[]): GithubClient {
         state: pr.state ?? 'open',
         merged_at: pr.mergedAt ?? null,
         updated_at: pr.updatedAt ?? '2026-08-01T00:00:00Z',
-        head: { ref: pr.branch },
+        head: {
+            ref: pr.branch,
+            repo: pr.headRepository === null ? null : { full_name: pr.headRepository ?? 'acme/widgets' },
+        },
         base: { ref: 'main' },
         draft: false,
         html_url: `https://github.com/acme/widgets/pull/${pr.number}`,
@@ -127,6 +138,73 @@ describe('resolveNodePr', () => {
     });
 });
 
+describe('findAllMatchingPrs', () => {
+    test('matches only pull requests whose head branch lives in the same repository', async () => {
+        const client = createClient([
+            { number: 1, title: '[ABC-123] Thing', branch: 'abc-123-thing' },
+            { number: 2, title: '[ABC-123] Thing', branch: 'abc-123-thing', headRepository: 'someone/widgets' },
+            { number: 3, title: '[ABC-123] Thing', branch: 'abc-123-thing', headRepository: null },
+            {
+                number: 4,
+                title: '[ABC-123] Thing',
+                branch: 'abc-123-thing',
+                state: 'closed',
+                mergedAt: '2026-07-02',
+                headRepository: 'someone/widgets',
+            },
+        ]);
+
+        const prs = await findAllMatchingPrs(client, CONFIG, 'ABC-123');
+
+        expect(prs.map(pr => pr.number)).toEqual([1]);
+    });
+
+    test('compares the repository name case-insensitively', async () => {
+        const client = createClient([
+            { number: 1, title: '[ABC-123] Thing', branch: 'abc-123-thing', headRepository: 'Acme/Widgets' },
+        ]);
+
+        const prs = await findAllMatchingPrs(client, CONFIG, 'ABC-123');
+
+        expect(prs.map(pr => pr.number)).toEqual([1]);
+    });
+});
+
+describe('findBestMatchingPr', () => {
+    test('chooses the same-repository pull request over a newer one from another repository', async () => {
+        const client = createClient([
+            { number: 1, title: '[ABC-123] Thing', branch: 'abc-123-thing', updatedAt: '2026-08-01T00:00:00Z' },
+            {
+                number: 2,
+                title: '[ABC-123] Thing',
+                branch: 'abc-123-thing--v2',
+                updatedAt: '2026-08-02T00:00:00Z',
+                headRepository: 'someone/widgets',
+            },
+        ]);
+
+        expect((await findBestMatchingPr(client, CONFIG, 'ABC-123'))?.number).toBe(1);
+    });
+});
+
+describe('findMergedPr', () => {
+    test('chooses the same-repository merged pull request over a later one from another repository', async () => {
+        const client = createClient([
+            { number: 1, title: '[ABC-123] Thing', branch: 'abc-123-thing', state: 'closed', mergedAt: '2026-07-01' },
+            {
+                number: 2,
+                title: '[ABC-123] Thing',
+                branch: 'abc-123-thing',
+                state: 'closed',
+                mergedAt: '2026-07-02',
+                headRepository: 'someone/widgets',
+            },
+        ]);
+
+        expect((await findMergedPr(client, CONFIG, 'ABC-123'))?.number).toBe(1);
+    });
+});
+
 describe('findMatchingPr', () => {
     test('still resolves an unstacked task to its single PR', async () => {
         const client = createClient([{ number: 1, title: '[ABC-123] Thing', branch: 'abc-123-thing' }]);
@@ -144,6 +222,24 @@ describe('findOpenPrForBranch', () => {
 
         expect((await findOpenPrForBranch(client, CONFIG, 'feature/sig-519-thing'))?.number).toBe(7);
         expect(await findOpenPrForBranch(client, CONFIG, 'some-other-branch')).toBeNull();
+    });
+
+    test('does not match a pull request from another repository with the same branch name', async () => {
+        const client = createClient([
+            { number: 7, title: 'Bump a dependency', branch: 'feat/thing', headRepository: 'someone/widgets' },
+            { number: 8, title: 'Bump a dependency', branch: 'feat/thing', headRepository: null },
+        ]);
+
+        expect(await findOpenPrForBranch(client, CONFIG, 'feat/thing')).toBeNull();
+    });
+
+    test('chooses the same-repository pull request even when one from another repository is listed first', async () => {
+        const client = createClient([
+            { number: 9, title: 'Bump a dependency', branch: 'feat/thing', headRepository: 'someone/widgets' },
+            { number: 7, title: 'Bump a dependency', branch: 'feat/thing' },
+        ]);
+
+        expect((await findOpenPrForBranch(client, CONFIG, 'feat/thing'))?.number).toBe(7);
     });
 
     test('ignores a merged PR on the same branch', async () => {
@@ -175,6 +271,23 @@ describe('findMergedPrForBranch', () => {
 
         expect((await findMergedPrForBranch(client, CONFIG, 'feature/sig-519-thing'))?.number).toBe(7);
         expect(await findMergedPrForBranch(client, CONFIG, 'some-other-branch')).toBeNull();
+    });
+
+    test('chooses the same-repository merged pull request over a more recent one from another repository', async () => {
+        // Closed pull requests are listed most recently updated first, so the other one comes first.
+        const client = createClient([
+            {
+                number: 9,
+                title: 'Bump a dependency',
+                branch: 'feat/thing',
+                state: 'closed',
+                mergedAt: '2026-07-02',
+                headRepository: 'someone/widgets',
+            },
+            { number: 7, title: 'Bump a dependency', branch: 'feat/thing', state: 'closed', mergedAt: '2026-07-01' },
+        ]);
+
+        expect((await findMergedPrForBranch(client, CONFIG, 'feat/thing'))?.number).toBe(7);
     });
 
     test('ignores a closed-but-unmerged PR on the same branch', async () => {

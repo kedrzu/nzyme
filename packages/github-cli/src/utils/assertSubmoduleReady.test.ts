@@ -55,7 +55,7 @@ function createPrClient(prs: FakePr[]): GithubClient {
                             .filter(pr => pr.state === listParams.state)
                             .map(pr => ({
                                 number: pr.number,
-                                head: { ref: pr.branch },
+                                head: { ref: pr.branch, repo: { full_name: 'acme/sub' } },
                                 merged_at: pr.mergedAt ?? null,
                             })),
                     });

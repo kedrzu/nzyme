@@ -30,7 +30,14 @@ function createDraftPrClient(branch: string): { client: GithubClient; readied: s
                     Promise.resolve({
                         data:
                             params.repo === 'sub' && params.state === 'open'
-                                ? [{ number: 5, draft: true, head: { ref: branch }, html_url: 'https://x/5' }]
+                                ? [
+                                      {
+                                          number: 5,
+                                          draft: true,
+                                          head: { ref: branch, repo: { full_name: 'acme/sub' } },
+                                          html_url: 'https://x/5',
+                                      },
+                                  ]
                                 : [],
                     }),
                 get: (params: { repo: string; pull_number: number }) =>

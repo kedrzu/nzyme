@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import type { SimpleGit } from 'simple-git';
 import { simpleGit } from 'simple-git';
 
-import { assertPushLeavesUpperNodesOpen } from './assertPushLeavesUpperNodesOpen.js';
+import { assertPushLeavesUpperNodesOpen, findUpperNodeHeads } from './assertPushLeavesUpperNodesOpen.js';
+import type { GithubClient } from './createGithubClient.js';
 
 // Every test builds real git repositories, which outgrow the 5 s default under a loaded full run.
 setDefaultTimeout(60_000);
@@ -61,4 +62,25 @@ test('lets through an upper head the remote already contains, or one this clone 
     });
 
     await expect(push).resolves.toBeUndefined();
+});
+
+test('finds upper nodes only among pull requests from the same repository', async () => {
+    const client = {
+        rest: {
+            pulls: {
+                list: () =>
+                    Promise.resolve({
+                        data: [
+                            { head: { ref: 'upper', sha: 'sha-1', repo: { full_name: 'acme/widgets' } } },
+                            { head: { ref: 'upper', sha: 'sha-2', repo: { full_name: 'someone/widgets' } } },
+                            { head: { ref: 'other', sha: 'sha-3', repo: null } },
+                        ],
+                    }),
+            },
+        },
+    } as unknown as GithubClient;
+
+    const upperNodes = await findUpperNodeHeads(client, { owner: 'acme', repo: 'widgets', token: 'ghp_test' }, 'lower');
+
+    expect(upperNodes).toEqual([{ branch: 'upper', head: 'sha-1' }]);
 });

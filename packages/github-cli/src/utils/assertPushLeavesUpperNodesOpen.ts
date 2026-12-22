@@ -5,6 +5,7 @@ import { UsageError } from '@nzyme/cli-core';
 import type { GithubConfig } from '../GithubConfig.js';
 import { countCommits } from './countCommits.js';
 import type { GithubClient } from './createGithubClient.js';
+import { listRepositoryPrs } from './listRepositoryPrs.js';
 
 /**
  * A branch stacked on the one about to be pushed, and the revision its pull request's head is at.
@@ -79,22 +80,17 @@ export async function assertPushLeavesUpperNodesOpen(params: AssertPushLeavesUpp
  * @param githubClient GitHub client.
  * @param githubConfig GitHub configuration of the repository `branch` lives in.
  * @param branch The branch whose upper nodes to look up.
- * @returns One entry per open pull request whose base is `branch`.
+ * @returns One entry per open pull request whose base is `branch` and whose head branch lives in the
+ *     same repository.
  */
 export async function findUpperNodeHeads(
     githubClient: GithubClient,
     githubConfig: GithubConfig,
     branch: string,
 ): Promise<UpperNodeHead[]> {
-    const { data } = await githubClient.rest.pulls.list({
-        owner: githubConfig.owner,
-        repo: githubConfig.repo,
-        state: 'open',
-        base: branch,
-        per_page: 100,
-    });
+    const prs = await listRepositoryPrs(githubClient, githubConfig, { state: 'open', base: branch, per_page: 100 });
 
-    return data.map(pr => ({ branch: pr.head.ref, head: pr.head.sha }));
+    return prs.map(pr => ({ branch: pr.head.ref, head: pr.head.sha }));
 }
 
 /**

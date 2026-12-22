@@ -50,7 +50,7 @@ function createSubmoduleClient(mergedPr?: FakeMergedPr): GithubClient {
                                 state: 'closed',
                                 merged_at: '2026-01-01T00:00:00Z',
                                 updated_at: '2026-01-01T00:00:00Z',
-                                head: { ref: mergedPr.branch },
+                                head: { ref: mergedPr.branch, repo: { full_name: 'acme/sub' } },
                                 base: { ref: 'main' },
                                 draft: false,
                                 html_url: `https://github.com/acme/sub/pull/${mergedPr.number}`,
@@ -345,7 +345,7 @@ function createFakeGithub(params: CreateFakeGithubParams): { client: GithubClien
             node_id: `${pr.repo}#${pr.number}`,
             html_url: `https://github.com/acme/${pr.repo}/pull/${pr.number}`,
             mergeable_state: 'clean',
-            head: { ref: pr.head, sha },
+            head: { ref: pr.head, sha, repo: { full_name: `acme/${pr.repo}` } },
             base: { ref: pr.base },
         };
     }

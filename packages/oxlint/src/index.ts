@@ -1,5 +1,6 @@
 import type { Immutable } from '@nzyme/types/Immutable.js';
 
+import { endpointName } from './endpointName.js';
 import { logPayload } from './logPayload.js';
 import { noAriaOnComponentInStory } from './noAriaOnComponentInStory.js';
 import { noModuleState } from './noModuleState.js';
@@ -14,6 +15,7 @@ import { staticLogMessage } from './staticLogMessage.js';
 const plugin: Immutable<OxlintPlugin> = {
     meta: { name: 'nzyme' },
     rules: {
+        'endpoint-name': endpointName,
         'log-payload': logPayload,
         'no-aria-on-component-in-story': noAriaOnComponentInStory,
         'no-module-state': noModuleState,

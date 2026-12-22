@@ -107,6 +107,7 @@ export interface OxlintVisitor {
     NewExpression?(node: OxlintNewExpression): void;
     Program?(node: OxlintProgram): void;
     JSXOpeningElement?(node: OxlintJsxOpeningElement): void;
+    VariableDeclarator?(node: OxlintVariableDeclarator): void;
 }
 
 /**
@@ -175,6 +176,9 @@ export interface OxlintObjectExpression {
 
 export interface OxlintProperty {
     type: 'Property';
+    /** An `Identifier` or a `Literal` when not `computed`; any expression when it is. */
+    key: OxlintNode;
+    value: OxlintNode;
     /** `true` for `[key]: value`. */
     computed: boolean;
 }

@@ -76,7 +76,11 @@ for `nzyme git affected-record` to store as the variants of `@nzyme/affected`.
   cookie for `localhost`; Chromium's JavaScript coverage of its pages, mapped through the bundles'
   source maps, and the `public/` files they fetched are attached to the result. A Node-side client
   sends `getTestTraceLabel(test.info())`. Chromium is launched without the features that swap the
-  renderer on navigation, which would drop the coverage of the page before.
+  renderer on navigation, which would drop the coverage of the page before. A page that still changes
+  process (a navigation that ends on Chromium's error page) loses it, and the test is reported as
+  `browser-incomplete`. A context with `javaScriptEnabled: false` runs no script, so only the `public/`
+  files it fetched are attached. A bundled image it showed is not recorded: a suite whose test checks
+  one lists that image in its `fullRunTriggers`.
 - `TraceReporter` (`playwright/TraceReporter.js`, default export) —
   `['@nzyme/trace/playwright/TraceReporter.js', { resultsFile, traceDir }]`. When the
   run ends — Playwright stops its web servers before — it reads `traceDir` once, attributes every

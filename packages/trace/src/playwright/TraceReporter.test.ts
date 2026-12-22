@@ -188,11 +188,28 @@ test('a bundle whose source map embeds no sources is reported as such, not as st
     expect(run.record.stderr).toContain('2 not recorded (no-source-content: 2)');
 });
 
+test('a page without JavaScript, or one left before its scripts ran, is recorded; a page whose coverage was lost is not', async () => {
+    const run = await runE2e({}, 'coverage.spec.ts');
+
+    expect(run.playwright.exitCode).toBe(0);
+    const results = await readResults();
+    expect(results.map(result => [result.unit.title?.at(-1), 'reason' in result ? result.reason : 'recorded'])).toEqual(
+        [
+            ['runs no JavaScript', 'recorded'],
+            ['leaves a page before its scripts ran', 'recorded'],
+            ['ends on a page of another process', 'browser-incomplete'],
+        ],
+    );
+    expect(results[0]).toMatchObject({ browserExecuted: [], assets: ['app/public/img/logo.svg'] });
+    const left = results[1];
+    expect(left && 'browserExecuted' in left ? left.browserExecuted : []).toContain('app/src/main.ts');
+});
+
 /**
  * The three steps of a traced e2e run: select (listing the tests, snapshotting what the selection
- * saw), run everything with Playwright on Node, as a consumer does, and record a full run.
+ * saw), run a spec file with Playwright on Node, as a consumer does, and record a full run.
  */
-async function runE2e(env: Record<string, string>) {
+async function runE2e(env: Record<string, string>, spec = 'app.spec.ts') {
     const playwrightCli = await realpath(path.join(root, 'node_modules/@playwright/test/cli.js'));
     traceDir = await mkdtemp(path.join(outDir, 'trace-'));
     const e2eEnv = {
@@ -209,7 +226,7 @@ async function runE2e(env: Record<string, string>) {
     const e2eDir = path.join(root, 'e2e');
     const units = path.join(outDir, 'units.json');
 
-    const list = await spawnStep(['node', playwrightCli, 'test', '--list', '--reporter=json'], e2eDir, e2eEnv);
+    const list = await spawnStep(['node', playwrightCli, 'test', spec, '--list', '--reporter=json'], e2eDir, e2eEnv);
     await writeFile(units, list.stdout);
     const snapshot = path.join(outDir, 'snapshot.json');
     const nzyme = [process.execPath, '--conditions=source', CLI_PATH, 'git'];
@@ -230,7 +247,7 @@ async function runE2e(env: Record<string, string>) {
     );
     expect(select.exitCode).toBe(0);
 
-    const playwright = await spawnStep(['node', playwrightCli, 'test'], e2eDir, e2eEnv);
+    const playwright = await spawnStep(['node', playwrightCli, 'test', spec], e2eDir, e2eEnv);
     const record = await spawnStep(
         [...nzyme, 'affected-record', '--suite', 'e2e', '--results', resultsFile(), '--snapshot', snapshot, '--full'],
         root,
@@ -319,6 +336,9 @@ async function writeProject() {
         'app/src/unused.ts': "export function never(): void {\n    throw new Error('never');\n}\n",
         'app/pages/index.html':
             '<!doctype html><button>go</button><a>never</a><img src="/img/logo.svg"><script type="module" src="/main.js"></script>\n',
+        // `early.js` is fetched but never runs: the module it imports never arrives.
+        'app/pages/stalled.html': '<!doctype html><script type="module" src="/early.js"></script>\n',
+        'app/dist/early.js': "import '/never.js';\n",
         // A service worker the page registers: page coverage never covers it.
         'app/dist/sw.js': "self.addEventListener('fetch', () => undefined);\n",
         'app/public/img/logo.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>\n',
@@ -341,6 +361,12 @@ async function writeProject() {
             '        }',
             "        if (pathname === '/api/other') {",
             '            return traceScope(readTraceLabel(request.headers), () => Response.json({ text: other() }));',
+            '        }',
+            "        if (pathname === '/never.js') {",
+            '            return new Promise(() => undefined);',
+            '        }',
+            "        if (pathname === '/stalled') {",
+            "            return new Response(Bun.file(path.join(app, 'pages/stalled.html')));",
             '        }',
             "        for (const dir of ['dist', 'public']) {",
             '            const file = Bun.file(path.join(app, dir, pathname));',
@@ -408,6 +434,38 @@ async function writeProject() {
             '    await page.goto(`${origin}/`);',
             "    await page.evaluate(() => fetch('/api/other'));",
             '    await context.close();',
+            '});',
+            '',
+        ].join('\n'),
+        'e2e/coverage.spec.ts': [
+            "import { expect } from '@playwright/test';",
+            '',
+            `import { traceTest as test } from ${JSON.stringify(path.join(srcDir, 'playwright/traceTest.ts'))};`,
+            '',
+            'const origin = `http://localhost:${process.env.APP_PORT}`;',
+            '',
+            "test.describe('without JavaScript', () => {",
+            '    test.use({ javaScriptEnabled: false });',
+            '',
+            "    test('runs no JavaScript', async ({ page }) => {",
+            '        await page.goto(`${origin}/`);',
+            "        await expect(page.locator('button')).toBeVisible();",
+            '    });',
+            '});',
+            '',
+            "test('leaves a page before its scripts ran', async ({ page }) => {",
+            "    const fetched = page.waitForEvent('requestfinished', request => request.url().endsWith('/early.js'));",
+            "    await page.goto(`${origin}/stalled`, { waitUntil: 'commit' });",
+            '    await fetched;',
+            '    await page.goto(`${origin}/`);',
+            '});',
+            '',
+            "test('ends on a page of another process', async ({ page }) => {",
+            '    await page.goto(`${origin}/`);',
+            "    // Chromium's error page runs in a renderer of its own, so the coverage of the page before is lost.",
+            "    await page.route('**/refused', route => route.abort('connectionrefused'));",
+            '    await expect(page.goto(`${origin}/refused`)).rejects.toThrow();',
+            "    await expect.poll(() => page.url()).toContain('chrome-error:');",
             '});',
             '',
         ].join('\n'),

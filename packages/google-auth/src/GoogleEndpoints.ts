@@ -7,6 +7,8 @@ import { defineService } from '@nzyme/ioc/Service.js';
 export interface GoogleEndpoints {
     /** The OAuth token endpoint, used to exchange the sign-in code and to refresh. */
     oauthTokenUrl?: string;
+    /** The endpoint revoking a token. */
+    oauthRevokeUrl?: string;
     /** The API root a CLI passes to its API client. */
     apiRootUrl?: string;
 }

@@ -41,6 +41,22 @@ test('reports a declined sign-in', async () => {
     expect(await listener.result).toEqual(expected);
 });
 
+test('an aborted wait ends at once, and the redirect arriving later finds no server', async () => {
+    const abort = new AbortController();
+    const listener = listenForOAuthCallback({
+        redirectUri: 'http://127.0.0.1:0/',
+        state: STATE,
+        timeoutMs: 5000,
+        signal: abort.signal,
+    });
+
+    abort.abort();
+
+    const expected: OAuthCallbackResult = { kind: 'denied', error: 'canceled' };
+    expect(await listener.result).toEqual(expected);
+    await expect(fetch(`${listener.redirectUri}?code=abc&state=${STATE}`)).rejects.toThrow();
+});
+
 test('port 0 listens on a free port and names it in the redirect URI', async () => {
     const listener = listenForOAuthCallback({ redirectUri: 'http://127.0.0.1:0/', state: STATE, timeoutMs: 5000 });
     const { port } = new URL(listener.redirectUri);

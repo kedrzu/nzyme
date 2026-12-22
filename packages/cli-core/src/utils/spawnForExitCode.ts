@@ -1,6 +1,7 @@
 import type { StdioOptions } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:os';
+import type { Writable } from 'node:stream';
 
 /** Exit code a shell uses for a command it cannot find — reused when the command cannot be spawned. */
 const COMMAND_NOT_FOUND = 127;
@@ -18,6 +19,12 @@ export interface SpawnForExitCodeOptions {
     executable: string;
     args: string[];
     stdio: StdioOptions;
+    /**
+     * Text the child reads from its descriptor 3, for a secret that must reach neither its arguments nor its
+     * environment, which other programs of the same user can list. A command that takes a file name can be
+     * given `/dev/fd/3` on macOS only: the descriptor is a socket, which Linux does not open by name.
+     */
+    descriptor3?: string;
     /** The child's environment; this process's own when omitted. */
     env?: NodeJS.ProcessEnv;
     /** The child's working directory; this process's own when omitted. */
@@ -49,10 +56,18 @@ export interface SpawnForExitCodeResult {
  * @util
  */
 export function spawnForExitCode(options: SpawnForExitCodeOptions): Promise<SpawnForExitCodeResult> {
-    const { executable, args, stdio, env, cwd } = options;
+    const { executable, args, descriptor3, env, cwd } = options;
+    const stdio = descriptor3 === undefined ? options.stdio : withDescriptor3(options.stdio);
 
     return new Promise<SpawnForExitCodeResult>(resolve => {
         const child = spawn(executable, args, { stdio, env, cwd });
+        if (descriptor3 !== undefined) {
+            const pipe = child.stdio[3] as Writable | null | undefined;
+            // A child that ends without reading it closes the pipe (EPIPE); its exit code tells the outcome.
+            pipe?.on('error', () => {});
+            pipe?.end(descriptor3);
+        }
+
         let received: NodeJS.Signals | undefined;
         process.on('SIGINT', record);
         for (const signal of FORWARDED_SIGNALS) {
@@ -79,6 +94,12 @@ export function spawnForExitCode(options: SpawnForExitCodeOptions): Promise<Spaw
             resolve(received ? { ...result, signal: received } : result);
         }
     });
+}
+
+/** The first three descriptors as given, and a pipe as the fourth. */
+function withDescriptor3(stdio: StdioOptions): StdioOptions {
+    const [stdin, stdout, stderr] = Array.isArray(stdio) ? stdio : [stdio, stdio, stdio];
+    return [stdin, stdout, stderr, 'pipe'];
 }
 
 /** The number of a signal, or 0 when unknown. */

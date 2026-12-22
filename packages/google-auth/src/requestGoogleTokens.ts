@@ -7,6 +7,7 @@ import { listenForOAuthCallback } from '@nzyme/node-utils/listenForOAuthCallback
 import { withTimeout } from '@nzyme/utils/withTimeout.js';
 
 import type { GoogleClientCredentials } from './GoogleClientProvider.js';
+import { GoogleSignInOutcomeUnknownError } from './GoogleSignInOutcomeUnknownError.js';
 import { createOAuthClient } from './utils/createOAuthClient.js';
 import { errorMessage } from './utils/errorMessage.js';
 
@@ -19,8 +20,6 @@ export interface RequestGoogleTokensParams {
     /** The token endpoint to use instead of Google's (tests). */
     tokenUrl: string | undefined;
     scopes: readonly string[];
-    /** `offline` to use the account later without the person, `online` for this process only. */
-    accessType: 'offline' | 'online';
     /** The account to preselect on Google's account chooser. */
     loginHint?: string;
     /** How long to wait for the person at the browser. */
@@ -31,7 +30,8 @@ export interface RequestGoogleTokensParams {
     print(line: string): void;
     /**
      * Ends the wait at the browser when aborted. Aborted later, while the code is being exchanged, the
-     * tokens are still returned, so the caller can revoke them.
+     * tokens are still returned, so the caller can revoke them. When Google's answer to the code is lost, there
+     * is nothing to revoke with ({@link GoogleSignInOutcomeUnknownError}).
      */
     signal?: AbortSignal;
 }
@@ -64,8 +64,10 @@ export async function requestGoogleTokens(params: RequestGoogleTokensParams): Pr
     const { redirectUri } = callback;
 
     const url = client.generateAuthUrl({
-        access_type: params.accessType,
-        // Always asks, so an offline sign-in returns a refresh token also when repeated.
+        // Google returns a refresh token to a desktop app either way. A caller that keeps nothing ignores it and
+        // revokes the access when its run ends.
+        access_type: 'offline',
+        // Always asks, so a repeated sign-in returns a refresh token too.
         prompt: 'consent',
         scope: [...params.scopes],
         state,
@@ -92,9 +94,27 @@ export async function requestGoogleTokens(params: RequestGoogleTokensParams): Pr
         operation: client.getToken({ code: result.code, codeVerifier, redirect_uri: redirectUri }),
         timeoutMs: EXCHANGE_TIMEOUT_MS,
     }).catch((error: unknown) => {
-        throw new Error(`Google refused the sign-in code: ${errorMessage(error)}`);
+        if (isRefusal(error)) {
+            throw new Error(`Google refused the sign-in code: ${errorMessage(error)}`);
+        }
+
+        throw new GoogleSignInOutcomeUnknownError(errorMessage(error));
     });
     client.setCredentials(tokens);
 
     return { client, tokens, grantedScopes: (tokens.scope ?? '').split(' ') };
+}
+
+/** Whether Google answered the code exchange with a refusal (4xx), as opposed to no answer or a server error. */
+function isRefusal(error: unknown): boolean {
+    if (typeof error !== 'object' || error === null || !('response' in error)) {
+        return false;
+    }
+
+    const { response } = error;
+    if (typeof response !== 'object' || response === null || !('status' in response)) {
+        return false;
+    }
+
+    return typeof response.status === 'number' && response.status >= 400 && response.status < 500;
 }

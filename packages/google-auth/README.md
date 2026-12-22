@@ -73,8 +73,9 @@ Users sign in once per service and account; the token serves every project that 
 
 ### For one run only
 
-A tool that should keep nothing calls `requestGoogleTokens` with `accessType: 'online'`, uses the access token and ends
-with `revokeGoogleToken`. Google then invalidates every token of that Cloud project for the account, so such a tool
+A tool that should keep nothing calls `requestGoogleTokens`, ignores the refresh token Google returns, uses the access
+token and ends with `revokeGoogleToken`. If Google's answer to the sign-in code is lost, it throws
+`GoogleSignInOutcomeUnknownError`: the access may exist with no token to revoke it, so tell the person where to remove it. Google then invalidates every token of that Cloud project for the account, so such a tool
 needs a project of its own.
 
 ## The Google Cloud app

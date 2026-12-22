@@ -36,7 +36,6 @@ export async function signInGoogle(params: SignInGoogleParams): Promise<GoogleTo
         credentials: params.credentials,
         tokenUrl: params.tokenUrl,
         scopes: service.scopes,
-        accessType: 'offline',
         loginHint: params.loginHint,
         timeoutMs: TIMEOUT_MS,
         openUrl: params.openBrowser ? openInBrowser : undefined,

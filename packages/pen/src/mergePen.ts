@@ -5,7 +5,7 @@ import { omitProps } from '@nzyme/utils/omitProps.js';
 
 import { findMovedItems } from './findMovedItems.js';
 import type { PenDocument, PenFrameRef, PenIndexEntry, PenNode } from './PenDocument.js';
-import { indexPen } from './PenDocument.js';
+import { indexPen, isPenPage } from './PenDocument.js';
 
 /** One of the two sides of a merge; the base is their common ancestor. */
 export type PenMergeSide = 'ours' | 'theirs';
@@ -89,7 +89,9 @@ type MergeValue = (key: string, base: unknown, ours: unknown, theirs: unknown) =
  * Merges two descendants of `base` node by node: nodes are matched by id, a node's properties merge
  * one by one (an instance's `descendants` per override key, then per property), and child order
  * merges per parent. A change made on one side only always lands; where both sides changed the same
- * thing differently, ours is kept and a {@link PenConflict} says so. No input is modified.
+ * thing differently, ours is kept and a {@link PenConflict} says so. When one side is on a format
+ * with pages (2.26) and the other is not, the frames the older side added go to the first page. No
+ * input is modified.
  * @__NO_SIDE_EFFECTS__
  */
 export function mergePen(base: PenDocument, ours: PenDocument, theirs: PenDocument): PenMergeResult {
@@ -304,7 +306,7 @@ function buildDocument(ctx: MergeContext): PenDocument {
     const merged = mergeRecord(ctx.base.doc, ctx.ours.doc, ctx.theirs.doc, (key, base, ours, theirs) => {
         switch (key) {
             case 'children':
-                return buildChildren(ctx, null, built);
+                return movePagelessIntoPage(buildChildren(ctx, null, built));
             case 'variables':
                 return mergeObject(base, ours, theirs, (name, baseVariable, oursVariable, theirsVariable) =>
                     mergeAtomic(ctx, {
@@ -331,6 +333,22 @@ function buildDocument(ctx: MergeContext): PenDocument {
     }
 
     return doc;
+}
+
+/**
+ * Moves top-level nodes that are not pages to the end of the first page, when the merged document has
+ * pages. They come from a side still on a format without pages (before 2.26), which added them where
+ * its frames lived; Pen puts nothing but pages at the top level.
+ */
+function movePagelessIntoPage(topLevel: PenNode[]): PenNode[] {
+    const pages = topLevel.filter(isPenPage);
+    const pageless = topLevel.filter(node => !isPenPage(node));
+    const [first, ...rest] = pages;
+    if (!first || pageless.length === 0) {
+        return topLevel;
+    }
+
+    return [{ ...first, children: [...(first.children ?? []), ...pageless] }, ...rest];
 }
 
 function buildChildren(ctx: MergeContext, parentId: string | null, built: { count: number }): PenNode[] {

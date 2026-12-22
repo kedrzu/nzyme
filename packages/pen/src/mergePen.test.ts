@@ -276,8 +276,29 @@ test('variables and other top-level keys changed differently on both sides keep 
     expect(result.doc.fileToken).toBe('ours');
 });
 
+test("a side on the format with pages and one without merge, the older side's new frames going into the first page", () => {
+    function addFrameAndRename(doc: PenDocument) {
+        insert(doc, null, 2, frame('addedFrame'));
+        node(doc, 'row').name = 'Row (renamed)';
+    }
+
+    for (const { doc, conflicts } of [merge(toPages, addFrameAndRename), merge(addFrameAndRename, toPages)]) {
+        expect(conflicts).toEqual([]);
+        expect(doc.version).toBe('2.26');
+        expect(childIds(doc, null)).toEqual(['page']);
+        expect(childIds(doc, 'page')).toEqual(['screen', 'components', 'addedFrame']);
+        expect(node(doc, 'row').name).toBe('Row (renamed)');
+    }
+});
+
 /** Changes a document in place. */
 type Mutation = (doc: PenDocument) => unknown;
+
+/** What Pen does to a file it saves in format 2.26: its frames move into one page. */
+function toPages(doc: PenDocument) {
+    doc.version = '2.26';
+    doc.children = [{ type: 'page', id: 'page', name: 'Page 1', children: doc.children }];
+}
 
 /** Merges a change on each side of the fixture, checking that the result is a valid document. */
 function merge(ours: Mutation, theirs: Mutation) {

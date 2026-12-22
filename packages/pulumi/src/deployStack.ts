@@ -2,6 +2,7 @@ import type { Unwrap } from '@pulumi/pulumi';
 
 import type { Semaphore } from '@nzyme/utils/createSemaphore.js';
 
+import { assertNoDeniedUpdates } from './assertNoDeniedUpdates.js';
 import { assertStackEnabled } from './assertStackEnabled.js';
 import { createOrSelectStack } from './createOrSelectStack.js';
 import type { Stack, StackOutput } from './defineStack.js';
@@ -14,7 +15,8 @@ import { unwrapStackOutput } from './utils/unwrapStackOutput.js';
  */
 export interface DeployStackOptions {
     /**
-     * Whether to refresh the stack.
+     * Whether to refresh the stack. A stack whose last update AWS refused deploys only with it
+     * (see {@link assertNoDeniedUpdates}).
      * @default false
      */
     refresh?: boolean;
@@ -77,6 +79,10 @@ export async function deployStack<TOut extends StackOutput>(stack: Stack<TOut>, 
 
     const debug = options.debug ?? false;
     const stackInstance = await createOrSelectStack(stack, options.config);
+
+    if (!options.refresh && !options.skipResources) {
+        await assertNoDeniedUpdates(stackInstance);
+    }
 
     await stack.beforeDeploy();
 

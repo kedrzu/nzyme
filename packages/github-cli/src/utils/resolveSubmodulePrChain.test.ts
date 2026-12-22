@@ -33,7 +33,7 @@ function createClient(prs: FakePr[], stack?: FakeStack): GithubClient {
                         data: prs.map(pr => ({
                             number: pr.number,
                             state: 'open',
-                            head: { ref: pr.head, sha: `sha-${pr.number}` },
+                            head: { ref: pr.head, sha: `sha-${pr.number}`, repo: { full_name: 'acme/nzyme' } },
                             base: { ref: pr.base },
                         })),
                     }),

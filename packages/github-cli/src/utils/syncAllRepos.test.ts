@@ -210,7 +210,7 @@ async function createStackClient(remotePath: string): Promise<GithubClient> {
             number: index + 1,
             state: 'open',
             title: `[ABC-1] node ${index + 1}`,
-            head: { ref: node, sha: (await remote.revparse([node])).trim() },
+            head: { ref: node, sha: (await remote.revparse([node])).trim(), repo: { full_name: 'acme/main' } },
             base: { ref: index === 0 ? 'main' : STACK[index - 1] },
         })),
     );

@@ -128,7 +128,7 @@ function createFakeGithub(): { client: GithubClient; writes: FakeWrite[]; create
         body: 'Task description',
         state: 'open',
         merged_at: null,
-        head: { ref: TASK_BRANCH, sha: 'sha-10' },
+        head: { ref: TASK_BRANCH, sha: 'sha-10', repo: { full_name: 'acme/main' } },
         base: { ref: 'main' },
     };
 

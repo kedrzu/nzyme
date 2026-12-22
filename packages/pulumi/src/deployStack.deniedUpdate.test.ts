@@ -2,8 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { automation } from '@pulumi/pulumi';
-import { afterEach, expect, mock, spyOn, test } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
 
 import { createContainer } from '@nzyme/ioc/Container.js';
 import { createSemaphore } from '@nzyme/utils/createSemaphore.js';
@@ -19,22 +18,21 @@ const DENIED_STATE = { deployment: { resources: [{ urn: 'urn:healthy' }, { urn: 
 const tempDirs: string[] = [];
 
 afterEach(async () => {
-    mock.restore();
     await Promise.all(tempDirs.splice(0).map(dir => fs.rm(dir, { recursive: true })));
 });
 
 test("fails with AWS's message, and deploys nothing, after a denied update", async () => {
-    const { up, deploy } = await setupStack(DENIED_STATE);
+    const { deploy, countUps } = await setupStack(DENIED_STATE);
 
     await expect(deploy({ refresh: false })).rejects.toThrow(DENIAL);
-    expect(up).not.toHaveBeenCalled();
+    expect(await countUps()).toBe(0);
 });
 
 test('deploys with a refresh after a denied update', async () => {
-    const { up, deploy } = await setupStack(DENIED_STATE);
+    const { deploy, countUps } = await setupStack(DENIED_STATE);
 
     await deploy({ refresh: true });
-    expect(up).toHaveBeenCalledTimes(1);
+    expect(await countUps()).toBe(1);
 });
 
 test.each([
@@ -44,33 +42,49 @@ test.each([
     ],
     ['a stack never deployed', { deployment: null }],
 ])('deploys without a refresh after %s', async (_name, state) => {
-    const { up, deploy } = await setupStack(state);
+    const { deploy, countUps } = await setupStack(state);
 
     await deploy({ refresh: false });
-    expect(up).toHaveBeenCalledTimes(1);
+    expect(await countUps()).toBe(1);
 });
 
-/** A stack whose Pulumi CLI is a script printing `state`, so the test needs neither the CLI nor a backend. */
+/** A stack deployed by a script in place of the Pulumi CLI: it prints `state` as the exported one and logs its calls. */
 async function setupStack(state: object) {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'deploy-stack-'));
-    tempDirs.push(dir);
-    const command = path.join(dir, 'pulumi');
-    await fs.writeFile(command, `#!/bin/sh\ncat <<'STATE'\n${JSON.stringify(state)}\nSTATE\n`, { mode: 0o755 });
-
-    const up = mock(() => Promise.resolve({ outputs: {} }));
-    const pulumiCommand = Object.create(automation.PulumiCommand.prototype, {
-        command: { value: command },
-    }) as automation.PulumiCommand;
-    spyOn(automation.PulumiCommand, 'install').mockResolvedValue(pulumiCommand);
-    spyOn(automation.LocalWorkspace, 'createOrSelectStack').mockResolvedValue({
-        name: 'umami',
-        workspace: { pulumiCommand, workDir: dir, envVars: {} },
-        up,
-    } as unknown as automation.Stack);
+    const pulumiHome = await fs.mkdtemp(path.join(os.tmpdir(), 'deploy-stack-'));
+    tempDirs.push(pulumiHome);
+    const callsFile = path.join(pulumiHome, 'calls.log');
+    const stateFile = path.join(pulumiHome, 'state.json');
+    await fs.writeFile(callsFile, '');
+    await fs.writeFile(stateFile, JSON.stringify(state));
+    await fs.mkdir(path.join(pulumiHome, 'bin'));
+    await fs.writeFile(
+        path.join(pulumiHome, 'bin', 'pulumi'),
+        `#!/bin/sh
+echo " $* " >> '${callsFile}'
+case " $* " in
+    *' version '*) echo v3.999.0 ;;
+    *' stack export '*) cat '${stateFile}' ;;
+    *' stack output '*) echo '{}' ;;
+    *' stack history '*) echo '[]' ;;
+esac
+`,
+        { mode: 0o755 },
+    );
 
     const stack = createContainer().resolve(defineStack({ name: 'umami', resources: () => ({}) }));
-    const deploy = ({ refresh }: { refresh: boolean }) =>
-        deployStack(stack, { config: { project: 'test' }, refresh, outputsLock: createSemaphore(1) });
 
-    return { up, deploy };
+    return { deploy, countUps };
+
+    async function deploy({ refresh }: { refresh: boolean }) {
+        await deployStack(stack, {
+            config: { project: 'test', pulumiHome },
+            refresh,
+            outputsLock: createSemaphore(1),
+        });
+    }
+
+    async function countUps() {
+        const calls = await fs.readFile(callsFile, 'utf8');
+        return calls.split('\n').filter(call => call.includes(' up ')).length;
+    }
 }

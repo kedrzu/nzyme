@@ -111,14 +111,16 @@ async function setupSubmoduleChain(conflictOn?: typeof LOWER | typeof UPPER, hom
 /**
  * The submodule's two open pull requests, `feat/upper` based on `feat/lower`; the main repository has none.
  */
+const SUB_REPO = { full_name: 'acme/sub' };
+
 const CHAIN_PULLS = {
     list: (params: { repo: string; base?: string }) => {
         if (params.repo !== 'sub') {
             return Promise.resolve({ data: [] });
         }
         const prs = [
-            { number: 207, state: 'open', head: { ref: LOWER, sha: 'x' }, base: { ref: 'main' } },
-            { number: 232, state: 'open', head: { ref: UPPER, sha: 'x' }, base: { ref: LOWER } },
+            { number: 207, state: 'open', head: { ref: LOWER, sha: 'x', repo: SUB_REPO }, base: { ref: 'main' } },
+            { number: 232, state: 'open', head: { ref: UPPER, sha: 'x', repo: SUB_REPO }, base: { ref: LOWER } },
         ];
         return Promise.resolve({ data: prs.filter(pr => !params.base || pr.base.ref === params.base) });
     },

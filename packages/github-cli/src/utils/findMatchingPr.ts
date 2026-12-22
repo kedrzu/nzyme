@@ -3,6 +3,7 @@ import { UsageError } from '@nzyme/cli-core';
 import type { GithubConfig } from '../GithubConfig.js';
 import { extractBranchVersion, extractNodeIndex, getBaseBranchName } from './branchVersionHelpers.js';
 import type { GithubClient } from './createGithubClient.js';
+import { listRepositoryPrs } from './listRepositoryPrs.js';
 
 /**
  * GitHub PR type from Octokit.
@@ -41,8 +42,8 @@ export async function findTaskPrs(client: GithubClient, config: GithubConfig, is
 }
 
 /**
- * Find the open pull request whose head is exactly this branch, matched on `head.ref` alone —
- * no issue ID involved.
+ * Find the open pull request whose head is exactly this branch of this repository, matched on
+ * `head.ref` alone — no issue ID involved.
  *
  * Use this once a submodule branch has been resolved (from its gitlink SHA, or simply the current
  * branch) instead of `findTaskPrs`: that matches on a Linear issue ID, which a generic submodule
@@ -54,19 +55,14 @@ export async function findOpenPrForBranch(
     config: GithubConfig,
     branch: string,
 ): Promise<GitHubPR | null> {
-    const { data } = await client.rest.pulls.list({
-        owner: config.owner,
-        repo: config.repo,
-        state: 'open',
-        per_page: 100,
-    });
+    const prs = await listRepositoryPrs(client, config, { state: 'open', per_page: 100 });
 
-    return data.find(pr => pr.head.ref === branch) ?? null;
+    return prs.find(pr => pr.head.ref === branch) ?? null;
 }
 
 /**
- * Find the merged pull request whose head is exactly this branch, matched on `head.ref` alone —
- * no issue ID involved. A merged PR is a closed PR with a non-null `merged_at` (see
+ * Find the merged pull request whose head is exactly this branch of this repository, matched on
+ * `head.ref` alone — no issue ID involved. A merged PR is a closed PR with a non-null `merged_at` (see
  * {@link findMergedPr} for the issue-ID equivalent).
  *
  * Deliberately does not go through {@link findAllMatchingPrs} — see {@link findOpenPrForBranch}.
@@ -76,16 +72,14 @@ export async function findMergedPrForBranch(
     config: GithubConfig,
     branch: string,
 ): Promise<GitHubPR | null> {
-    const { data } = await client.rest.pulls.list({
-        owner: config.owner,
-        repo: config.repo,
+    const prs = await listRepositoryPrs(client, config, {
         state: 'closed',
         per_page: 100,
         sort: 'updated',
         direction: 'desc',
     });
 
-    return data.find(pr => pr.head.ref === branch && pr.merged_at) ?? null;
+    return prs.find(pr => pr.head.ref === branch && pr.merged_at) ?? null;
 }
 
 /**
@@ -153,7 +147,8 @@ export async function findMergedPr(
 }
 
 /**
- * Find all matching PRs (open and closed) for an issue.
+ * Find all matching PRs (open and closed) for an issue, among those whose head branch lives in this
+ * repository.
  * Supports versioned branches (e.g., branch-name--v2, branch-name--v3).
  * @__NO_SIDE_EFFECTS__
  */
@@ -165,15 +160,8 @@ export async function findAllMatchingPrs(
     try {
         // Get both open and closed PRs
         const [openPrs, closedPrs] = await Promise.all([
-            client.rest.pulls.list({
-                owner: config.owner,
-                repo: config.repo,
-                state: 'open',
-                per_page: 100,
-            }),
-            client.rest.pulls.list({
-                owner: config.owner,
-                repo: config.repo,
+            listRepositoryPrs(client, config, { state: 'open', per_page: 100 }),
+            listRepositoryPrs(client, config, {
                 state: 'closed',
                 per_page: 100,
                 sort: 'updated',
@@ -181,7 +169,7 @@ export async function findAllMatchingPrs(
             }),
         ]);
 
-        const allPrs = [...openPrs.data, ...closedPrs.data];
+        const allPrs = [...openPrs, ...closedPrs];
 
         // Create regex pattern for precise issue ID matching
         const issueRegex = createIssueIdRegex(issueId);

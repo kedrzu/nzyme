@@ -71,7 +71,7 @@ function createGithubClientStub(prs: FakePr[]): { client: GithubClient; createdP
                             .map(pr => ({
                                 number: pr.number,
                                 title: `pr ${pr.number}`,
-                                head: { ref: pr.branch },
+                                head: { ref: pr.branch, repo: { full_name: 'acme/sub' } },
                                 merged_at: pr.mergedAt ?? null,
                             })),
                     });

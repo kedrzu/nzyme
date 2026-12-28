@@ -130,6 +130,15 @@ export function* walkPen(doc: PenDocument): Generator<PenWalkEntry> {
 }
 
 /**
+ * Whether instances can point at the node: a node with `reusable: true`, or a `variants` node, whose
+ * `reusable` holds the variant axes instead (`{ "state": ["empty", "filled"] }`).
+ * @__NO_SIDE_EFFECTS__
+ */
+export function isPenComponent(node: PenNode): boolean {
+    return node.reusable === true || (node.type === 'variants' && isPlainObject(node.reusable));
+}
+
+/**
  * Whether a `descendants` entry replaces the descendant with a whole node tree, rather than setting
  * some of its properties. A replacement is recognised by having its own `type`.
  * @__NO_SIDE_EFFECTS__

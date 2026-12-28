@@ -33,7 +33,7 @@ test('invalid JSON fails the check', () => {
 
 test('an unknown version is a warning, not an error', () => {
     const expected: PenProblem[] = [
-        { severity: 'warning', nodeId: null, message: 'unknown format version 3.0 (known: 2.22)' },
+        { severity: 'warning', nodeId: null, message: 'unknown format version 3.0 (known: 2.22, 2.26, 2.28)' },
     ];
 
     expect(check(doc => (doc.version = '3.0'))).toEqual(expected);
@@ -59,8 +59,18 @@ test('an instance of a missing node or of a node that is not a component fails t
 
     expect(problems).toEqual([
         error('saveButton', 'instance of missing node "nowhere"'),
-        error('promoCard', 'instance of node "row", which is not a component (no `reusable: true`)'),
+        error('promoCard', 'instance of node "row", which is not a component'),
     ]);
+});
+
+test('an instance of a component with variants passes the check', () => {
+    const problems = check((_doc, node) => {
+        node('row').type = 'variants';
+        node('row').reusable = { state: ['empty', 'filled'] };
+        node('promoCard').ref = 'row';
+    });
+
+    expect(problems).toEqual([]);
 });
 
 test('an undefined variable fails the check wherever it is bound', () => {

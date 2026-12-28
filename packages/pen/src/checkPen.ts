@@ -1,10 +1,10 @@
 import { immutable } from '@nzyme/utils/immutable.js';
 
 import type { PenDocument, PenIndexEntry, PenNode } from './PenDocument.js';
-import { indexPen, isPenReplacement, parsePen, walkPen } from './PenDocument.js';
+import { indexPen, isPenComponent, isPenReplacement, parsePen, walkPen } from './PenDocument.js';
 
 /** Format versions the tooling was written against; another one is reported as a warning. */
-const KNOWN_VERSIONS = immutable(new Set(['2.22']));
+const KNOWN_VERSIONS = immutable(new Set(['2.22', '2.26', '2.28']));
 
 /**
  * Properties holding free text a person typed, where a leading `$` is text ("$5 off"), not a
@@ -119,8 +119,8 @@ function checkNode(options: CheckNodeOptions): string[] {
             messages.push('instance has no string `ref`');
         } else if (!target) {
             messages.push(`instance of missing node "${node.ref}"`);
-        } else if (target.node.reusable !== true) {
-            messages.push(`instance of node "${node.ref}", which is not a component (no \`reusable: true\`)`);
+        } else if (!isPenComponent(target.node)) {
+            messages.push(`instance of node "${node.ref}", which is not a component`);
         }
     }
 

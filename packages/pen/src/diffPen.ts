@@ -2,7 +2,7 @@ import { deepEquals } from '@nzyme/utils/deepEquals.js';
 
 import { findMovedItems } from './findMovedItems.js';
 import type { PenDocument, PenFrameRef, PenIndexEntry, PenNode, PenOverride } from './PenDocument.js';
-import { indexPen, isPenReplacement, walkPen } from './PenDocument.js';
+import { indexPen, isPenComponent, isPenReplacement, walkPen } from './PenDocument.js';
 
 /** What changed between two versions of a `.pen` document. */
 export interface PenDiff {
@@ -77,7 +77,7 @@ export interface PenVariableChange {
     after: unknown;
 }
 
-/** A component (a node with `reusable: true`) that changed. */
+/** A component (see {@link isPenComponent}) that changed. */
 export interface PenComponentChange extends PenDiffNode {
     frame: PenFrameRef;
     change: 'added' | 'removed' | 'changed';
@@ -190,7 +190,7 @@ export function diffPen(before: PenDocument, after: PenDocument): PenDiff {
                 entry;
                 entry = entry.parentId === null ? undefined : index.get(entry.parentId)
             ) {
-                if (entry.node.reusable !== true || changed.has(entry.node.id)) {
+                if (!isPenComponent(entry.node) || changed.has(entry.node.id)) {
                     continue;
                 }
 

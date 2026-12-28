@@ -67,7 +67,11 @@ if [ "$IS_WORKTREE" = true ]; then
 
             # A re-run on a branch carrying real work may not merge cleanly; a conflict under `set -e`
             # would leave a half-merged tree, so an unclean merge is rolled back and reported instead.
-            if git merge --quiet --no-edit "origin/$BASE"; then
+            # A merge already in progress is ruled out first: git refuses a second one, and the rollback
+            # would discard it together with the conflicts somebody resolved.
+            if git rev-parse --verify --quiet MERGE_HEAD > /dev/null; then
+                warn "Not caught up: $BRANCH has a merge in progress, left as it is — the build reflects the working tree. Commit that merge, then run setup again."
+            elif git merge --quiet --no-edit "origin/$BASE"; then
                 echo "✅ Up to date with origin/$BASE"
             else
                 git merge --abort 2> /dev/null || true

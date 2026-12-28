@@ -37,7 +37,7 @@
         "tslib": "2.9.1"
     },
     "devDependencies": {
-        "@nx/js": "^24.1.1",
+        "@nx/js": "^24.2.1",
         "@nzyme/cli": "workspace:*",
         "@nzyme/eslint": "workspace:*",
         "@nzyme/tsconfig": "workspace:*",
@@ -48,11 +48,11 @@
         "@typescript/native-preview": "^7.0.0-dev.20260707.2",
         "del-cli": "8.0.1",
         "eslint": "10.17.0",
-        "eslint-plugin-package-json": "1.15.1",
-        "knip": "6.57.0",
-        "nx": "^24.1.1",
-        "oxfmt": "0.83.0",
-        "oxlint": "1.98.0",
+        "eslint-plugin-package-json": "1.15.3",
+        "knip": "6.59.0",
+        "nx": "^24.2.1",
+        "oxfmt": "0.84.0",
+        "oxlint": "1.99.0",
         "oxlint-tsgolint": "7.1.2000"
     },
     "overrides": {

@@ -212,16 +212,26 @@ function setupButton() {
         // A plain button has no default action we want (a submit button inside a native form would post
         // it — `formCtx.submit()` below handles submission instead). A RouterLink's `navigate` prevents
         // the default itself. A native link must keep its default action, which is the navigation.
-        if (!navigate && !nativeLink) {
+        const ownsDefault = !navigate && !nativeLink;
+        if (ownsDefault) {
             event.stopPropagation();
-            event.preventDefault();
         }
 
         try {
             pending.value = !props.noWait;
             emit('update:busy', pending.value);
 
-            const result = emitAsync('click', event);
+            let result: Promise<void> | void;
+            try {
+                result = emitAsync('click', event);
+            } finally {
+                // After the listeners, still within the dispatch: a headless trigger (a dropdown menu's,
+                // say) ignores a click whose default is already prevented when it gets it.
+                if (ownsDefault) {
+                    event.preventDefault();
+                }
+            }
+
             if (result instanceof Promise) {
                 await result;
             }

@@ -38,6 +38,17 @@ test('the index records parent, position and top-level frame of every canvas nod
     expect(index.has('slotButton')).toBe(false);
 });
 
+test('in a document with pages, the frames on a page are the top-level frames', () => {
+    const doc = parsePen(FIXTURE);
+    doc.children = [{ type: 'page', id: 'page', name: 'Page 1', children: doc.children }];
+    const index = indexPen(doc);
+
+    const screen = { id: 'screen', name: 'Screen · Inbox' };
+    expect(pick(index.get('page'))).toEqual({ parentId: null, index: 0, frame: { id: 'page', name: 'Page 1' } });
+    expect(pick(index.get('screen'))).toEqual({ parentId: 'page', index: 0, frame: screen });
+    expect(pick(index.get('tagIcon'))).toEqual({ parentId: 'row', index: 1, frame: screen });
+});
+
 test('the walk visits override subtrees, flagged with the instance and path they come from', () => {
     const visited = [...walkPen(parsePen(FIXTURE))].map(entry => ({
         id: entry.node.id,

@@ -28,8 +28,9 @@ The commands below are written as `pen …`; run them as `bun app pen …`.
 ## Commands
 
 - `pen check [files…]` checks the given files, or every `.pen` file git tracks. It fails on
-  conflict markers, invalid JSON, duplicate ids or ids containing `/`, an instance (`type: "ref"`) of
-  a missing node or of one without `reusable: true`, and a `$name` property value with no entry in
+  conflict markers, invalid JSON, duplicate ids or ids containing `/`, a top-level node beside pages or a
+  page below the top level, an instance (`type: "ref"`) of a missing node or of one that is not a
+  component (`reusable: true`, a `variants` node or one of its variants), and a `$name` property value with no entry in
   `variables`. Free text (`content`, `name`, `context`, `metadata`) is never read as a variable
   reference, so "$5 off" passes. An unknown format `version` is a warning. Each problem is printed
   with its file and node; the exit code is 1 on any error.
@@ -39,7 +40,8 @@ The commands below are written as `pen …`; run them as `bun app pen …`.
   `<git dir>/pen-conflicts/<path, / as __>.md` and the exit code is 1, so git leaves the path
   unmerged with a valid file. A clean merge deletes the report. Register it with
   `git config merge.pen.driver "bun app pen merge %O %A %B %P"` and `*.pen merge=pen -diff` in
-  `.gitattributes`.
+  `.gitattributes`. A branch still on a format without pages merges with one Pen has moved to pages
+  (2.26): the frames it added go to the first page.
 - `pen diff [<rev>] [<rev>] [-- <path>]` prints, as Markdown, what changed in a `.pen` file
   (`diffPen`). Revisions work as in `git diff`: none compares the working file with `HEAD`, one
   compares it with that revision, two compare the revisions. The path may be left out when git
@@ -66,7 +68,8 @@ The commands below are written as `pen …`; run them as `bun app pen …`.
 - `serializePen(doc, likeText?)` writes two-space JSON as Pen does, so an unchanged document gives
   back its input byte for byte. The output ends like `likeText` (Pen writes no trailing newline).
 - `indexPen(doc)` maps every canvas node id to its node, parent id, position among its siblings and
-  top-level frame.
+  top-level frame. From format 2.26 the document's top level holds pages (`isPenPage`), and the frames
+  on a page are the top-level frames.
 - `walkPen(doc)` visits the canvas nodes and the nodes of override subtrees inside an instance's
   `descendants`: a replacement (an entry with its own `type`) or the `children` a property override
   sets. Those are flagged with the instance and id path they come from.

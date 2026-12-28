@@ -5,9 +5,12 @@ import { isPlainObject } from '@nzyme/utils/isPlainObject.js';
  * exactly what {@link parsePen} read; only the keys the tooling relies on are typed.
  */
 export interface PenDocument {
-    /** Format version, e.g. `"2.22"`. */
+    /** Format version, e.g. `"2.26"`. */
     version: string;
-    /** Top-level canvas nodes, usually frames (screens, component sheets). */
+    /**
+     * Top-level nodes: the pages (`type: "page"`) from format 2.26 on, each holding its canvas's
+     * frames; before it, the frames (screens, component sheets) themselves.
+     */
     children: PenNode[];
     /** Design tokens by name; a property binds one with a `"$name"` string. */
     variables?: Record<string, unknown>;
@@ -45,11 +48,14 @@ export interface PenIndexEntry {
     parentId: string | null;
     /** Position among its parent's children (or among the top-level nodes). */
     index: number;
-    /** The top-level node it belongs to (itself for a top-level node), for naming a place to a reader. */
+    /**
+     * The top-level frame it belongs to (itself for one), for naming a place to a reader: a child of a
+     * page, or a top-level node of a document without pages. A page is its own.
+     */
     frame: PenFrameRef;
 }
 
-/** A top-level node, by id and name. */
+/** A top-level frame, by id and name. */
 export interface PenFrameRef {
     id: string;
     name: string | null;
@@ -109,15 +115,36 @@ export function indexPen(doc: PenDocument): Map<string, PenIndexEntry> {
     const index = new Map<string, PenIndexEntry>();
 
     for (const [position, topLevel] of doc.children.entries()) {
-        const frame: PenFrameRef = {
-            id: topLevel.id,
-            name: typeof topLevel.name === 'string' ? topLevel.name : null,
-        };
+        const frame = getFrameRef(topLevel);
+        if (!isPenPage(topLevel)) {
+            addToIndex({ index, node: topLevel, parentId: null, position, frame });
+            continue;
+        }
 
-        addToIndex({ index, node: topLevel, parentId: null, position, frame });
+        if (!index.has(topLevel.id)) {
+            index.set(topLevel.id, { node: topLevel, parentId: null, index: position, frame });
+        }
+
+        for (const [childPosition, child] of (topLevel.children ?? []).entries()) {
+            addToIndex({
+                index,
+                node: child,
+                parentId: topLevel.id,
+                position: childPosition,
+                frame: getFrameRef(child),
+            });
+        }
     }
 
     return index;
+}
+
+/**
+ * Whether a node is a page: a separate canvas, the only kind of top-level node from format 2.26 on.
+ * @__NO_SIDE_EFFECTS__
+ */
+export function isPenPage(node: PenNode): boolean {
+    return node.type === 'page';
 }
 
 /**
@@ -145,6 +172,10 @@ interface AddToIndexOptions {
     parentId: string | null;
     position: number;
     frame: PenFrameRef;
+}
+
+function getFrameRef(node: PenNode): PenFrameRef {
+    return { id: node.id, name: typeof node.name === 'string' ? node.name : null };
 }
 
 function addToIndex(options: AddToIndexOptions) {

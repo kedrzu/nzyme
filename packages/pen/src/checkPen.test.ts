@@ -33,7 +33,7 @@ test('invalid JSON fails the check', () => {
 
 test('an unknown version is a warning, not an error', () => {
     const expected: PenProblem[] = [
-        { severity: 'warning', nodeId: null, message: 'unknown format version 3.0 (known: 2.22)' },
+        { severity: 'warning', nodeId: null, message: 'unknown format version 3.0 (known: 2.22, 2.26)' },
     ];
 
     expect(check(doc => (doc.version = '3.0'))).toEqual(expected);
@@ -60,6 +60,39 @@ test('an instance of a missing node or of a node that is not a component fails t
     expect(problems).toEqual([
         error('saveButton', 'instance of missing node "nowhere"'),
         error('promoCard', 'instance of node "row", which is not a component (no `reusable: true`)'),
+    ]);
+});
+
+test('instances of a variants node and of one of its variants pass', () => {
+    const problems = check((doc, node) => {
+        doc.children.push({
+            type: 'variants',
+            id: 'buttons',
+            reusable: { size: ['m', 's'] },
+            children: [
+                { type: 'frame', id: 'buttonM', reusable: { size: 'm' } },
+                { type: 'frame', id: 'buttonS', reusable: { size: 's' } },
+            ],
+        });
+        node('saveButton').ref = 'buttons';
+        node('promoCard').ref = 'buttonS';
+    });
+
+    expect(problems).toEqual([]);
+});
+
+test('a document with pages passes; a node beside its pages or a page below the top level fails', () => {
+    expect(check(toPages)).toEqual([]);
+
+    const problems = check(doc => {
+        toPages(doc);
+        doc.children.push({ type: 'frame', id: 'stray' });
+        doc.children[0]!.children!.push({ type: 'page', id: 'nested' });
+    });
+
+    expect(problems).toEqual([
+        error('stray', 'top-level node beside pages: in a document with pages, every top-level node is a page'),
+        error('nested', 'page inside another node: pages are only top-level'),
     ]);
 });
 
@@ -93,4 +126,10 @@ function check(change: (doc: PenDocument, node: (id: string) => PenNode) => void
 
 function error(nodeId: string, message: string): PenProblem {
     return { severity: 'error', nodeId, message };
+}
+
+/** What Pen does to a file it saves in format 2.26: its frames move into one page. */
+function toPages(doc: PenDocument) {
+    doc.version = '2.26';
+    doc.children = [{ type: 'page', id: 'page', name: 'Page 1', children: doc.children }];
 }

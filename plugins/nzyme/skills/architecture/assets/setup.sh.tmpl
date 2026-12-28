@@ -50,6 +50,15 @@ require_bun_floor() {
 
 require_bun_floor
 
+# --- Unresolved conflicts ---
+#
+# A tree with conflict markers cannot be built, and the install below would replace a conflicted
+# `bun.lock` with a freshly resolved one.
+if [ -n "$(git ls-files --unmerged)" ]; then
+    echo "❌ This checkout has unresolved conflicts (git status lists them). Resolve them, then run setup again."
+    exit 1
+fi
+
 # {{if pen}}
 # --- Pen merge driver ---
 #
@@ -143,21 +152,11 @@ if [ "$CI" != "true" ]; then
     echo ""
     echo "📦 Checking out the pinned submodule commits..."
     echo ""
-    # A submodule with a merge in progress is left as it is: a checkout of the pin would discard that
-    # merge. `.git` is checked first, since in a submodule not cloned yet git answers for this repo.
-    submodule_paths=()
-    for submodule_key in $(git config --file .gitmodules --name-only --get-regexp '^submodule\..*\.path$'); do
-        submodule_path=$(git config --file .gitmodules "$submodule_key")
-        if [ -e "$submodule_path/.git" ] \
-            && git -C "$submodule_path" rev-parse --verify --quiet MERGE_HEAD > /dev/null; then
-            warn "$submodule_path not moved to its pin: it has a merge in progress, left as it is."
-        else
-            submodule_paths+=("$submodule_path")
-        fi
-    done
-    # Without a path the command would update every submodule.
-    if [ ${#submodule_paths[@]} -gt 0 ]; then
-        git submodule update --init --recursive --checkout -- "${submodule_paths[@]}"
+    # A checkout of the pin would discard a merge in progress inside a submodule.
+    if [ -n "$(git submodule foreach --quiet 'git rev-parse --verify --quiet MERGE_HEAD || true')" ]; then
+        warn "Submodules not moved to their pins: one has a merge in progress. Commit it, git add the submodule here, then run setup again."
+    else
+        git submodule update --init --recursive --checkout
     fi
 fi
 

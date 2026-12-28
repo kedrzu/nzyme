@@ -16,7 +16,8 @@ build half of that same command. Paseo runs it for every worktree it cuts.
      the open PR's, else the one Paseo recorded in `<git-dir>/paseo/worktree.json` — and only when it is
      `main` merges `origin/main` in. A stacked node never takes `main`: it would drag `main` into a PR
      that does not target it. The local `main` is fast-forwarded too, so the next worktree is not cut
-     from a stale one. A conflicting merge is aborted and reported, never left half-done.
+     from a stale one. A conflicting merge is aborted and reported, never left half-done;
+     a merge already in progress is left alone. Unresolved conflicts stop setup before this step.
   4. **Local files** (worktrees only): copies `CLAUDE.local.md` and `.claude/settings.local.json` from
      the main checkout. Never overwrites. Secrets are not files: they come from the store and the
      keychain every worktree shares (`references/secrets.md`).

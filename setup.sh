@@ -25,6 +25,15 @@ if [ "$CI" != "true" ] && [ -z "$SUPERPROJECT" ] && [ "$REPO_ROOT" != "$CURRENT_
     echo ""
 fi
 
+# --- Unresolved conflicts ---
+#
+# A tree with conflict markers cannot be built, and the install below would replace a conflicted
+# `bun.lock` with a freshly resolved one.
+if [ -n "$(git ls-files --unmerged)" ]; then
+    echo "❌ This checkout has unresolved conflicts (git status lists them). Resolve them, then run setup again."
+    exit 1
+fi
+
 # --- Worktree: catch up with the branch's base before anything is compiled ---
 
 # A worktree is cut from the *local* `main`, which may have fallen behind origin. Catching up with the

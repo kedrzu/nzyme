@@ -28,7 +28,8 @@ git submodule add https://github.com/kedrzu/nzyme.git nzyme
   can leave a local checkout off the pin. How the pin moves: [consumers.md](consumers.md).
 
 - **Every clone and worktree** runs `git submodule update --init --recursive --checkout`. Put it in
-  the product's setup script.
+  the product's setup script, which skips it while a submodule has a merge in progress
+  ([below](#setup-script-and-worktrees)).
 
 - **CI checks out** with `actions/checkout` and `submodules: recursive`. nzyme is public, so the default
   token is enough.
@@ -207,6 +208,7 @@ A product's setup script (Paseo runs it for every new worktree through `paseo.js
 1. `git submodule update --init --recursive --checkout`, before anything is installed: the workspace
    globs point into it. `--checkout` puts the submodule on the pinned commit even when a leftover
    `update = merge` in the local git config would otherwise merge into it and leave it off the pin.
+   Skip it, with a warning, while a submodule has a merge in progress: the checkout would discard that merge.
 2. The build above.
 3. Optionally `nzyme index`, to generate the code map for agents. It covers nzyme's packages too;
    configure it under `nzyme.index` in the product's `package.json`.

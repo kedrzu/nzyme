@@ -1,6 +1,6 @@
 # Package Update Notes
 
-Last updated: 2026-12-21
+Last updated: 2026-12-28
 
 Read by every dependency update that touches this repository — a run started here, or one started in
 a project that consumes nzyme as a submodule. Entries never name a consumer: one that holds nzyme
@@ -101,7 +101,7 @@ Move `nx` and `@nx/js` with `nx migrate <version>`, `bun install`, then
 its files; nothing here uses Nx Cloud, so ignore it. From 24.1 `--run-migrations` defaults to an
 agentic run that commits each migration and refuses to start unless `.nx/migrate-runs` is gitignored;
 `--agentic=false` is the plain run this section describes (seen 2026-12-07 with 24.1.1, whose five
-migrations changed nothing here).
+migrations changed nothing here, and 2026-12-28 with 24.2.1, whose one did not either).
 
 A migration that edits `nx.json` rewrites it as plain JSON and **drops every comment** (seen with
 24.0.3). Restore the file and apply the change by hand. `nx migrate` also pins exact versions; the root
@@ -188,7 +188,7 @@ Version-specific failures from past attempts. Never retry a listed version; dele
 newer version fixes it. One `###` per package and attempted version. A `blocked-by-consumer` entry is
 never retried from inside this repository — only a run in a consumer can show it fixed.
 
-### rollup 4.62.3 through 5.1.0 (re-checked 2026-12-21)
+### rollup 4.62.3 through 5.2.1 (re-checked 2026-12-28)
 
 - **Problem**: `packages/pulumi/src/compileFunction.worker.ts` stops compiling — the
   `bundleStats()` plugin no longer satisfies `InputPluginOption`.
@@ -201,8 +201,8 @@ never retried from inside this repository — only a run in a consumer can show 
   declares `file: string`, in 4.23.1 (published 2026-11-02) as in 4.22.3. Moving to the newest
   `rollup-plugin-stats` would not help: 3.0.2 declares `file: string` too. Nothing from 4.67.5 to
   4.70.0 was attempted either, for the same reason — re-checked 2026-12-07, `rollup-plugin-bundle-stats`
-  4.23.1 is still its latest and the vendored type is unchanged; the same held on 2026-12-21, with
-  rollup at 5.1.0. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
+  4.23.1 is still its latest and the vendored type is unchanged; the same held on 2026-12-28, with
+  rollup at 5.2.1. Re-test rollup only when a release relaxes `SourceMap.file`. Verify with
   `grep -n 'file' node_modules/.bun/rollup-plugin-stats@*/node_modules/rollup-plugin-stats/dist/types.d.*`.
 
 ### rollup-plugin-bundle-stats 4.23.1 (not attempted, 2026-11-02)
@@ -214,7 +214,7 @@ never retried from inside this repository — only a run in a consumer can show 
 - **Notes**: stay on 4.22.3 until rollup can meet the peer. `^4.22.3` lets a consumer's
   lockfile take 4.23.1 on its own; the peers are optional, so that only warns.
 
-### typescript 7.x — the target is 7.1, not 7.0 (upstream checked 2026-12-21)
+### typescript 7.x — the target is 7.1, not 7.0 (upstream checked 2026-12-28)
 
 **7.0 was never going to unblock this, by design.** It ships no programmatic API. From
 [Announcing TypeScript 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0):
@@ -249,10 +249,10 @@ classic API. typescript-eslint states it honestly: `typescript-estree@8.72.0` pe
 **Re-check — three conditions, all required:**
 
 1. `npm view typescript dist-tags` → `latest` on a 7.1.x. Met 2026-12-21: 7.1.2.
-2. typescript-eslint PR #12803 merged **and** released. Merged 2026-11-10, but `typescript-estree@8.76`
-   still peers `<6.1.0` (2026-12-21), so the native backend is only the experimental opt-in.
+2. typescript-eslint PR #12803 merged **and** released. Merged 2026-11-10, but `typescript-estree@8.77`
+   still peers `<6.1.0` (2026-12-28), so the native backend is only the experimental opt-in.
 3. Volar PR #6170 out of draft **and** released in a `vue-tsc` that drops the classic-API requirement.
-   Still a draft on 2026-12-21.
+   Still a draft on 2026-12-28.
 
 `@typescript/native-preview` is frozen meanwhile (`docs/dependency-health.md`) — expected, it is being
 superseded on schedule by this path.
@@ -271,7 +271,7 @@ superseded on schedule by this path.
   consumes the TS7-emitted `.d.ts`. The only workaround — TS7 under an npm alias invoked by path —
   just recreates the separate-binary setup `tsgo` already gives.
 
-### vitest 5.0.3 / 5.0.5 (attempted 2026-10-05 at 5.0.3, reverted)
+### vitest 5.0.3 through 5.1.2 (attempted 2026-10-05 at 5.0.3, reverted)
 
 - **Problem**: vitest 5 changed `toHaveTextContent(string)` from substring to exact matching. A
   consumer whose browser-mode component tests assert a prefix of an element's text fails on it.

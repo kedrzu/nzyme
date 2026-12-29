@@ -221,7 +221,7 @@ Per-primitive behaviour:
 - **`usePhoneInput`** — `<input type="tel">` formatted as you type with `libphonenumber-js` (loaded
   lazily) for the `country`, always shown with the international prefix; the cursor keeps its place.
 - **`usePostCodeInput`** — IMask with a per-country mask (`PL` `00-000`, `DE` `00000`, `US`
-  `00000[-0000]`, otherwise letters, digits, spaces and dashes); empty input becomes `null`.
+  `00000[-0000]`, otherwise letters, digits, spaces and dashes); empty input becomes an empty string.
 - **`useDateInput`** — native `<input type="date">` with `min`/`max`; focusing it opens the browser
   picker. `CalendarButton` (translated `aria-label`) and `showCalendar()` open it too.
 - **`useSelectInput`** — native `<select>`; `SelectInput`'s default slot holds the `<option>`s.

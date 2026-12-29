@@ -73,7 +73,7 @@ function setupPostCodeInput() {
     }
 
     function onInput(value: string) {
-        field.value = value && value.trim() !== '' ? value : null;
+        field.value = value.trim() ? value : '';
     }
 }
 

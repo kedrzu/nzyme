@@ -1,5 +1,5 @@
 import debounce from 'lodash-es/debounce.js';
-import { onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref, shallowRef, toRaw, watch } from 'vue';
 import type { Ref } from 'vue';
 
 import { identity } from '@nzyme/utils/functions/identity.js';
@@ -144,9 +144,6 @@ type StorageRefOptionsJson = StorageRefOptions & {
     serialize?: undefined;
 };
 
-const skipWrite = Symbol('skipWrite');
-type StorageValue<T> = T & { [skipWrite]?: true };
-
 /**
  * Creates a ref that synchronizes with browser storage for string values.
  * @param options Configuration with default value and raw storage
@@ -230,8 +227,12 @@ export function storageRef<T>(
 
     const variable = (options.deep ? ref<T | null>(read()) : shallowRef<T | null>(read())) as StorageRef<T | null>;
 
-    const watcher = options.debounce ? debounce(write, options.debounce) : write;
-    watch(variable, watcher, { deep: options.deep });
+    const debouncedWrite = options.debounce ? debounce(write, options.debounce) : undefined;
+    const scheduleWrite = debouncedWrite ?? write;
+
+    // The value that just came from storage: the change it causes must not be written back.
+    let received: { value: T | null } | undefined;
+    watch(variable, onChange, { deep: options.deep });
 
     variable.reload = reload;
     variable.startSync = startSync;
@@ -251,6 +252,7 @@ export function storageRef<T>(
     return variable;
 
     function reload(): T {
+        debouncedWrite?.cancel();
         const value = read();
         updateNoWrite(value);
         return value;
@@ -270,12 +272,23 @@ export function storageRef<T>(
     }
 
     function updateNoWrite(value: T) {
-        if (value != null && typeof value === 'object') {
-            // Prevent writing back to localStorage
-            (value as StorageValue<T>)[skipWrite] = true;
-        }
-
+        received = { value: toRaw(value) };
         variable.value = value;
+
+        // No watcher runs when the ref ends the tick at the value it had, and a value remembered past
+        // the tick would swallow this tab's own change to it.
+        void nextTick(() => {
+            received = undefined;
+        });
+    }
+
+    function onChange(value: T | null) {
+        const isReceived = received !== undefined && Object.is(toRaw(value), received.value);
+        received = undefined;
+
+        if (!isReceived) {
+            scheduleWrite(value);
+        }
     }
 
     function write(value: T | null) {
@@ -285,8 +298,6 @@ export function storageRef<T>(
 
         if (value == null) {
             storage.removeItem(key);
-        } else if ((value as StorageValue<T>)[skipWrite]) {
-            delete (value as StorageValue<T>)[skipWrite];
         } else {
             storage.setItem(key, serialize(value));
         }
@@ -316,11 +327,15 @@ export function storageRef<T>(
     }
 
     function save() {
+        debouncedWrite?.cancel();
         write(variable.value);
     }
 
     function clear() {
-        variable.value = getDefault();
+        const value = getDefault();
+        variable.value = value;
+        // The ref may already hold the default while storage has an entry this tab cannot read.
+        scheduleWrite(value);
     }
 }
 

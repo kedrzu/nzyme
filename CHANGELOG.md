@@ -1,3 +1,34 @@
+## 0.27.0 (2027-01-01)
+
+### 🚀 Features
+
+- sign in to Google for one run and hand a child a secret on descriptor 3 ([#424](https://github.com/kedrzu/nzyme/pull/424))
+- ⚠️  **gmail-cli:** move to nodemailer 11, and update dependencies for the 2026-12-28 run ([#429](https://github.com/kedrzu/nzyme/pull/429))
+- **oxlint:** add the endpoint-name rule ([#428](https://github.com/kedrzu/nzyme/pull/428))
+- **spotify-cli:** control playback, edit playlists and save to the library ([#435](https://github.com/kedrzu/nzyme/pull/435))
+
+### 🩹 Fixes
+
+- keep a merge in progress when setup runs ([#431](https://github.com/kedrzu/nzyme/pull/431))
+- **github-cli:** match only pull requests from the same repository ([#425](https://github.com/kedrzu/nzyme/pull/425))
+- **pen:** recognise components with variants ([#430](https://github.com/kedrzu/nzyme/pull/430))
+- ⚠️  **pulumi:** refuse to deploy a stack after a denied update without a refresh ([#427](https://github.com/kedrzu/nzyme/pull/427))
+- ⚠️  **trace:** report a build that records no sources as no-source-content, not stale-build ([#421](https://github.com/kedrzu/nzyme/pull/421))
+- **trace:** record a test whose pages ran no script or were left before their scripts ran ([#423](https://github.com/kedrzu/nzyme/pull/423))
+- ⚠️  **vue-forms:** write an empty string when a post code input is emptied ([#433](https://github.com/kedrzu/nzyme/pull/433))
+- **vue-utils:** keep a storage entry from another tab that this tab cannot read ([#432](https://github.com/kedrzu/nzyme/pull/432))
+
+### ⚠️  Breaking Changes
+
+- **vue-forms:** write an empty string when a post code input is emptied  ([#433](https://github.com/kedrzu/nzyme/pull/433))
+- **gmail-cli:** move to nodemailer 11, and update dependencies for the 2026-12-28 run  ([#429](https://github.com/kedrzu/nzyme/pull/429))
+- **pulumi:** refuse to deploy a stack after a denied update without a refresh  ([#427](https://github.com/kedrzu/nzyme/pull/427))
+- **trace:** report a build that records no sources as no-source-content, not stale-build  ([#421](https://github.com/kedrzu/nzyme/pull/421))
+
+### ❤️ Thank You
+
+- Michał Kędrzyński
+
 ## 0.26.0 (2026-12-21)
 
 ### 🚀 Features

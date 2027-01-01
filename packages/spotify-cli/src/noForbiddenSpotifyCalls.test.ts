@@ -2,22 +2,25 @@ import { expect, test } from 'bun:test';
 
 import { readPackageSources } from '@nzyme/node-utils/readPackageSources.js';
 
-// The sign-in scopes allow adding only, but the generated client declares every endpoint, removal included.
-// Only the code keeps the commands from `DELETE` and `PUT`. Comments count too: a mention is either a
-// call or an invitation to write one.
-const FORBIDDEN = ["'DELETE'", '"DELETE"', "'PUT'", '"PUT"'];
+// The sign-in scopes would allow unsaving, unfollowing and emptying playlists, and the generated client
+// declares every endpoint. Only the code keeps the commands from it, so the files that change or remove
+// anything are listed here. Comments count too: a mention is either a call or an invitation to write one.
+const ALLOWED: Record<string, string[]> = {
+    DELETE: ['operations/spotifyPlaylistItemsRemove.ts'],
+    PUT: [
+        'operations/spotifyLibrarySave.ts',
+        'operations/spotifyPlayerSend.ts',
+        'operations/spotifyPlaylistEdit.ts',
+        'operations/spotifyPlaylistItemsMove.ts',
+    ],
+};
 
-test('no Spotify source names the DELETE or PUT method', async () => {
+test.each(Object.entries(ALLOWED))('only the listed Spotify sources name the %s method', async (method, allowed) => {
     const sources = (await readPackageSources(import.meta.dir)).filter(({ file }) => file !== 'schema.gen.ts');
 
-    const found = sources.flatMap(({ file, text }) =>
-        FORBIDDEN.filter(name => text.includes(name)).map(name => `${file}: ${name}`),
-    );
+    const found = sources
+        .filter(({ text }) => text.includes(`'${method}'`) || text.includes(`"${method}"`))
+        .map(({ file }) => file);
 
-    const files = sources.map(source => source.file);
-    expect(files).toContain('defineSpotifyPlaylistCreateCommand.ts');
-    expect(files).toContain('defineSpotifyPlaylistAddCommand.ts');
-    expect(files).toContain('defineSpotifyQueueAddCommand.ts');
-    expect(files).toContain('operations/spotifyPlaylistItemsAdd.ts');
-    expect(found).toEqual([]);
+    expect(found.toSorted()).toEqual(allowed.toSorted());
 });

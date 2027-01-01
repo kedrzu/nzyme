@@ -70,7 +70,7 @@ export type FakeSpotify = ReturnType<typeof startFakeSpotify>;
 /**
  * Starts the fake. `requests` records every API call (429'd ones too), `grants` every token request's
  * grant type, `refreshes` the refresh tokens it accepted, `verifiers` the PKCE verifiers it received,
- * and `violations` every `DELETE` or `PUT`, which no Spotify command may send. The code exchange
+ * and `violations` every `DELETE` or `PUT` no Spotify command may send (see `isAllowedChange`). The code exchange
  * checks the verifier against the challenge and the redirect URI of the consent.
  */
 export function startFakeSpotify(options: FakeSpotifyOptions = {}) {
@@ -148,9 +148,9 @@ export function startFakeSpotify(options: FakeSpotifyOptions = {}) {
             );
         }
 
-        if (request.method === 'DELETE' || request.method === 'PUT') {
+        if (!isAllowedChange(request.method, path, text)) {
             violations.push(`${request.method} ${path}`);
-            return apiError(403, 'Forbidden by the fake: no Spotify command may remove anything');
+            return apiError(403, 'Forbidden by the fake: no Spotify command may send this');
         }
 
         const answered = await options.api?.(request, path);
@@ -210,6 +210,26 @@ export function startFakeSpotify(options: FakeSpotifyOptions = {}) {
             expires_in: 3600,
             refresh_token: returned,
         });
+    }
+}
+
+/**
+ * The only changes and removals a command may send: player control, saving to the library, a playlist's
+ * details, and its items moved or taken out. A `PUT` of items with `uris` would replace the whole content.
+ */
+function isAllowedChange(method: string, path: string, body: string) {
+    switch (method) {
+        case 'DELETE':
+            return /^\/playlists\/[^/]+\/items$/.test(path);
+        case 'PUT':
+            return (
+                /^\/me\/player(\/(play|pause|volume|shuffle))?$/.test(path) ||
+                path === '/me/library' ||
+                /^\/playlists\/[^/]+$/.test(path) ||
+                (/^\/playlists\/[^/]+\/items$/.test(path) && !body.includes('"uris"'))
+            );
+        default:
+            return true;
     }
 }
 

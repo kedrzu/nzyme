@@ -113,6 +113,8 @@ export interface RunSpotifyCommandOptions extends TestSpotifyOptions {
     browser?: (url: URL) => Promise<void>;
     /** What the command reads from its piped stdin; empty by default. */
     stdin?: string;
+    /** `SpotifyCommandsOptions.playlistMark`; unset by default. */
+    playlistMark?: string;
 }
 
 /**
@@ -120,9 +122,12 @@ export interface RunSpotifyCommandOptions extends TestSpotifyOptions {
  * command calling the API: it prints the id `/me` answers), in-process under the binary name `nzyme`.
  */
 export function runSpotifyCommand(options: RunSpotifyCommandOptions): Promise<SpotifyCommandResult> {
-    const { args, endpoints, browser, stdin } = options;
+    const { args, endpoints, browser, stdin, playlistMark } = options;
     return runSpotifyCommands({
-        commands: [...defineSpotifyCommands(testSpotifyOptions(options)), defineWhoamiCommand(testSpotifyParams(options))],
+        commands: [
+            ...defineSpotifyCommands({ ...testSpotifyOptions(options), playlistMark }),
+            defineWhoamiCommand(testSpotifyParams(options)),
+        ],
         args,
         endpoints,
         browser,

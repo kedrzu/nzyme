@@ -1,7 +1,7 @@
 {
     "name": "@nzyme/spotify-cli",
     "version": "0.26.0",
-    "description": "Spotify for agents and programs: a typed Web API client, PKCE sign-in with the token in a secret store, and curated commands that never remove anything",
+    "description": "Spotify for agents and programs: a typed Web API client, PKCE sign-in with the token in a secret store, and curated commands for discovery, playlists and playback",
     "license": "MIT",
     "author": "Michał Kędrzyński <m.kedrzynski@gmail.com>",
     "repository": {
@@ -39,7 +39,8 @@
         "@nzyme/openapi": "workspace:*",
         "@nzyme/openapi-cli": "workspace:*",
         "@nzyme/secrets": "workspace:*",
-        "@nzyme/types": "workspace:*"
+        "@nzyme/types": "workspace:*",
+        "@nzyme/utils": "workspace:*"
     },
     "devDependencies": {
         "@nzyme/tsconfig": "workspace:*",

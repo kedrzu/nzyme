@@ -8,4 +8,6 @@ export interface SpotifyCommandParams {
     prefix: string;
     /** The set's unit from `defineSpotify`, created once per command set. */
     spotify: Injectable<SpotifyShape>;
+    /** `SpotifyCommandsOptions.playlistMark`. */
+    playlistMark?: string;
 }

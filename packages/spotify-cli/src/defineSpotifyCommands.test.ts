@@ -527,7 +527,7 @@ test('queue add with no active device (404) asks to start playback first', async
     expect(result.errors).not.toContain('HTTP');
 });
 
-test('the registered commands are exactly the curated commands, the read-only get and schema, and no write', async () => {
+test('the registered commands are exactly the curated commands, the read-only get and schema, and no generic write', async () => {
     const spotify = fake();
 
     const result = await run(spotify, []);
@@ -551,7 +551,19 @@ test('the registered commands are exactly the curated commands, the read-only ge
             'playlist items',
             'playlist create',
             'playlist add',
+            'playlist edit',
+            'playlist move',
+            'playlist remove',
             'queue add',
+            'devices',
+            'play',
+            'pause',
+            'next',
+            'previous',
+            'volume',
+            'shuffle',
+            'transfer',
+            'save',
             'now-playing',
             'schema',
             'get',

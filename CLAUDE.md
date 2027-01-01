@@ -28,8 +28,8 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
   Markdown file, delete), `ticketmaster-cli` (the Ticketmaster Discovery API: a typed client and
   commands to find events, attractions and venues), `todoist-cli` (Todoist for agents: list, add, edit, reschedule, move,
   close and comment on tasks; never deletes), `lastfm-cli` (a typed read-only Last.fm client and music-discovery
-  commands), `spotify-cli` (Spotify for agents: taste profile, search, playlists and the queue; never removes
-  anything), `whatsapp-cli` (read-only WhatsApp from the macOS desktop app's database: chats, messages,
+  commands), `spotify-cli` (Spotify for agents: taste profile, search, playlists, saving and playback control;
+  the one removal takes tracks out of a playlist, by default only one it created), `whatsapp-cli` (read-only WhatsApp from the macOS desktop app's database: chats, messages,
   attachments; a typed library and a `whatsapp` binary that runs on Node, for `npx`)
 - **Private, never published:** `github-cli`, `linear`, `linear-docs` (a two-way sync of Linear documents and
   project overviews with a local Markdown folder, run from Claude Code hooks), `sentry-cli`

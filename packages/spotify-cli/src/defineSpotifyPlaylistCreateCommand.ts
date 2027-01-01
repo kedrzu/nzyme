@@ -5,6 +5,7 @@ import { formatTsvLine } from '@nzyme/cli-core/utils/formatTsvLine.js';
 
 import { spotifyPlaylistCreate } from './operations/spotifyPlaylistCreate.js';
 import type { SpotifyCommandParams } from './SpotifyCommandParams.js';
+import { markSpotifyDescription } from './utils/markSpotifyDescription.js';
 import { spotifySignInCommand } from './utils/spotifySignInCommand.js';
 
 /**
@@ -35,9 +36,10 @@ export function defineSpotifyPlaylistCreateCommand(params: SpotifyCommandParams)
             const spotify = this.container.resolve(params.spotify);
             const api = await spotify.getApi({ signInCommand: spotifySignInCommand(this, prefix) });
 
+            const mark = params.playlistMark;
             const playlist = await spotifyPlaylistCreate(api, {
                 name: this.name,
-                description: this.description,
+                description: mark ? markSpotifyDescription(this.description, mark) : this.description,
                 public: this.public,
             });
 

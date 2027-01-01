@@ -40,6 +40,20 @@ export interface SpotifyPlaylist {
     public: boolean | undefined;
 }
 
+/** A Spotify Connect device: an app, a speaker, a TV. */
+export interface SpotifyDevice {
+    id: string;
+    name: string;
+    /** Spotify's own word (`Computer`, `Smartphone`, `Speaker`). */
+    type: string;
+    /** Whether playback is on it now. */
+    active: boolean;
+    /** Whether it refuses control through the Web API. */
+    restricted: boolean;
+    /** 0 to 100; undefined for a device that does not tell. */
+    volume: number | undefined;
+}
+
 /** A listed item with the moment it was saved, added to a playlist or played. */
 export interface SpotifyEntry<T> {
     item: T;

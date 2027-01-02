@@ -10,10 +10,10 @@ monorepos also consume the repo as a git submodule, with `nzyme/packages/*` in t
 - **Vue:** `vue`, `vue-utils`, `vue-ioc`, `vue-forms`, `vue-i18n`, `vue-transitions`, `dom-utils`, `vite-img`, `vite-svg-vue`
 - **Tooling:**
   - `cli-core` (the clipanion-based `Command` framework behind every CLI), `cli` (the `nzyme` binary: `monorepo`, `localise`, `index`, `quiet-run`,
-    `git affected`, `git base`)
+    `git affected`, `git affected-step`, `git base`)
   - `pen` (Pen design files in git: the document model and the `pen` commands)
   - `openapi-cli` (agent-facing `schema`/`get`/`write` commands over any OpenAPI REST service)
-  - `affected` (test selection behind `git affected`), `trace` (execution tracing for it)
+  - `affected` (test selection behind `git affected`, and steps skipped on inputs they passed on), `trace` (execution tracing for it)
   - `tsconfig`, `eslint` (also the oxlint preset), `oxlint` (custom rules), `project-utils`,
     `rollup-utils`, `nuxt-tools`, `esm`, `node-utils`, `vitest`
 - **Integrations:** `assistant` (what personal assistants share: the ledger of everything that reached a person and

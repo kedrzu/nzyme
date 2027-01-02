@@ -40,6 +40,9 @@ const { parseArray, parseStringArray, parseString, configError } = createConfigP
  *             "ignore": ["**\/*.md", "docs/**"],
  *             "suites": {
  *                 "e2e": { "patterns": ["**\/*.spec.ts"], "traced": true, "fullRunTriggers": ["playwright.config.ts"] }
+ *             },
+ *             "steps": {
+ *                 "rust": { "ignore": ["docs/**", "packages/**"], "probes": ["rustc -vV"] }
  *             }
  *         }
  *     }
@@ -59,6 +62,29 @@ export interface AffectedConfig {
     ignore: string[];
     /** Test suites selected from recorded variants, by name (`openTestSelector`). */
     suites: Record<string, AffectedSuiteConfig>;
+    /** Whole commands skipped on inputs they passed on, by name (`openStep`, `nzyme git affected-step`). */
+    steps: Record<string, AffectedStepConfig>;
+}
+
+/**
+ * One step of `nzyme.affected.steps`. It depends on every file of the repository that git does not
+ * ignore, submodules included, except what this takes out. The globs match the root-relative path.
+ */
+export interface AffectedStepConfig {
+    /** Files that cannot change the step's outcome. */
+    ignore: string[];
+    /**
+     * Packages of the Cargo workspace at the root that the step builds or runs: the directory of a
+     * workspace package none of them depends on is taken out, except its `Cargo.toml`. Absent: all count.
+     */
+    cargoPackages?: string[];
+    /** Shell commands, run at the root, whose output the step depends on too: a compiler's version. */
+    probes: string[];
+    /**
+     * Files the step makes that later steps read. It is then skipped only in a worktree that still holds
+     * them as its own last pass on these inputs left them. They are never inputs of the step.
+     */
+    outputs: string[];
 }
 
 /** One suite of `nzyme.affected.suites`. */
@@ -115,6 +141,7 @@ export function parseAffectedConfig(value: unknown): AffectedConfig {
         fullRunTriggers: [],
         ignore: [],
         suites: {},
+        steps: {},
     };
     if (value === undefined) {
         return config;
@@ -142,26 +169,59 @@ export function parseAffectedConfig(value: unknown): AffectedConfig {
         config.ignore = parseStringArray(value.ignore, 'nzyme.affected.ignore');
     }
     if (value.suites !== undefined) {
-        config.suites = parseSuites(value.suites, 'nzyme.affected.suites');
+        config.suites = parseNamed(value.suites, 'nzyme.affected.suites', parseSuite);
+    }
+    if (value.steps !== undefined) {
+        config.steps = parseNamed(value.steps, 'nzyme.affected.steps', parseStep);
     }
 
     return config;
 }
 
-/** Validates `suites`; a name is a store directory, so it is limited to `[A-Za-z0-9_.-]`. */
-function parseSuites(value: unknown, path: string): Record<string, AffectedSuiteConfig> {
+/** Validates `suites` or `steps`; a name is a store directory, so it is limited to `[A-Za-z0-9_.-]`. */
+function parseNamed<T>(
+    value: unknown,
+    path: string,
+    parseEntry: (entry: unknown, path: string) => T,
+): Record<string, T> {
     if (!isPlainObject(value)) {
         throw configError(path, 'an object');
     }
 
-    const suites: Record<string, AffectedSuiteConfig> = {};
-    for (const [name, suite] of Object.entries(value)) {
+    const entries: Record<string, T> = {};
+    for (const [name, entry] of Object.entries(value)) {
         if (!/^[\w.-]+$/.test(name) || name === '.' || name === '..') {
             throw configError(`${path}.${name}`, 'named with letters, digits, `_`, `.` or `-` only');
         }
-        suites[name] = parseSuite(suite, `${path}.${name}`);
+        entries[name] = parseEntry(entry, `${path}.${name}`);
     }
-    return suites;
+    return entries;
+}
+
+/** Validates one `steps` entry. An unknown field throws: a misspelt `outputs` would skip what it guards. */
+function parseStep(value: unknown, path: string): AffectedStepConfig {
+    if (!isPlainObject(value)) {
+        throw configError(path, 'an object');
+    }
+
+    const { ignore, cargoPackages, probes, outputs, ...unknown } = value;
+    const [unknownField] = Object.keys(unknown);
+    if (unknownField !== undefined) {
+        throw configError(`${path}.${unknownField}`, 'removed: a step has no such field');
+    }
+
+    const step: AffectedStepConfig = {
+        ignore: ignore === undefined ? [] : parseStringArray(ignore, `${path}.ignore`),
+        probes: probes === undefined ? [] : parseStringArray(probes, `${path}.probes`),
+        outputs: outputs === undefined ? [] : parseStringArray(outputs, `${path}.outputs`),
+    };
+    if (cargoPackages !== undefined) {
+        step.cargoPackages = parseStringArray(cargoPackages, `${path}.cargoPackages`);
+        if (step.cargoPackages.length === 0) {
+            throw configError(`${path}.cargoPackages`, 'a non-empty array of strings');
+        }
+    }
+    return step;
 }
 
 /** Validates one `suites` entry. */

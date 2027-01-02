@@ -11,6 +11,7 @@ test('a missing config is the defaults', () => {
         fullRunTriggers: [],
         ignore: [],
         suites: {},
+        steps: {},
     };
     expect(parseAffectedConfig(undefined)).toEqual(expected);
 });
@@ -23,6 +24,7 @@ test('parses a full config, keeping the defaults for absent fields', () => {
         fullRunTriggers: ['bun.lock'],
         ignore: ['**/*.md'],
         suites: { e2e: { patterns: ['**/*.spec.ts'], traced: true, fullRunTriggers: ['playwright.config.ts'] } },
+        steps: { rust: { ignore: ['docs/**'], cargoPackages: ['rules'], probes: ['rustc -vV'], outputs: ['out/**'] } },
     };
     expect(parseAffectedConfig(full)).toEqual(full);
 
@@ -36,11 +38,13 @@ test('parses a full config, keeping the defaults for absent fields', () => {
             unit: { patterns: ['*.test.ts'], traced: false, fullRunTriggers: [] },
             e2e: { traced: true, fullRunTriggers: [] },
         },
+        steps: { lint: { ignore: [], probes: [], outputs: [] } },
     };
     expect(
         parseAffectedConfig({
             ignore: ['docs/**'],
             suites: { unit: { patterns: ['*.test.ts'] }, e2e: { traced: true } },
+            steps: { lint: {} },
         }),
     ).toEqual(expected);
 });
@@ -63,6 +67,9 @@ test('a malformed config throws, naming the offending path', () => {
             '`nzyme.affected.suites.e2e.traced` must be a boolean',
         ],
         [{ suites: { '../e2e': { patterns: ['*'] } } }, '`nzyme.affected.suites.../e2e` must be named'],
+        [{ steps: { 'a b': {} } }, '`nzyme.affected.steps.a b` must be named'],
+        [{ steps: { a: { output: ['x'] } } }, '`nzyme.affected.steps.a.output` must be removed'],
+        [{ steps: { a: { cargoPackages: [] } } }, '`nzyme.affected.steps.a.cargoPackages` must be a non-empty array'],
     ];
 
     for (const [value, message] of cases) {

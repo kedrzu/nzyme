@@ -6,6 +6,7 @@ import { loadEnvVariables } from '@nzyme/project-utils/loadEnvVariables.js';
 
 import { GitAffectedCommand } from './commands/GitAffectedCommand.js';
 import { GitAffectedRecordCommand } from './commands/GitAffectedRecordCommand.js';
+import { GitAffectedStepCommand } from './commands/GitAffectedStepCommand.js';
 import { GitAffectedTestListCommand } from './commands/GitAffectedTestListCommand.js';
 import { GitBaseCommand } from './commands/GitBaseCommand.js';
 import { IndexCommand } from './commands/IndexCommand.js';
@@ -21,6 +22,7 @@ const builtinCommands = [
     GitAffectedCommand,
     GitAffectedTestListCommand,
     GitAffectedRecordCommand,
+    GitAffectedStepCommand,
     GitBaseCommand,
 ];
 

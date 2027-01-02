@@ -42,6 +42,31 @@ cannot see), falls back to every file nothing imports of each package owning one
 `ignore`), where a read reaching into another package is not seen and must be a `fullRunTriggers`
 entry. A file added to or removed from any listed set is a change too.
 
+## Steps
+
+Whole commands (a Rust test run, a build) are skipped while nothing they depend on has changed since they
+passed, in any worktree of the clone: `nzyme git affected-step [--force] <step> -- <cmd…>`, decision
+`docs/decisions/steps-skipped-on-inputs-they-passed-on.md`. Every file git does not ignore is an input
+until the step's configuration takes it out:
+
+```json
+"steps": {
+    "rules": {
+        "cargoPackages": ["rules", "bots"],
+        "ignore": ["docs/**", "**/*.md", "packages/**"],
+        "probes": ["rustc -vV"]
+    },
+    "levels": { "ignore": ["docs/**"], "outputs": ["packages/app/public/levels/**"] }
+}
+```
+
+- `ignore` — root-relative globs of files that cannot change the outcome.
+- `cargoPackages` — takes out the directories of workspace packages none of these depends on.
+- `probes` — shell commands whose output counts too.
+- `outputs` — files the step makes for later steps: it is skipped only where its last pass left them.
+
+`--force` runs the step anyway, and reports a failure on inputs it had passed on.
+
 ## Modules
 
 - `fingerprint/fingerprintFile.ts` — a file's `body` hash (outermost function bodies) and `top` hash
@@ -59,6 +84,8 @@ entry. A file added to or removed from any listed set is a change too.
 - `selector/findStaleBuildFile.ts` — the build-freshness check of a static suite's record.
 - `build/createBuildInfoReader.ts` — the source versions TypeScript build infos record, shared with
   `@nzyme/trace`'s build check.
+- `step/openStep.ts` — the state of a step, whether it can be skipped, and its record
+  (`step/StepStore.ts`, beside the variants in `steps-v<N>/`).
 - `store/VariantStore.ts` — the variants, in `<git-common-dir>/nzyme-affected/`, shared by every
   worktree of a clone; at most 20 per test.
 - `junit/readJunitResults.ts` — per-file results of a bun test or Vitest JUnit report.
